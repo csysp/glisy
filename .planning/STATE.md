@@ -1,12 +1,19 @@
 ---
-gsd_state_version: '1.0'
+gsd_state_version: "1.0"
+milestone: v1.0
+current_phase: 1
+current_phase_name: Source smoke tests, brief phase 0; GSD phases 1-6 = brief phases 0-5
 status: planning
+stopped_at: Phase 1 context gathered
+last_updated: "2026-11-16T19:33:27.431Z"
+last_activity: 2026-11-16
+last_activity_desc: Roadmap created (six fixed phases, 19/19 v1 requirements mapped)
+state_head: e048a19f8d33ba99d9f6761285722b0fff5c0a61
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
-  percent: 0
 ---
 
 # Project State
@@ -78,6 +85,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-16
-Stopped at: Roadmap and state initialised; ready to plan Phase 1
-Resume file: None
+Last session: 2026-11-16T19:33:27.409Z
+Stopped at: Phase 1 context gathered
+Resume file: .planning/phases/01-source-smoke-tests-brief-phase-0/01-CONTEXT.md
