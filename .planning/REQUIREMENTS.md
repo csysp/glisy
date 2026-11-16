@@ -74,35 +74,35 @@ Deferred. Not in the current roadmap; none may be pulled into v1 without the own
 
 ## Traceability
 
-Filled in by roadmap creation. Each requirement maps to exactly one phase of brief section 8.
+Filled in by roadmap creation (2026-11-16). Each requirement maps to exactly one phase of brief section 8, the phase where it is delivered and verified. Phases 0 (Source smoke tests) and 2 (Validation) deliver no requirement outright: their exit tests are documents (`docs/SOURCES.md`, `docs/VALIDATION.md`).
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| RD-1 | — | Pending |
-| RD-2 | — | Pending |
-| RD-3 | — | Pending |
-| RD-4 | — | Pending |
-| RI-1 | — | Pending |
-| RI-2 | — | Pending |
-| RI-3 | — | Pending |
-| RI-4 | — | Pending |
-| RS-1 | — | Pending |
-| RS-2 | — | Pending |
-| RA-1 | — | Pending |
-| RA-2 | — | Pending |
-| RA-3 | — | Pending |
-| RO-1 | — | Pending |
-| RO-2 | — | Pending |
-| RO-3 | — | Pending |
-| RO-4 | — | Pending |
-| RQ-1 | — | Pending |
-| RQ-2 | — | Pending |
+| RD-1 | Phase 3 | Pending |
+| RD-2 | Phase 3 | Pending |
+| RD-3 | Phase 3 | Pending |
+| RD-4 | Phase 3 | Pending |
+| RI-1 | Phase 1 | Pending |
+| RI-2 | Phase 1 | Pending |
+| RI-3 | Phase 3 | Pending |
+| RI-4 | Phase 3 | Pending |
+| RS-1 | Phase 3 | Pending |
+| RS-2 | Phase 3 | Pending |
+| RA-1 | Phase 4 | Pending |
+| RA-2 | Phase 4 | Pending |
+| RA-3 | Phase 4 | Pending |
+| RO-1 | Phase 4 | Pending |
+| RO-2 | Phase 4 | Pending |
+| RO-3 | Phase 3 | Pending |
+| RO-4 | Phase 4 | Pending |
+| RQ-1 | Phase 3 | Pending |
+| RQ-2 | Phase 5 | Pending |
 
 **Coverage:**
 - v1 requirements: 19 total
-- Mapped to phases: 0
-- Unmapped: 19 (pending roadmap)
+- Mapped to phases: 19 (Phase 1: 2, Phase 3: 10, Phase 4: 6, Phase 5: 1; Phases 0 and 2: 0 by design)
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-11-16*
-*Last updated: 2026-11-16 after initial definition*
+*Last updated: 2026-11-16 after roadmap creation (traceability filled)*
