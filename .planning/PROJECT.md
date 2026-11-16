@@ -87,7 +87,7 @@ Phase 0 must resolve how the US leg and the ALFRED vintage backfill are fetched 
 
 ## Constraints
 
-- **Roadmap shape**: Exactly the six phases of brief section 8 (0 Source smoke tests, 1 Notebook prototype, 2 Validation, 3 Core service, 4 Interfaces and packaging, 5 Parallel run), in that order, with those exit tests and gates. Do not merge, reorder or drop them. Phase numbering starts at 0.
+- **Roadmap shape**: Exactly the six phases of brief section 8 (0 Source smoke tests, 1 Notebook prototype, 2 Validation, 3 Core service, 4 Interfaces and packaging, 5 Parallel run), in that order, with those exit tests and gates. Do not merge, reorder or drop them. This document and `docs/` use the brief's numbering (0-5). GSD's roadmap numbers the same phases 1-6 because GSD reserves phase 0 (GSD Phase N = brief phase N-1; decision K11).
 - **Research before server**: Phases 0–2 are research. No server code before G2 is approved.
 - **Gates**: Stop, summarise in plain language and wait for the owner at G1 (after phase 0), G2 (after phase 1), G3 (after phase 2), G4 (before deployment), G5 (before retiring the legacy agent). Also stop if a locked decision looks wrong on the evidence, a source's terms forbid the intended use, or the owner prefers Rust.
 - **Evidence**: Report only what was run. Never mark an exit test passed on reasoning alone. Pin a number only after seeing it from the source.
