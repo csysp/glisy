@@ -55,7 +55,7 @@ Recent decisions affecting current work:
 
 - [Roadmap]: Exactly six phases fixed by BUILD_BRIEF.md section 8. GSD numbers them 1-6 because it reserves phase 0 (K11): GSD Phase N = brief phase N-1. Gates: G1 (after Phase 1), G2 (after Phase 2), G3 (after Phase 3), none (Phase 4), G4 (Phase 5, before deployment), G5 (Phase 6, before retiring the legacy agent)
 - [Roadmap]: Phases 1-3 are research; no server code before G2 is approved
-- [Roadmap]: Requirements delivered in Phases 2 (2), 3 (10), 4 (6) and 5 (1); Phases 1 and 3 deliver none, their exit tests are documents
+- [Roadmap]: Requirements delivered in Phases 2 (2), 4 (10), 5 (6) and 6 (1); Phases 1 and 3 deliver none, their exit tests are documents
 - [Kickoff]: Phase 1 runs from the cloud container via the `glisy` environment; FRED key is a proxy-injected Bearer secret (v1 API rejects header-only, v2 accepts)
 
 ### Pending Todos
