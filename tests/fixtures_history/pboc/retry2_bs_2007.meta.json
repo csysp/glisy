@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 60655,
+  "client": "httpx 0.28.1",
+  "ext": "htm",
+  "family": "pboc",
+  "fetched_utc": "2026-11-17T21:06:54Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 21:06:54 GMT",
+    "etag": "W/\"6a2a6c37-ecef\"",
+    "last-modified": "Thu, 11 Jun 2026 08:05:11 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "retry2_bs_2007",
+  "request_form_keys": [],
+  "sha256": "e9032fc4d2e6c8179d463b640422b539d182cff80332e0a9b43321dda21c630d",
+  "status": 200,
+  "url": "https://www.pbc.gov.cn/eportal/fileDir/defaultCurSite/resource/cms/2015/07/2007S04.htm",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

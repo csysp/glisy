@@ -17,7 +17,12 @@
     "tests/fixtures_history/pboc/bs_2023.htm",
     "tests/fixtures_history/pboc/bs_2024.htm",
     "tests/fixtures_history/pboc/bs_2025.htm",
-    "tests/fixtures_history/pboc/bs_2026.htm"
+    "tests/fixtures_history/pboc/bs_2026.htm",
+    "tests/fixtures_history/pboc/retry2_bs_2005.htm",
+    "tests/fixtures_history/pboc/retry2_bs_2006.htm",
+    "tests/fixtures_history/pboc/retry2_bs_2007.htm",
+    "tests/fixtures_history/pboc/retry_bs_2003.htm",
+    "tests/fixtures_history/pboc/retry_bs_2004.htm"
   ],
   "flags": [],
   "frequency": "monthly",
