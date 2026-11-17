@@ -1,0 +1,21 @@
+{
+  "construction": "Wednesday stock: sum of totalAmtAccepted over NY Fed operations with operationType 'Reverse Repo', term 'Overnight' and operationDate <= d < maturityDate, whole US dollars; 0 when none is outstanding (D-24, K40). The monthly value is formed by the formula.",
+  "copyright_tag": "no copyright tag on the response; the NY Fed terms of use permit use with source identifiers kept (docs/SOURCES.md, Terms of use, NY Fed)",
+  "count": 1246,
+  "first": "2003-01-01",
+  "fixtures": [
+    "tests/fixtures_history/nyfed/rp_results_2003_onward.json"
+  ],
+  "flags": [],
+  "frequency": "weekly",
+  "input_id": "us_on_rrp",
+  "last": "2026-11-11",
+  "missing_values_skipped": 0,
+  "role": "input",
+  "route_url": "https://markets.newyorkfed.org/api/rp/results/search.json?startDate=2003-01-01&endDate=2026-11-17&operationType=reverserepo",
+  "series_id": "us_on_rrp",
+  "source": "Federal Reserve Bank of New York, Markets Data API (reverse repo operation results)",
+  "time_basis": "wednesday_level",
+  "unit": "US dollars",
+  "vintage": "current vintage"
+}
