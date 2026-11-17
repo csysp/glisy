@@ -421,8 +421,10 @@ def _intermittency_notes(series: dict) -> list[str]:
     ]
     if still_dead:
         notes.append(
-            f"{len(still_dead)} tables were never fetched again and stay recorded as 404 (attempt statuses in "
-            f"brackets): {', '.join(still_dead)}; the request share of 110 was used up"
+            f"{len(still_dead)} tables answered HTTP 404 on every recorded attempt and stay recorded as "
+            f"missing (attempt statuses in brackets, in the order made): {', '.join(still_dead)}; "
+            "no attempt was made beyond the request share of 110 plus the follow-up budget of "
+            f"{pp.FOLLOW_UP_BUDGET}"
         )
     return notes
 
@@ -489,6 +491,11 @@ def build_census() -> dict:
         for sid, chain in (("cn_pboc_assets", series["chain"]), ("cn_pboc_assets_bis", series["variant_chain"]))
     }
     by_family = {fam: pull_history.count_calls([fam]) for fam in pp.FAMILIES}
+    follow_up_used = sum(
+        1
+        for (_family, kind, name) in evidence
+        if kind == "call" and re.fullmatch(r"retry\d*_bs_\d{4}", name)
+    )
     return {
         "census": "pboc",
         "generated_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -497,6 +504,8 @@ def build_census() -> dict:
             "total": sum(by_family.values()),
             "by_family": by_family,
             "share_limit": pp.SHARE_LIMIT,
+            "follow_up_budget": pp.FOLLOW_UP_BUDGET,
+            "follow_up_used": follow_up_used,
             "phase_total": pull_history.count_calls(),
             "cap": pp.PHASE_CAP,
         },
