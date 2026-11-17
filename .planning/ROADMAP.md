@@ -74,11 +74,11 @@ Plans:
   3. Band frequencies (with bootstrap intervals), pillar correlations and the 2020 distortion are measured and reported. "Far from 16/15/38/15/16" is defined quantitatively before the first look, and the G2 trigger conditions are stated as met or not met.
   4. The formula is implemented once and driven by the methodology file: changing any parameter (the 50/50 pillar-1 split, the 6/12-month blend, the 120-month window, the plus or minus 3 clip) changes the file's hash and happens only through G2. The golden files (a real-data tier and a hand-checkable synthetic tier) are language-neutral CSV or JSON and reproduce from the frozen file within the stated tolerance.
   5. No returns or price series is loaded anywhere in this phase, so the methodology freeze happens before Phase 3 can see returns.
-**Plans**: 15 plans in 8 waves
+**Plans**: 1/15 plans executed in 8 waves
 
 Plans:
 **Wave 1**
-- [ ] 02-01-PLAN.md — Scaffold: history fixture root, scrub and guards for the new trees, six pinned research packages with lock-diff check, offline notebook runner, WALCL tracer pull (wave 1)
+- [x] 02-01-PLAN.md — Scaffold: history fixture root, scrub and guards for the new trees, six pinned research packages with lock-diff check, offline notebook runner, WALCL tracer pull (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 02-02-PLAN.md — Non-China history pulls (FRED, NY Fed, ECB, BOJ), ON RRP Wednesday stocks, inputs files and census (wave 2)
@@ -203,7 +203,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 (brief phases 0
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Source smoke tests (brief phase 0) | 11/10 | Complete    | 2026-11-17 |
-| 2. Notebook prototype (brief phase 1) | 0/15 | Planned | - |
+| 2. Notebook prototype (brief phase 1) | 1/15 | In Progress | - |
 | 3. Validation (brief phase 2) | 0/TBD | Not started | - |
 | 4. Core service (brief phase 3) | 0/TBD | Not started | - |
 | 5. Interfaces and packaging (brief phase 4) | 0/TBD | Not started | - |
