@@ -132,6 +132,17 @@ def test_table_notes_returns_note_rows():
     assert len(notes) == 2 and "2011年10月" in notes[0]
 
 
+def test_table_notes_keeps_the_numbered_continuation_rows_after_the_first_note_row():
+    extra = (
+        "<tr><td>注：1.自2017年起，净头寸</td></tr><tr><td>1.As of 2017, net basis</td></tr>"
+        "<tr><td></td></tr><tr><td>3.2021年8月份，SDR分配</td></tr>"
+    )
+    table = ph.parse_table_any(table_html(extra=extra).encode("gb18030"))
+    notes = ph.table_notes(table)
+    assert len(notes) == 3 and "SDR" in notes[2]
+    assert ph.table_notes(ph.parse_table_any(table_html().encode("gb18030"))) == []
+
+
 # -- URL safety ----------------------------------------------------------------
 
 
@@ -393,6 +404,15 @@ def test_cn_m2_equals_the_recompute_and_every_missing_month_has_a_dead_or_unlink
         assert (ROOT / fixture).is_file()
 
 
+def test_cn_m2_covers_every_month_from_2003_01_to_the_latest_pboc_month(series):
+    rows, prov = _read_input("cn_m2")
+    months = pp._all_months("2003-01", max(rows))
+    assert [m for m in months if m not in rows] == []
+    assert min(rows) == "2003-01" and max(rows) == max(series["pboc_assets"])
+    assert any("survey_2003" in f for f in prov["fixtures"]), "2003 comes from the monetary survey table"
+    assert "survey" in prov["construction"] and "2003=survey" in prov["construction"]
+
+
 def test_cn_pboc_assets_takes_the_pboc_value_else_bis_times_10(series):
     rows, prov = _read_input("cn_pboc_assets")
     pboc, bis10 = series["pboc_assets"], {m: pp.bis_times_10(v) for m, v in series["bis"].items()}
@@ -423,6 +443,43 @@ def test_cn_pboc_assets_bis_is_bis_where_bis_covers_else_pboc(series):
         else:
             assert value == series["pboc_assets"][month] and prov["source_chain"][month] == "pboc_table"
     assert max(rows) == max(series["pboc_assets"])
+
+
+def _write_fixture(root, name, status, body):
+    directory = root / "pboc"
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"{name}.htm").write_bytes(body)
+    meta = {"name": name, "ext": "htm", "status": status, "headers": {"date": "d"}, "sha256": "x",
+            "url": f"https://www.pbc.gov.cn/diaochatongjisi/{name}.htm"}
+    (directory / f"{name}.meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+
+def test_a_table_that_answered_404_and_later_200_is_live_and_a_never_live_one_stays_dead(tmp_path):
+    live = table_html().encode("gb18030")
+    dead = b"<html><head><title>404 Not Found</title></head></html>"
+    _write_fixture(tmp_path, "ms_2005", 404, dead)
+    _write_fixture(tmp_path, "recheck_ms_2005", 404, dead)
+    _write_fixture(tmp_path, "recheck2_ms_2005", 200, live)
+    _write_fixture(tmp_path, "ms_2006", 404, dead)
+    _write_fixture(tmp_path, "retry_ms_2006", 404, dead)
+    years = pp.load_year_tables(str(tmp_path))
+    flipped, never = years[2005]["ms"], years[2006]["ms"]
+    assert flipped["state"] == "parsed" and flipped["attempt"] == "recheck2_ms_2005"
+    assert [a["http_status"] for a in flipped["attempts"]] == [404, 404, 200]
+    assert flipped["values"]["2003.01"] == "100.5"
+    assert never["state"] == "dead" and "values" not in never
+    assert [a["name"] for a in never["attempts"]] == ["ms_2006", "retry_ms_2006"]
+    values, origin, _skipped = pp.collect_monthly(years, ("ms", "survey"))
+    assert set(origin.values()) == {flipped["fixture"]} and "2003-01" in values
+
+
+def test_a_month_given_two_different_values_by_two_tables_fails_closed(tmp_path):
+    live_a = table_html().encode("gb18030")
+    live_b = table_html().replace("100.5", "999.9").encode("gb18030")
+    _write_fixture(tmp_path, "ms_2005", 200, live_a)
+    _write_fixture(tmp_path, "survey_2005", 200, live_b)
+    with pytest.raises(ValueError, match="2003-01"):
+        pp.collect_monthly(pp.load_year_tables(str(tmp_path)), ("ms", "survey"))
 
 
 def test_the_two_chains_agree_to_rounding_where_both_sources_exist(series):

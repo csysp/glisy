@@ -54,7 +54,16 @@ BIS_FIXTURE = "cbta_cn_full"
 FIRST_MS_YEAR = 2002  # Money Supply tables
 FIRST_BS_YEAR = 2003  # Balance Sheet tables
 CHAIN_START = "2002-12"  # first month of the total-assets series (BIS covers it)
-PARTS = ("tracer", "years", "all", "recheck")
+PARTS = ("tracer", "years", "all", "recheck", "retry")
+# Fixture-name prefixes of the attempts at one table, in the order they were made.
+ATTEMPT_PREFIXES = ("", "recheck_", "recheck2_", "retry_")
+# China M2 tables that answered 404 in the ``years`` pull and are still needed (2003-01 onward);
+# the 2005 table was recovered by recheck round 2. Balance Sheet tables are not retried: BIS
+# covers those months (D-25) and the request share is limited.
+RETRY_NAMES = (
+    "survey_2003", "ms_2004", "ms_2006", "ms_2007",
+    "ms_2009", "ms_2010", "ms_2011", "ms_2012", "ms_2013", "ms_2014",
+)
 PBOC_UNIT = "100 million yuan"
 VINTAGE = "current vintage"
 PBOC_COPYRIGHT_TAG = (
@@ -111,6 +120,7 @@ class Puller:
             "bis": pull_history.make_recorder("bis"),
         }
         self._seen = self._recorded_keys()
+        self._statements = self._recorded_statements()
 
     def close(self) -> None:
         for rec in self.recs.values():
@@ -133,6 +143,19 @@ class Puller:
                         rec = json.loads(line)
                         keys.add((family, rec["kind"], rec["name"]))
         return keys
+
+    @staticmethod
+    def _recorded_statements() -> dict[tuple[str, str, str], str | None]:
+        """Latest ``statement`` per (family, kind, name): evidence is append-only, latest wins."""
+        latest: dict[tuple[str, str, str], str | None] = {}
+        for family in FAMILIES:
+            path = Path(EVIDENCE_ROOT) / f"{family}.jsonl"
+            if path.is_file():
+                for line in path.read_text(encoding="utf-8").splitlines():
+                    if line.strip():
+                        rec = json.loads(line)
+                        latest[(family, rec["kind"], rec["name"])] = rec.get("statement")
+        return latest
 
     def _check_share(self) -> None:
         if pull_history.count_calls(FAMILIES) >= SHARE_LIMIT:
@@ -161,11 +184,16 @@ class Puller:
         return self.recs["bis"].fetch(name, url, ext, parity=False)
 
     def once(self, family: str, kind: str, name: str, **fields) -> None:
-        """Append an evidence record unless the same (kind, name) is already recorded."""
+        """Append an evidence record unless the same (kind, name) is already recorded.
+
+        A record whose ``statement`` has changed since it was recorded is appended again:
+        evidence is append-only and the latest record per (family, kind, name) wins.
+        """
         key = (family, kind, name)
-        if key in self._seen:
+        if key in self._seen and self._statements.get(key) == fields.get("statement"):
             return
         self._seen.add(key)
+        self._statements[key] = fields.get("statement")
         rec = self.recs[family]
         if kind == "fact":
             rec.fact(name, **fields)
@@ -519,7 +547,7 @@ def part_years(puller: Puller) -> int:
 RECHECKS = (("ms_2008", 2008), ("ms_2005", 2005), ("ms_2013", 2013))
 
 
-def part_recheck(puller: Puller) -> int:
+def part_recheck(puller: Puller, round_no: int = 1) -> int:
     """Fetch a few dead links (and one live control) once more under new names.
 
     Why: the Phase 2 research saw HTTP 200 for the 2005 and 2013 Money Supply links that
@@ -527,16 +555,17 @@ def part_recheck(puller: Puller) -> int:
     the host changed behaviour in between. Each re-fetch is one counted request; the
     first result stays recorded, nothing is overwritten and no URL is varied.
     """
-    for name, year in RECHECKS:
+    prefix = "recheck" if round_no == 1 else f"recheck{round_no}"
+    for name, year in RECHECKS[: 3 if round_no == 1 else 2]:
         first = load_recorded("pboc", name)
         if first is None:
             print(f"recheck skipped: {name} was never fetched")
             continue
-        again = puller.pbc(f"recheck_{name}", first.url, "htm")
+        again = puller.pbc(f"{prefix}_{name}", first.url, "htm")
         puller.once(
             "pboc",
             "fact",
-            f"recheck_{name}_outcome",
+            f"{prefix}_{name}_outcome",
             statement=(
                 f"Re-fetch of {first.url}: first pull HTTP {first.status} ({len(first.body)} bytes) at "
                 f"{first.headers.get('date')}, second pull HTTP {again.status} ({len(again.body)} bytes) "
@@ -549,6 +578,65 @@ def part_recheck(puller: Puller) -> int:
             year=year,
         )
         print(f"recheck {name}: first {first.status}, second {again.status} ({len(again.body)} bytes)")
+    return 0
+
+
+def record_live_table(puller: Puller, fetched) -> None:
+    """Facts (first and last value, note rows) for a re-fetched table that answered live."""
+    kind = re.sub(r"^(?:recheck\d*_|retry_)", "", fetched.name).split("_")[0]
+    table = parse_live(fetched)
+    series = ph.total_assets_row(table) if kind == "bs" else ph.m2_row(table)
+    record_table_facts(puller, fetched.name, fetched, series, "Total Assets" if kind == "bs" else "M2")
+    _note_fact(puller, fetched.name, fetched, table)
+
+
+def _record_live_refetches(puller: Puller) -> int:
+    count = 0
+    for sidecar in sorted(fixture_dir("pboc").glob("*.meta.json")):
+        name = sidecar.name[: -len(".meta.json")]
+        if not re.match(r"(recheck\d*|retry)_(bs|ms|survey)_\d{4}$", name):
+            continue
+        fetched = load_recorded("pboc", name)
+        if table_status(fetched) == "live":
+            record_live_table(puller, fetched)
+            count += 1
+    return count
+
+
+def part_retry(puller: Puller) -> int:
+    """Fetch each still-missing China M2 table once more (same URL), then rebuild the inputs.
+
+    The ``years`` pull recorded 404 for the old-path tables, and the recheck then showed the
+    old path answering intermittently (404 in one minute, 200 in another). Every M2 table
+    that is still dead gets one more request, within the request share of 110; whatever the
+    share cannot cover is reported, never fetched past it (D-07, D-12).
+    """
+    _record_live_refetches(puller)
+    for name in RETRY_NAMES:
+        first = load_recorded("pboc", name)
+        if first is None:
+            print(f"retry skipped: {name} was never fetched")
+            continue
+        if table_status(first) == "live":
+            continue
+        again = puller.pbc(f"retry_{name}", first.url, "htm")
+        print(f"retry {name}: first {first.status}, now {again.status} ({len(again.body)} bytes)")
+        puller.once(
+            "pboc",
+            "fact",
+            f"retry_{name}_outcome",
+            statement=(
+                f"Re-fetch of {first.url}: first pull HTTP {first.status} at {first.headers.get('date')}, "
+                f"this pull HTTP {again.status} ({len(again.body)} bytes) at {again.headers.get('date')}"
+            ),
+            fixture=again.fixture,
+            value_as_published=None,
+            first_status=first.status,
+            second_status=again.status,
+        )
+        if table_status(again) == "live":
+            record_live_table(puller, again)
+    print(write_inputs())
     return 0
 
 
@@ -570,30 +658,47 @@ def _all_months(first: str, last: str) -> list[str]:
 def load_year_tables(root: str = FIXTURES_ROOT) -> dict:
     """Parse every recorded year table; returns per-year status and the monthly values.
 
-    ``years[y]`` holds, for each of bs, ms and survey, ``None`` (never fetched), ``"dead"``
-    (fetched, missing) or the parsed values. Values are text as published.
+    ``years[y]`` holds, for each of bs, ms and survey that was fetched, an entry with
+    ``state`` ``"dead"`` (every attempt answered with a missing page) or ``"parsed"`` (the
+    first live attempt, in the order of ``ATTEMPT_PREFIXES``, is parsed) and ``attempts``
+    (every recorded fetch of that table with its HTTP status: the first pull, then the
+    ``recheck``, ``recheck2`` and ``retry`` re-fetches of the same URL). Values are text as
+    published. A page that answered 404 once and 200 later is live: the old
+    ``/eportal/fileDir/`` path answers intermittently (see ``part_recheck``).
     """
     directory = fixture_dir("pboc", root)
-    years: dict[int, dict] = {}
+    base_names: dict[tuple[str, int], str] = {}
     for sidecar in sorted(directory.glob("*.meta.json")):
         match = re.fullmatch(r"(bs|ms|survey)_(\d{4})\.meta\.json", sidecar.name)
-        if not match:
-            continue
-        kind, year = match.group(1), int(match.group(2))
-        fetched = load_recorded("pboc", sidecar.name[: -len(".meta.json")], root)
-        entry: dict = {"fixture": fetched.fixture, "status": fetched.status}
-        if table_status(fetched) == "dead":
+        if match:
+            base_names[(match.group(1), int(match.group(2)))] = sidecar.name[: -len(".meta.json")]
+    years: dict[int, dict] = {}
+    for (kind, year), base in sorted(base_names.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        attempts = []
+        for prefix in ATTEMPT_PREFIXES:
+            fetched = load_recorded("pboc", f"{prefix}{base}", root)
+            if fetched is not None:
+                attempts.append(fetched)
+        chosen = next((f for f in attempts if table_status(f) == "live"), None)
+        shown = chosen or attempts[0]
+        entry: dict = {
+            "fixture": shown.fixture,
+            "status": shown.status,
+            "attempt": shown.name,
+            "attempts": [
+                {"name": f.name, "http_status": f.status, "date_header": f.headers.get("date")}
+                for f in attempts
+            ],
+        }
+        if chosen is None:
             entry["state"] = "dead"
         else:
-            table = parse_live(fetched)
+            table = parse_live(chosen)
             entry["state"] = "parsed"
             entry["periods"] = table["periods"]
             entry["notes"] = ph.table_notes(table)
             entry["unit_text"] = table["unit_text"]
-            if kind == "bs":
-                entry["values"] = ph.total_assets_row(table)
-            else:
-                entry["values"] = ph.m2_row(table)
+            entry["values"] = ph.total_assets_row(table) if kind == "bs" else ph.m2_row(table)
         years.setdefault(year, {})[kind] = entry
     return years
 
@@ -825,6 +930,7 @@ def write_inputs(directory: str = INPUTS_DIR, root: str = FIXTURES_ROOT) -> str:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="PBOC and BIS history pulls for brief phase 1.")
     parser.add_argument("--part", required=True, choices=PARTS)
+    parser.add_argument("--round", type=int, default=1, choices=(1, 2), help="recheck round (part recheck only)")
     args = parser.parse_args(argv)
     try:
         with Puller() as puller:
@@ -835,7 +941,9 @@ def main(argv=None) -> int:
             if args.part in ("years", "all"):
                 return part_years(puller)
             if args.part == "recheck":
-                return part_recheck(puller)
+                return part_recheck(puller, args.round)
+            if args.part == "retry":
+                return part_retry(puller)
             return 0
     except ShareExceeded as exc:
         print(f"STOP: request share exceeded ({exc})")

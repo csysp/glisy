@@ -143,11 +143,22 @@ def m2_row(table: dict) -> dict[str, str | None]:
 
 
 def table_notes(table: dict) -> list[str]:
-    """Text of rows whose first non-empty cell starts with 注 or contains Note (data, not instructions)."""
+    """The note text of a table (data, not instructions).
+
+    A note row is one whose first non-empty cell starts with 注 or contains Note. The
+    PBOC tables carry further numbered notes (``2.``, ``3.`` and their English lines) in
+    the rows after the first note row, so from the first note row to the end of the table
+    every non-empty row is returned, in order.
+    """
     notes = []
+    in_notes = False
     for row in table["rows"]:
         first = parse_pboc._first_nonempty(row)
-        if first and (first.startswith("注") or "Note" in first):
+        if not first:
+            continue
+        if first.startswith("注") or "Note" in first:
+            in_notes = True
+        if in_notes:
             notes.append(" | ".join(c for c in row if c))
     return notes
 
