@@ -1,0 +1,96 @@
+{
+  "methodology_sha256": "829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c",
+  "notebook": "02_variants",
+  "preregistered_sha256": "67972ef4362cc6af9b32143c784d4d7f1d45be88bf6f852e8994206dff5c9671",
+  "values": {
+    "end_month": {
+      "cell": "c02",
+      "value": "2026-09"
+    },
+    "frozen": {
+      "cell": "c02",
+      "value": {
+        "band_shares": [
+          0.35947712418300654,
+          0.24183006535947713,
+          0.26143790849673204,
+          0.0196078431372549,
+          0.11764705882352941
+        ],
+        "first": "2014-01",
+        "last": "2026-09",
+        "n": 153,
+        "r_z1_z2": 0.7372528449038781,
+        "tv_distance": 0.29130718954248364
+      }
+    },
+    "variants": {
+      "cell": "c03",
+      "value": {
+        "growth_6m": {
+          "adopted": false,
+          "cell": "c03",
+          "definition": "single leg (1.0, 2, 6)",
+          "family": "growth",
+          "frozen": false,
+          "id": "growth_6m",
+          "metrics": {
+            "common_months": {
+              "frozen": {
+                "band_shares": [
+                  0.35947712418300654,
+                  0.24183006535947713,
+                  0.26143790849673204,
+                  0.0196078431372549,
+                  0.11764705882352941
+                ],
+                "first": "2014-01",
+                "last": "2026-09",
+                "n": 153,
+                "r_z1_z2": 0.7372528449038781,
+                "tv_distance": 0.29130718954248364
+              },
+              "max_abs_headline_diff": 29.097643585683237,
+              "mean_abs_headline_diff": 6.1448824276968255,
+              "n": 153,
+              "share_band_differs": 0.24183006535947713,
+              "variant": {
+                "band_shares": [
+                  0.3660130718954248,
+                  0.20261437908496732,
+                  0.2875816993464052,
+                  0.026143790849673203,
+                  0.11764705882352941
+                ],
+                "first": "2014-01",
+                "last": "2026-09",
+                "n": 153,
+                "r_z1_z2": 0.6491429052037433,
+                "tv_distance": 0.2586274509803922
+              }
+            },
+            "own_span": {
+              "band_shares": [
+                0.35,
+                0.19375,
+                0.3,
+                0.04375,
+                0.1125
+              ],
+              "first": "2013-06",
+              "last": "2026-09",
+              "n": 160,
+              "r_z1_z2": 0.5797894114213551,
+              "tv_distance": 0.23374999999999999
+            }
+          },
+          "note": "single leg (1.0, 2, 6) on a deep copy of the growth parameters",
+          "points_to": null,
+          "reason": null,
+          "status": "run"
+        }
+      }
+    }
+  },
+  "vintage": "current vintage"
+}
