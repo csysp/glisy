@@ -1,0 +1,21 @@
+{
+  "construction": "Sum of overnight Reverse Repo totalAmtAccepted per operation date, whole US dollars; the K40 'average over operation days' reading, reported as a variant",
+  "copyright_tag": "no copyright tag on the response; the NY Fed terms of use permit use with source identifiers kept (docs/SOURCES.md, Terms of use, NY Fed)",
+  "count": 3378,
+  "first": "2003-02-07",
+  "fixtures": [
+    "tests/fixtures_history/nyfed/rp_results_2003_onward.json"
+  ],
+  "flags": [],
+  "frequency": "daily",
+  "input_id": "us_on_rrp",
+  "last": "2026-11-17",
+  "missing_values_skipped": 0,
+  "role": "variant",
+  "route_url": "https://markets.newyorkfed.org/api/rp/results/search.json?startDate=2003-01-01&endDate=2026-11-17&operationType=reverserepo",
+  "series_id": "us_on_rrp_opdays",
+  "source": "Federal Reserve Bank of New York, Markets Data API (reverse repo operation results)",
+  "time_basis": "operation_day_total",
+  "unit": "US dollars",
+  "vintage": "current vintage"
+}

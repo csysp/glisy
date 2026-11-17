@@ -1,0 +1,21 @@
+{
+  "construction": "values as published in fredgraph.csv, current vintage; no fill",
+  "copyright_tag": "public domain: citation requested (as shown on the series page tests/fixtures_history/fred/series_page_dtwexbgs.html)",
+  "count": 5231,
+  "first": "2006-01-02",
+  "fixtures": [
+    "tests/fixtures_history/fred/fredgraph_dtwexbgs.csv"
+  ],
+  "flags": [],
+  "frequency": "daily",
+  "input_id": "synthetic_dollar_index",
+  "last": "2026-11-13",
+  "missing_values_skipped": 214,
+  "role": "variant",
+  "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTWEXBGS",
+  "series_id": "DTWEXBGS",
+  "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.10)",
+  "time_basis": "daily",
+  "unit": "Index Jan 2006=100",
+  "vintage": "current vintage"
+}

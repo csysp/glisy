@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 1135675,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "ecb",
+  "fetched_utc": "2026-11-17T20:44:53Z",
+  "headers": {
+    "cache-control": "max-age=30",
+    "content-disposition": "attachment;filename=data.csv",
+    "content-encoding": "gzip",
+    "content-type": "text/csv",
+    "date": "Tue, 17 Nov 2026 20:44:52 GMT",
+    "last-modified": "Tue, 17 Nov 2026 14:57:19 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "exr_reference_rates_2013_onward",
+  "request_form_keys": [],
+  "sha256": "51909b6210bab172fa44153f46c507bce42df91c8587dfe37ffb999e8d74ee8b",
+  "status": 200,
+  "url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY+GBP+CAD+SEK+CHF.EUR.SP00.A?startPeriod=2013-12-01&format=csvdata&detail=dataonly",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 6758962,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "nyfed",
+  "fetched_utc": "2026-11-17T20:40:15Z",
+  "headers": {
+    "cache-control": "no-store",
+    "content-encoding": "gzip",
+    "content-type": "application/json;charset=utf-8",
+    "date": "Tue, 17 Nov 2026 20:40:15 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "rp_results_2003_onward",
+  "request_form_keys": [],
+  "sha256": "7dad0fe58bcf83e283c1b10ae71a804e836e02e47b8d2b391b4904e8c3922ba6",
+  "status": 200,
+  "url": "https://markets.newyorkfed.org/api/rp/results/search.json?startDate=2003-01-01&endDate=2026-11-17&operationType=reverserepo",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

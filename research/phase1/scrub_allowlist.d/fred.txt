@@ -1,0 +1,4 @@
+# Publisher-authored 32-character tokens inside HTML fixture bodies of the history family 'fred' (plan 02-02).
+# path<TAB>pattern<TAB>sha256 of the matched bytes<TAB>reason
+tests/fixtures_history/fred/series_page_dtwexbgs.html	token32	9e962b2f931b34ca4bbf2dad15dfa6e70cb96b02e7cd5db9ad038896527637c4	per-chart token in an ALFRED graph image link embedded in the page (publisher-authored, differs per page; not an API key; same kind as the Phase 1 series pages)
+tests/fixtures_history/fred/series_page_dtwexbgs.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)

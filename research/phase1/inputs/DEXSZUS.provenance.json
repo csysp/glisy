@@ -1,0 +1,21 @@
+{
+  "construction": "values as published in fredgraph.csv, current vintage; no fill",
+  "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexszus_recent.json)",
+  "count": 14009,
+  "first": "1971-01-04",
+  "fixtures": [
+    "tests/fixtures_history/fred/fredgraph_dexszus.csv"
+  ],
+  "flags": [],
+  "frequency": "daily",
+  "input_id": "fx_rates",
+  "last": "2026-11-13",
+  "missing_values_skipped": 566,
+  "role": "input",
+  "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXSZUS",
+  "series_id": "DEXSZUS",
+  "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.10)",
+  "time_basis": "daily",
+  "unit": "Swiss Francs to One U.S. Dollar",
+  "vintage": "current vintage"
+}

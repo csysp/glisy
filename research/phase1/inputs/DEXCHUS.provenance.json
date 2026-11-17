@@ -1,0 +1,21 @@
+{
+  "construction": "values as published in fredgraph.csv, current vintage; no fill",
+  "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexchus_recent.json)",
+  "count": 11449,
+  "first": "1981-01-02",
+  "fixtures": [
+    "tests/fixtures_history/fred/fredgraph_dexchus.csv"
+  ],
+  "flags": [],
+  "frequency": "daily",
+  "input_id": "fx_rates",
+  "last": "2026-11-13",
+  "missing_values_skipped": 517,
+  "role": "input",
+  "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXCHUS",
+  "series_id": "DEXCHUS",
+  "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.10)",
+  "time_basis": "daily",
+  "unit": "Chinese Yuan Renminbi to One U.S. Dollar",
+  "vintage": "current vintage"
+}
