@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 19867,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T16:56:09Z",
+  "headers": {
+    "cache-control": "public, max-age=600",
+    "content-disposition": "attachment; filename=\"MYAGM2JPM189S.csv\"",
+    "content-length": "19867",
+    "content-type": "application/csv",
+    "date": "Tue, 17 Nov 2026 16:56:09 GMT",
+    "last-modified": "Tue, 25 Feb 2020 16:09:32 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fredgraph_jp_m2_myagm2jpm189s",
+  "request_form_keys": [],
+  "sha256": "b52e8438d69e53caddc655ad4b3011123b7e82cefa0498908f4629ed1d09d713",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=MYAGM2JPM189S",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}
