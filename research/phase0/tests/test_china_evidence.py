@@ -145,11 +145,15 @@ def test_akshare_wheel_sidecar_is_withheld_and_matches_the_pypi_digest(repo_root
 
 
 def test_no_wheel_or_archive_anywhere_in_the_repository(repo_root):
+    # Plan 01-05's guard is "no wheel stored in the repository" (the akshare
+    # wheel is inspected outside the repo). Python package archives only:
+    # recorded publisher fixtures may legitimately be .zip files (ALFRED bulk
+    # download, Fed DDP packages; plans 01-02 and 01-06).
     skip = {".venv", ".git", "node_modules"}
     found = [
         p.relative_to(repo_root).as_posix()
         for p in repo_root.rglob("*")
-        if p.is_file() and not (set(p.relative_to(repo_root).parts) & skip) and p.suffix in {".whl", ".zip", ".egg"}
+        if p.is_file() and not (set(p.relative_to(repo_root).parts) & skip) and p.suffix in {".whl", ".egg"}
     ]
     assert found == []
 
