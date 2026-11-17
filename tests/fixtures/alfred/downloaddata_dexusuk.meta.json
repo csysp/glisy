@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 84429,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "alfred",
+  "fetched_utc": "2026-11-17T14:03:49Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "12877",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 14:03:49 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "downloaddata_dexusuk",
+  "request_form_keys": [],
+  "sha256": "d34f2f28958ec017e1a720ee34622e40241430d6c1574292cadbc5a6036d5bb9",
+  "status": 200,
+  "url": "https://alfred.stlouisfed.org/series/downloaddata?seid=DEXUSUK",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

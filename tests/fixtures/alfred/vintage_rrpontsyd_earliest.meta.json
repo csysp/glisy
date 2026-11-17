@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 1185,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "alfred",
+  "fetched_utc": "2026-11-17T14:07:25Z",
+  "headers": {
+    "cache-control": "public, max-age=600",
+    "content-disposition": "attachment; filename=\"RRPONTSYD_20160328.csv\"",
+    "content-length": "1185",
+    "content-type": "application/csv",
+    "date": "Tue, 17 Nov 2026 14:07:25 GMT",
+    "last-modified": "Sat, 30 May 2026 21:16:05 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "vintage_rrpontsyd_earliest",
+  "request_form_keys": [],
+  "sha256": "7664afceec6b4d1de8c1e56df826a13ab0011cf8009a2732a32da92bdfe966b6",
+  "status": 200,
+  "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=RRPONTSYD&cosd=2015-12-29&coed=2016-03-28&vintage_date=2016-03-28",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

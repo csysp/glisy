@@ -1,0 +1,1303 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html>
+<head>
+<script>
+ dataLayer = []
+</script>
+
+<!-- Google Tag Manager -->
+<script>
+ (function (w, d, s, l, i) {
+     w[l] = w[l] || []
+     w[l].push({
+         'gtm.start':
+         new Date().getTime(), event: 'gtm.js'
+     })
+     var f = d.getElementsByTagName(s)[0],
+         j = d.createElement(s), dl = l != 'dataLayer' ? '&l=' + l : ''
+     j.async = true
+     j.src =
+         '//www.googletagmanager.com/gtm.js?id=' + i + dl
+     f.parentNode.insertBefore(j, f)
+ })(window, document, 'script', 'dataLayer', 'GTM-5L322W')
+</script>
+<!-- End Google Tag Manager -->
+
+<link rel="stylesheet" type="text/css" href="/assets/bootstrap/dist/css/bootstrap.min.css">
+<link rel="stylesheet" type="text/css" href="/css/pager.min.css">
+<link rel="stylesheet" type="text/css" href="/assets/fontawesome-free/css/all.min.css">
+<link rel="stylesheet" type="text/css" href="/assets/select2/dist/css/select2.min.css">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>St. Louis Fed Web Services: v2/release/observations</title>
+  <link rel="stylesheet" href="/css/styles.css">
+  <link rel="stylesheet" href="/css/footer.min.css">
+  <link rel="stylesheet" href="//cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/color-brewer.min.css">
+  <script src="//cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  <script>hljs.initHighlightingOnLoad();</script>
+</head>
+<body>
+
+    <style>
+
+     @media only screen and (max-width : 1200px) {
+         #content-container {
+             padding-left: 15px;
+             padding-right: 15px;
+         }
+     }
+
+     @media only screen and (min-width : 1200px) {
+         #content-container {
+             max-width:1140px !important;
+             padding-left: 15px;
+             padding-right: 15px;
+         }
+     }
+     @media only screen and (min-width : 1400px) {
+         #content-container {
+             max-width:1320px !important;
+             padding-left: 15px;
+             padding-right: 15px;
+         }
+     }
+
+     h2 {
+         margin-top: 3rem;
+     }
+
+     h2:first-of-type {
+         margin-top: 0;
+     }
+    </style>
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,100..900;1,100..900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Slab&display=swap" rel="stylesheet">
+<!--googleoff: snippet-->
+<a href="#content-container" class="skip-to">Skip to main content</a>
+<!--googleon: snippet-->
+<a id="top"></a>
+<!--Move content shift styles internal to boost performance scores-->
+<style>
+    #zoom-and-share {
+        position:relative;
+        background-color: rgb(225, 233, 240);
+        min-height: 437px;
+    }
+</style>
+<div id="container">
+    <header>
+        <nav class="navbar navbar-expand-lg header-not-home py-0 EL-nonhomepage-header EL-header-and-subheader">
+            <div id="hidden-user" class='hide'></div>
+            <div id="action-modal"></div>
+            <div class="col-12 d-none d-lg-block">
+                <div class="col-12 d-none d-lg-flex">
+                    <a class="bank-logo-gtm" target="_blank" href="https://www.stlouisfed.org">
+                        <img class="research-logo-gtm" src="//fred.stlouisfed.org/images/Small_Stl_Fed_Logo.svg" alt="Federal Reserve Bank of St. Louis">
+                    </a>
+                    <hr class=" hr-post-frb-stls-logo">
+                </div>
+                <div class="col-12 d-none d-lg-flex">
+                    <div class="col-3 align-content-center">
+                        <a class="fred-logo-gtm" target="_blank" href="//fred.stlouisfed.org">
+                            <img class="header-logo-eagle" src="//fred.stlouisfed.org/images/FRED_Logo_Header.svg" alt="FRED homepage">
+                        </a>
+                    </div>    
+                    <div class="col-9 d-none d-lg-flex align-content-center justify-content-end">
+                        <div class='input-group EL-header-search-container' id="search-container-header">
+    <select id="head-search" class='EL-header-search'>
+        <option></option>
+    </select>
+
+    <button class="search-submit-select2" id="select2-nav-search-button" type="submit" aria-label="Submit Search">
+        <i class="fa fa-search" title="Submit Search"></i>
+    </button>
+</div>
+                        <nav id="blueheader-navbar-nav">
+                            <ul id="blueheader-navbar" class="nav float-end">
+                                <li class="blueheader-navbar-item center-content-vertically switch-products-gtm">
+                                    <span id="switchprod-popover-container" class="switchprod-popover-container">
+
+  <button type="button" id="switchProd" data-toggle="popover" aria-controls="switch-prod-list" 
+    aria-haspopup="true" class="header-popover" aria-label="Toggle Explore Our Apps Menu">
+    <img class="Switch-Products-gtm" src="//fred.stlouisfed.org/images/Waffle_Menu_off.svg" alt="Toggle Explore Our Apps Menu" />
+  </button>
+</span>
+
+<div id="switchprod-popover" class="hide">
+  <!-- empty alt values handle older screen readers that don't handle WAI-ARIA roles. Both methods allow the screenreader to skip the image and not read the filename to the user. -->
+<h2 class="explore-products-desk">Explore Our Apps</h2>
+<hr>
+<ul id="switch-prod-list" class="list-group switch-products-list" role="menu" aria-labelledby="switchProduct">
+    <li role="presentaion" id="ham-fred-dev" class="list-group-item product-fred">
+      <a class="d-flex burger-fred-gtm" role="menuitem" href="//fred.stlouisfed.org">
+        <div>
+          <img class="switch-icon-padding burger-fred-gtm" src="//fred.stlouisfed.org/images/FRED_Logo_for_Waffle.svg" alt="" role="presentation">
+        </div>
+        <div>
+          <h3 class="burger-fred-gtm">FRED</h3>
+          <p>Tools and resources to find and use economic data worldwide</p>
+        </div>
+      </a>
+    </li>
+    <li role="presentaion" id="ham-fraser" class="list-group-item">
+      <a rel="noopener" target="_blank" class="d-flex burger-fraser-gtm" role="menuitem" href="https://fraser.stlouisfed.org/">
+        <div>
+          <img class="switch-icon-padding burger-fraser-gtm" src="//fred.stlouisfed.org/images/FRASER_Logo_for_Waffle.svg" alt="" role="presentation">
+        </div>
+        <div>
+          <h3 class="burger-fraser-gtm">FRASER</h3>
+          <p>U.S. financial, economic, and banking history</p>
+        </div>
+      </a>
+    </li>
+    <li role="presentaion" id="ham-alfred" class="list-group-item">
+      <a rel="noopener" target="_blank" class="d-flex burger-alfred-gtm" role="menuitem" href="//alfred.stlouisfed.org">
+        <div>
+          <img class="switch-icon-padding burger-alfred-gtm" src="//fred.stlouisfed.org/images/ALFRED_Logo_for_Waffle.svg" alt="" role="presentation">
+        </div>
+        <div>
+          <h3 class="burger-alfred-gtm">ALFRED</h3>
+          <p>Vintages of economic data from specific dates in history</p>
+        </div>
+      </a>
+    </li>
+    <li role="presentaion" id="ham-ecolowdown" class="list-group-item">
+      <a rel="noopener" target="_blank" class="d-flex burger-econlowdown-gtm" role="menuitem" href="https://cassidi.stlouisfed.org/index">
+        <div>
+          <img class="burger-econlowdown-gtm" src="//fred.stlouisfed.org/images/CASSIDI_Logo_for_Waffle.svg" alt="" role="presentation">
+        </div>
+        <div>
+          <h3 class="burger-econlowdown-gtm">CASSIDI</h3>
+          <p>View banking market concentrations and perform HHI analysis</p>
+        </div>
+      </a>
+  </li>
+</ul>
+</div>                                </li>
+                                <li class="blueheader-navbar-item center-content-vertically">
+                                    <div class="hidden-xs" id="signin-wrap">
+                                        <div id="user-nav" class="EL-my-account-link"></div>
+                                    </div>
+                                </li>
+                            </ul>
+                        </nav>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 d-lg-none">
+                <div class="fred-logo-div col-6 align-content-center">
+                    <a class="fred-logo-gtm" href="//fred.stlouisfed.org/">
+                        <img class="header-logo" src="//fred.stlouisfed.org/images/FRED_Logo_Header_white_text.svg" alt="FRED homepage">
+                    </a>
+                </div>
+                <div class="blueheader-navbar center-content-vertically">
+                    <button type="button" id="search-btn-open" aria-controls="mobile-search-container" 
+    onclick="mobileSearchToggle('open')" aria-label="Open Search">
+    <i class="fas fa-solid fa-search" title="Open Search"></i>
+</button>
+<button type="button" id="search-btn-close" class="hide" aria-controls="mobile-search-container" 
+    onclick="mobileSearchToggle('close')" aria-label="Close Search" disabled="true">
+    <i class="fa-solid fa-x" title="Close Search"></i>
+</button>  
+                    <button type="button" id="hamburger-btn-open" class="hamburger-gtm" aria-controls="hamburger-drawer" 
+    onclick="hamburgerMenuToggle('open')" aria-label="Open Mobile Menu">
+    <i id="hamburger" class="fas fa-bars hamburger-header" title="Open Mobile Menu"></i>
+</button> 
+<button type="button" id="hamburger-btn-close" class="close-btn burger-close-gtm hide" aria-controls="hamburger-drawer" 
+    onclick="hamburgerMenuToggle('close')" aria-label="Close Mobile Menu">
+    <i class="fa-solid fa-x" title="Close Mobile Menu"></i>
+</button> 
+                </div>
+            </div>
+            <div id="notifications-container"></div>
+        </nav>
+        <div class="blueheader-navbar d-lg-none">
+            <div id="mobile-search-container" class="hide col-12">
+                <input type="hidden" id="mobile-search-input" class="search-text-input" placeholder="Search FRED Data..." disabled="disabled">
+                <button type="submit" class="search-submit-select2" id="mobile-search-submit" disabled="disabled">
+                    <i class="fas fa-solid fa-search" title="Search"></i>
+                </button>
+            </div>
+            <nav id="hamburger-drawer" class="hide">
+    <div class="slide-content">
+        <div id="hamburger-navigation">
+            <div id="hamburger-home">
+                <ul class="list-group flush-list hamburger-list col-12">
+                    <li class="list-group-item">
+                        <a class="burger-calendar-gtm" href="https://fred.stlouisfed.org/releases/calendar">Release Calendar</a>
+                    </li>
+                    <li class="list-group-item hamburger-menu-item">
+                        <button type="button" class="burger-tools-gtm" onclick="toggleMenuNavigation('hamburger-tools', true)" aria-controls="hamburger-tools">Tools
+                            <i class="fas fa-solid fa-angle-down" title="Toggle FRED Tools Submenu"></i>
+                        </button>
+                        <ul id="hamburger-tools" role="menu" class="hide list-group hamburger-submenu-list col-12">
+                            <li role="presentation" class="list-group-item">
+                                <a role="menuitem" class="burger-fred-mcp-connector-gtm" href="https://fred.stlouisfed.org/help/data/connecting-fred-to-ai-services/FRED-MCP-Connector"> FRED MCP Connector</a>
+                            </li>
+                            <li role="presentation" class="list-group-item">
+                                <a role="menuitem" class="burger-fred-excel-add-in-gtm" href="https://fred.stlouisfed.org/fred-addin"> FRED Add-in for Excel</a>
+                            </li>
+                            <li role="presentation" class="list-group-item">
+                                <a role="menuitem" class="burger-fred-api-gtm" href="https://fred.stlouisfed.org/docs/api/fred"> FRED API</a>
+                            </li>
+                            <li role="presentation" class="list-group-item">
+                                <a role="menuitem" class="burger-fred-mobile-apps-gtm" href="https://fred.stlouisfed.org/fred-mobile"> FRED Mobile Apps</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="list-group-item">
+                        <a class="burger-news-gtm" href="https://fred.stlouisfed.org/news">News</a>
+                    </li>
+                    <li class="list-group-item">
+                        <a class="burger-blog-gtm" href="https://fred.stlouisfed.org/blog">Blog</a>
+                    </li>
+                    <li class="list-group-item hamburger-menu-item">
+                        <button type="button" class="burger-about-gtm" onclick="toggleMenuNavigation('hamburger-about-fred', true)" aria-controls="hamburger-about-fred">About
+                            <i class="fas fa-solid fa-angle-down" title="Toggle About FRED Submenu"></i>
+                        </button>
+                        <ul id="hamburger-about-fred" role="menu" class="hide list-group hamburger-submenu-list col-12">
+                            <li role="presentation" class="list-group-item">
+                                <a role="menuitem" class="burger-fred-about-gtm" href="https://fred.stlouisfed.org/help/about/about-fred/what-is-fred"> What is FRED</a>
+                            </li>
+                            <li role="presentation" class="list-group-item">
+                                <a role="menuitem" class="burger-tutorials-gtm" href="https://fred.stlouisfed.org/help"> Tutorial</a>
+                            </li>
+                            <li role="presentation" class="list-group-item">
+                                <a role="menuitem" class="burger-data-literacy-gtm" href="https://fred.stlouisfed.org/digital-badges/">
+                                Digital Badges
+                                </a>
+                            </li>
+                            <li role="presentation" class="list-group-item">
+                                <a role="menuitem" class="burger-contact-us-gtm" href="https://fred.stlouisfed.org/contactus/"> Contact Us</a>
+                            </li>
+                        </ul>
+                    </li>
+                    <li class="list-group-item">
+                        <a class="burger-myaccount-gtm" href="https://fredaccount.stlouisfed.org">My Account</a>
+                    </li>
+                    <li class="list-group-item hamburger-menu-item">
+                        <button type="button" class="burger-switch-gtm" onclick="toggleMenuNavigation('hamburger-products', true)" aria-controls="hamburger-products">
+                            Explore Our Apps
+                            <i class="fas fa-solid fa-angle-down" title="Toggle Apps Submenu"></i>
+                        </button>
+                        <div id="hamburger-products" class="hide">
+                            <!-- empty alt values handle older screen readers that don't handle WAI-ARIA roles. Both methods allow the screenreader to skip the image and not read the filename to the user. -->
+<h2 class="explore-products-desk">Explore Our Apps</h2>
+<hr>
+<ul id="switch-prod-list" class="list-group switch-products-list" role="menu" aria-labelledby="switchProduct">
+    <li role="presentaion" id="ham-fred-dev" class="list-group-item product-fred">
+      <a class="d-flex burger-fred-gtm" role="menuitem" href="//fred.stlouisfed.org">
+        <div>
+          <img class="switch-icon-padding burger-fred-gtm" src="//fred.stlouisfed.org/images/FRED_Logo_for_Waffle.svg" alt="" role="presentation">
+        </div>
+        <div>
+          <h3 class="burger-fred-gtm">FRED</h3>
+          <p>Tools and resources to find and use economic data worldwide</p>
+        </div>
+      </a>
+    </li>
+    <li role="presentaion" id="ham-fraser" class="list-group-item">
+      <a rel="noopener" target="_blank" class="d-flex burger-fraser-gtm" role="menuitem" href="https://fraser.stlouisfed.org/">
+        <div>
+          <img class="switch-icon-padding burger-fraser-gtm" src="//fred.stlouisfed.org/images/FRASER_Logo_for_Waffle.svg" alt="" role="presentation">
+        </div>
+        <div>
+          <h3 class="burger-fraser-gtm">FRASER</h3>
+          <p>U.S. financial, economic, and banking history</p>
+        </div>
+      </a>
+    </li>
+    <li role="presentaion" id="ham-alfred" class="list-group-item">
+      <a rel="noopener" target="_blank" class="d-flex burger-alfred-gtm" role="menuitem" href="//alfred.stlouisfed.org">
+        <div>
+          <img class="switch-icon-padding burger-alfred-gtm" src="//fred.stlouisfed.org/images/ALFRED_Logo_for_Waffle.svg" alt="" role="presentation">
+        </div>
+        <div>
+          <h3 class="burger-alfred-gtm">ALFRED</h3>
+          <p>Vintages of economic data from specific dates in history</p>
+        </div>
+      </a>
+    </li>
+    <li role="presentaion" id="ham-ecolowdown" class="list-group-item">
+      <a rel="noopener" target="_blank" class="d-flex burger-econlowdown-gtm" role="menuitem" href="https://cassidi.stlouisfed.org/index">
+        <div>
+          <img class="burger-econlowdown-gtm" src="//fred.stlouisfed.org/images/CASSIDI_Logo_for_Waffle.svg" alt="" role="presentation">
+        </div>
+        <div>
+          <h3 class="burger-econlowdown-gtm">CASSIDI</h3>
+          <p>View banking market concentrations and perform HHI analysis</p>
+        </div>
+      </a>
+  </li>
+</ul>
+                        </div>
+                    </li>
+                    <li class="list-group-item">
+                        <a class="burger-stls-home-gtm" href="https://www.stlouisfed.org/">STL Fed Home Page</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</nav>
+        </div>
+        <div class='navbar navbar-expand-lg sub-header EL-header-and-subheader'>
+            <div class="container-fluid gx-0">
+                <div class="col d-flex justify-content-end">
+                    <div class="container-fluid gx-0">
+                        
+<hr class="col-12 hr-pre-subheader-nav d-none d-lg-block">
+<nav class="col-12 navbar EL-main-nav navbar-expand-sm d-none d-lg-flex" id="subheader-nav">
+    <div class="navbar-collapse collapse d-flex justify-content-end">
+        <ul id="subheader-navbar" class="nav float-end navbar-nav">
+            <li class="nav-li-subheader">
+                <a href="https://fred.stlouisfed.org/releases/calendar" class="nav-releasecal-subheader-gtm">Release Calendar</a>
+            </li>
+            <li class="nav-li-subheader">
+              <span class="sub-header-nav-tools-gtm  header-popover fred-tools-container">
+  <button type="button" id="fred-tools-link" class="align-icon header-popover tools-gtm" 
+    aria-haspopup="true" aria-controls="fred-tools-menu" data-toggle="popover" 
+    onclick="toggleMenuNavigation('fred-tools-popover')">Tools
+    <i class="fas fa-angle-down" title="Toggle Tools Menu"></i>
+  </button>
+</span>
+
+<div id="fred-tools-popover" class="hide">
+  <ul id="fred-tools-menu" role="menu" class="header-list-popover list-group flush-list">
+    <li role="presentation" class="list-group-item">
+      <a role="menuitem" class="homepage-nav-tools-fred-mcp-connector-gtm" href="https://fred.stlouisfed.org/help/data/connecting-fred-to-ai-services/FRED-MCP-Connector">FRED MCP Connector</a>
+    </li>
+    <li role="presentation" class="list-group-item">
+      <a role="menuitem" class="homepage-nav-tools-fred-excel-addin-gtm" href="https://fred.stlouisfed.org/fred-addin">FRED Add-in for Excel</a>
+    </li>
+    <li role="presentation" class="list-group-item">
+      <a role="menuitem" class="homepage-nav-tools-fred-api-gtm" href="https://fred.stlouisfed.org/docs/api/fred">FRED API</a>
+    </li>
+    <li role="presentation" class="list-group-item">
+      <a role="menuitem" class="homepage-nav-tools-fred-mobile-gtm" href="https://fred.stlouisfed.org/fred-mobile">FRED Mobile Apps</a>
+    </li>
+  </ul>
+</div>            </li>
+            <li class="nav-li-subheader">
+                <a href="https://fred.stlouisfed.org/news" class="nav-news-subheader-gtm">News</a>
+            </li>
+            <li class="nav-li-subheader">
+                <a href="https://fred.stlouisfed.org/blog" class="nav-fredblog-subheader-gtm">Blog</a>
+            </li>
+            <li class="nav-li-subheader">
+              
+<span class="subheader-nav-about-gtm about-fred-container">
+  <button type="button" id="about-fred-link" class="align-icon header-popover about-gtm" 
+    data-toggle="popover" aria-controls="about-fred-menu" aria-haspopup="true"
+    onclick="toggleMenuNavigation('about-fred-popover')">About
+    <i class="fas fa-angle-down" alt="Toggle About Menu"></i>
+  </button>
+</span>
+
+<div id="about-fred-popover" class="hide">
+  <ul id="about-fred-menu" role="menu" aria-labelledby="about-fred-link" class="header-list-popover list-group flush-list">
+    <li role="presentation" class="list-group-item">
+      <a role="menuitem" class="about-fred-what-is-gtm" href="https://fred.stlouisfed.org/help/about/about-fred/what-is-fred">
+        What is FRED
+      </a>
+    </li>
+    <li role="presentation" class="list-group-item">
+      <a role="menuitem" class="about-fred-tutorials-gtm" href="https://fred.stlouisfed.org/help">
+        Tutorial
+      </a>
+    </li>
+    <li role="presentation" class="list-group-item">
+      <a role="menuitem" class="about-research-data-literacy-gtm" href="https://fred.stlouisfed.org/digital-badges/">
+        Digital Badges
+      </a>
+    </li>
+    <li role="presentation" class="list-group-item">
+      <a role="menuitem" class="about-fred-contact-gtm" href="https://fred.stlouisfed.org/contactus/ ">
+        Contact Us
+      </a>
+    </li>
+  </ul>
+</div>
+            </li>
+        </ul>
+    </div>
+</nav>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+
+<div class="col-12 gx-4" id="content-container">
+
+<div style="float: right;">
+	<a href="/legal/#api">Terms of Use</a>
+</div>
+
+
+<h1>fred/v2/release/observations</h1>
+
+<hr class="header-divider d-none d-lg-block">
+
+<ul>
+<li><a href="#Description">Description</a></li>
+<li><a href="#examples">Examples</a>
+  <ul>
+    <li><a href="#example_json">JSON</a></li>
+    <li><a href="#example_xml">XML</a></li>
+  </ul>
+</li>
+<li>
+  <a href="#Parameters">Parameters</a>
+  <ul>
+    <li><a href="#release_id">release_id</a></li>
+    <li><a href="#format">format</a></li>
+    <li><a href="#limit">limit</a></li>
+    <li><a href="#next_cursor">next_cursor</a></li>
+  </ul>
+</li>
+<li><a href="#ResponseVariables">Variables Returned with API</a></li>
+</ul>
+
+<a name="Description"></a>
+<h2>Description</h2>
+
+<p>
+    Get the observations for all series on a release of economic data.
+    If the requested data exceeds the default or user specified observation limit,
+    next_cursor can be used to make subsequent requests and obtain a complete dataset.
+</p>
+
+<a name="examples"></a>
+<h2>Examples</h2>
+
+<p>
+  This request can return either JSON or XML by setting the <a href="#format">format</a> parameter to xml or json.
+  Note that the default value of format is json.
+  This example includes results that are paginated across multiple requests for demonstration purposes.
+  Requests assume an <a href="./api_key.html">API key is set in a HTTP header</a>.
+</p>
+
+<a name="example_json"></a>
+<h3>JSON</h3>
+
+<h4>Initial Request (HTTPS GET)</h4>
+
+<pre>https://api.stlouisfed.org/fred/v2/release/observations?release_id=52&amp;format=json</pre>
+
+<h4>Initial Response</h4>
+
+<pre>
+<code class="json hljs">
+{
+    "has_more": true,
+    "next_cursor": "ABSITCMDODFS,1995-01-01",
+    "release": {
+        "release_id": 52,
+        "name": "Z.1 Financial Accounts of the United States",
+        "url": "https://www.federalreserve.gov/releases/z1/",
+        "sources": [
+            {
+                "name": "Board of Governors of the Federal Reserve System (US)",
+                "url": "https://www.federalreserve.gov/"
+            }
+        ]
+    },
+    "series": [
+        {
+            "series_id": "ABSITCMAHDFS",
+            "title": "Issuers of Asset-Backed Securities; Debt Securities and Loans; Asset, Level",
+            "frequency": "Quarterly",
+            "units": "Billions of Dollars",
+            "seasonal_adjustment": "Not Seasonally Adjusted",
+            "last_updated": "2025-09-12T18:44:53Z",
+            "copyright_id": "public domain: citation requested",
+            "notes": "Source ID: FL674004005.Q\n\nFor more information about the Flow of Funds tables...",
+            "observations": [
+                {
+                    "date": "1945-10-01",
+                    "value": "0"
+                },
+                {
+                    "date": "1946-01-01",
+                    "value": "."
+                },
+                ...
+                {
+                    "date": "2024-10-01",
+                    "value": "1371.116"
+                },
+                {
+                    "date": "2025-01-01",
+                    "value": "1404.392"
+                },
+                {
+                    "date": "2025-04-01",
+                    "value": "1413.048"
+                }
+            ]
+        },
+        {
+            "series_id": "ABSITCMDODFS",
+            "title": "Issuers of Asset-Backed Securities; Total Liabilities (DISCONTINUED)",
+            "frequency": "Quarterly",
+            "units": "Billions of Dollars",
+            "seasonal_adjustment": "Not Seasonally Adjusted",
+            "last_updated": "2015-06-11T19:01:33Z",
+            "copyright_id": "public domain: citation requested",
+            "notes": "Source ID: FL674190005.Q\n\nFor more information about the Flow of Funds tables...",
+            "observations": [
+                {
+                    "date": "1949-10-01",
+                    "value": "0"
+                },
+                ...
+                {
+                    "date": "1994-04-01",
+                    "value": "504.22"
+                },
+                {
+                    "date": "1994-07-01",
+                    "value": "521.25"
+                },
+                {
+                    "date": "1994-10-01",
+                    "value": "538.29"
+                }
+            ]
+        }
+    ]
+}
+</code>
+</pre>
+
+<h4>Second Page Request (HTTPS GET)</h4>
+
+<pre>https://api.stlouisfed.org/fred/v2/release/observations?release_id=52&amp;format=json&amp;next_cursor=ABSITCMDODFS,1995-01-01</pre>
+
+<h4>Second Page Response</h4>
+
+<pre>
+<code class="json hljs">
+{
+    "has_more": true,
+    "next_cursor": "ADSCFXA027N,1967-01-01",
+    "release": {
+        "release_id": 52,
+        "name": "Z.1 Financial Accounts of the United States",
+        "url": "https://www.federalreserve.gov/releases/z1/",
+        "sources": [
+            {
+                "name": "Board of Governors of the Federal Reserve System (US)",
+                "url": "https://www.federalreserve.gov/"
+            }
+        ]
+    },
+    "series": [
+        {
+            "series_id": "ABSITCMDODFS",
+            "title": "Issuers of Asset-Backed Securities; Total Liabilities (DISCONTINUED)",
+            "frequency": "Quarterly",
+            "units": "Billions of Dollars",
+            "seasonal_adjustment": "Not Seasonally Adjusted",
+            "last_updated": "2015-06-11T19:01:33Z",
+            "copyright_id": "public domain: citation requested",
+            "notes": "Source ID: FL674190005.Q\n\nFor more information about the Flow of Funds tables...",
+            "observations": [
+                {
+                    "date": "1995-01-01",
+                    "value": "552.22"
+                },
+                ...
+                {
+                    "date": "2014-07-01",
+                    "value": "1393.99"
+                },
+                {
+                    "date": "2014-10-01",
+                    "value": "1385.63"
+                },
+                {
+                    "date": "2015-01-01",
+                    "value": "1359.71"
+                }
+            ]
+        },
+        ...
+        {
+            "series_id": "ADSCFXA027N",
+            "title": "All Domestic Sectors; Consumption of Fixed Capital, Equipment, Software, and Structures, Current Cost Basis (IMA), Transactions",
+            "frequency": "Annual",
+            "units": "Millions of Dollars",
+            "seasonal_adjustment": "Seasonally Adjusted Annual Rate",
+            "last_updated": "2025-06-12T16:46:22Z",
+            "copyright_id": "public domain: citation requested",
+            "notes": "Source ID: FA886300091.A\n\nFor more information about the Flow of Funds tables, see the Financial Accounts Guide...",
+            "observations": [
+                {
+                    "date": "1946-01-01",
+                    "value": "25690"
+                },
+                ...
+                {
+                    "date": "1964-01-01",
+                    "value": "82389"
+                },
+                {
+                    "date": "1965-01-01",
+                    "value": "88006"
+                },
+                {
+                    "date": "1966-01-01",
+                    "value": "95309"
+                }
+            ]
+        }
+    ]
+}
+</code>
+</pre>
+
+<h4>Final Page Request (HTTPS GET)</h4>
+
+<pre>https://api.stlouisfed.org/fred/v2/release/observations?release_id=52&amp;format=json&amp;next_cursor=WCMITCMFODNS,1962-01-01</pre>
+
+<h4>Final Page Response</h4>
+
+<pre>
+<code class="json hljs">
+{
+    "has_more": false,
+    "release": {
+        "release_id": 52,
+        "name": "Z.1 Financial Accounts of the United States",
+        "url": "https://www.federalreserve.gov/releases/z1/",
+        "sources": [
+            {
+                "name": "Board of Governors of the Federal Reserve System (US)",
+                "url": "https://www.federalreserve.gov/"
+            }
+        ]
+    },
+    "series": [
+        {
+            "series_id": "WCMITCMFODNS",
+            "title": "Rest of the World; Debt Securities and Loans; Liability, Level",
+            "frequency": "Quarterly",
+            "units": "Billions of Dollars",
+            "seasonal_adjustment": "Not Seasonally Adjusted",
+            "last_updated": "2025-09-12T18:48:37Z",
+            "copyright_id": "public domain: citation requested",
+            "notes": "Source ID: FL264104005.Q\n\nFor more information about the Flow of Funds tables...",
+            "observations": [
+                {
+                    "date": "1962-01-01",
+                    "value": "25.165"
+                },
+                ...
+                {
+                    "date": "2024-10-01",
+                    "value": "5116.855"
+                },
+                {
+                    "date": "2025-01-01",
+                    "value": "5349.513"
+                },
+                {
+                    "date": "2025-04-01",
+                    "value": "5553.595"
+                }
+            ]
+        }
+    ]
+}
+</code>
+</pre>
+
+<a name="example_xml"></a>
+<h3>XML</h3>
+<h4>Initial Request (HTTPS GET)</h4>
+
+<pre>https://api.stlouisfed.org/fred/v2/release/observations?release_id=52&amp;format=xml</pre>
+
+<h4>Initial Response</h4>
+
+<pre>
+<code class="xml hljs">
+&lt;release_observations&gt;
+    &lt;has_more&gt;true&lt;/has_more&gt;
+    &lt;next_cursor&gt;ABSITCMDODFS,1995-01-01&lt;/next_cursor&gt;
+    &lt;release&gt;
+        &lt;release_id&gt;52&lt;/release_id&gt;
+        &lt;name&gt;Z.1 Financial Accounts of the United States&lt;/name&gt;
+        &lt;url&gt;https://www.federalreserve.gov/releases/z1/&lt;/url&gt;
+        &lt;source_collection&gt;
+            &lt;source&gt;
+                &lt;name&gt;Board of Governors of the Federal Reserve System (US)&lt;/name&gt;
+                &lt;url&gt;https://www.federalreserve.gov/&lt;/url&gt;
+            &lt;/source&gt;
+        &lt;/source_collection&gt;
+    &lt;/release&gt;
+    &lt;series_collection&gt;
+        &lt;series&gt;
+            &lt;series_id&gt;ABSITCMAHDFS&lt;/series_id&gt;
+            &lt;title&gt;Issuers of Asset-Backed Securities; Debt Securities and Loans; Asset, Level&lt;/title&gt;
+            &lt;frequency&gt;Quarterly&lt;/frequency&gt;
+            &lt;units&gt;Billions of Dollars&lt;/units&gt;
+            &lt;seasonal_adjustment&gt;Not Seasonally Adjusted&lt;/seasonal_adjustment&gt;
+            &lt;last_updated&gt;2025-09-12T18:44:53Z&lt;/last_updated&gt;
+            &lt;copyright_id&gt;public domain: citation requested&lt;/copyright_id&gt;
+            &lt;notes&gt;Source ID: FL674004005.Q\n\nFor more information about the Flow of Funds tables...
+            &lt;/notes&gt;
+            &lt;observations&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;1945-10-01&lt;/date&gt;
+                    &lt;value&gt;0&lt;/value&gt;
+                &lt;/observation&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;1946-01-01&lt;/date&gt;
+                    &lt;value&gt;.&lt;/value&gt;
+                &lt;/observation&gt;
+                ...
+                &lt;observation&gt;
+                    &lt;date&gt;2024-10-01&lt;/date&gt;
+                    &lt;value&gt;1371.116&lt;/value&gt;
+                &lt;/observation&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;2025-01-01&lt;/date&gt;
+                    &lt;value&gt;1404.392&lt;/value&gt;
+                &lt;/observation&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;2025-04-01&lt;/date&gt;
+                    &lt;value&gt;1413.048&lt;/value&gt;
+                &lt;/observation&gt;
+            &lt;/observations&gt;
+        &lt;/series&gt;
+        &lt;series&gt;
+            &lt;series_id&gt;ABSITCMDODFS&lt;/series_id&gt;
+            &lt;title&gt;Issuers of Asset-Backed Securities; Total Liabilities (DISCONTINUED)&lt;/title&gt;
+            &lt;frequency&gt;Quarterly&lt;/frequency&gt;
+            &lt;units&gt;Billions of Dollars&lt;/units&gt;
+            &lt;seasonal_adjustment&gt;Not Seasonally Adjusted&lt;/seasonal_adjustment&gt;
+            &lt;last_updated&gt;2015-06-11T19:01:33Z&lt;/last_updated&gt;
+            &lt;copyright_id&gt;public domain: citation requested&lt;/copyright_id&gt;
+            &lt;notes&gt;Source ID: FL674190005.Q\n\nFor more information about the Flow of Funds tables...
+            &lt;/notes&gt;
+            &lt;observations&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;1949-10-01&lt;/date&gt;
+                    &lt;value&gt;0&lt;/value&gt;
+                &lt;/observation&gt;
+                ...
+                &lt;observation&gt;
+                    &lt;date&gt;1994-04-01&lt;/date&gt;
+                    &lt;value&gt;504.22&lt;/value&gt;
+                &lt;/observation&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;1994-07-01&lt;/date&gt;
+                    &lt;value&gt;521.25&lt;/value&gt;
+                &lt;/observation&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;1994-10-01&lt;/date&gt;
+                    &lt;value&gt;538.29&lt;/value&gt;
+                &lt;/observation&gt;
+            &lt;/observations&gt;
+        &lt;/series&gt;
+    &lt;/series_collection&gt;
+&lt;/release_observations&gt;
+</code>
+</pre>
+
+<h4>Second Page Request (HTTPS GET)</h4>
+
+<pre>https://api.stlouisfed.org/fred/v2/release/observations?release_id=52&amp;format=xml&amp;next_cursor=ABSITCMDODFS,1995-01-01</pre>
+
+<h4>Second Page Response</h4>
+
+<pre>
+<code class="xml hljs">
+&lt;release_observations&gt;
+    &lt;has_more&gt;true&lt;/has_more&gt;
+    &lt;next_cursor&gt;ADSCFXA027N,1967-01-01&lt;/next_cursor&gt;
+    &lt;release&gt;
+        &lt;release_id&gt;52&lt;/release_id&gt;
+        &lt;name&gt;Z.1 Financial Accounts of the United States&lt;/name&gt;
+        &lt;url&gt;https://www.federalreserve.gov/releases/z1/&lt;/url&gt;
+        &lt;source_collection&gt;
+            &lt;source&gt;
+                &lt;name&gt;Board of Governors of the Federal Reserve System (US)&lt;/name&gt;
+                &lt;url&gt;https://www.federalreserve.gov/&lt;/url&gt;
+            &lt;/source&gt;
+        &lt;/source_collection&gt;
+    &lt;/release&gt;
+    &lt;series_collection&gt;
+        &lt;series&gt;
+            &lt;series_id&gt;ABSITCMDODFS&lt;/series_id&gt;
+            &lt;title&gt;Issuers of Asset-Backed Securities; Total Liabilities (DISCONTINUED)&lt;/title&gt;
+            &lt;frequency&gt;Quarterly&lt;/frequency&gt;
+            &lt;units&gt;Billions of Dollars&lt;/units&gt;
+            &lt;seasonal_adjustment&gt;Not Seasonally Adjusted&lt;/seasonal_adjustment&gt;
+            &lt;last_updated&gt;2015-06-11T19:01:33Z&lt;/last_updated&gt;
+            &lt;copyright_id&gt;public domain: citation requested&lt;/copyright_id&gt;
+            &lt;notes&gt;Source ID: FL674190005.Q\n\nFor more information about the Flow of Funds tables...
+            &lt;/notes&gt;
+            &lt;observations&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;1995-01-01&lt;/date&gt;
+                    &lt;value&gt;552.22&lt;/value&gt;
+                &lt;/observation&gt;
+                ...
+                &lt;observation&gt;
+                    &lt;date&gt;2014-07-01&lt;/date&gt;
+                    &lt;value&gt;1393.99&lt;/value&gt;
+                &lt;/observation&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;2014-10-01&lt;/date&gt;
+                    &lt;value&gt;1385.63&lt;/value&gt;
+                &lt;/observation&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;2015-01-01&lt;/date&gt;
+                    &lt;value&gt;1359.71&lt;/value&gt;
+                &lt;/observation&gt;
+            &lt;/observations&gt;
+        &lt;/series&gt;
+        ...
+        &lt;series&gt;
+            &lt;series_id&gt;ADSCFXA027N&lt;/series_id&gt;
+            &lt;title&gt;All Domestic Sectors; Consumption of Fixed Capital, Equipment, Software, and Structures, Current Cost
+                Basis (IMA), Transactions
+            &lt;/title&gt;
+            &lt;frequency&gt;Annual&lt;/frequency&gt;
+            &lt;units&gt;Millions of Dollars&lt;/units&gt;
+            &lt;seasonal_adjustment&gt;Seasonally Adjusted Annual Rate&lt;/seasonal_adjustment&gt;
+            &lt;last_updated&gt;2025-06-12T16:46:22Z&lt;/last_updated&gt;
+            &lt;copyright_id&gt;public domain: citation requested&lt;/copyright_id&gt;
+            &lt;notes&gt;Source ID: FA886300091.A\n\nFor more information about the Flow of Funds tables...
+            &lt;/notes&gt;
+            &lt;observations&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;1946-01-01&lt;/date&gt;
+                    &lt;value&gt;25690&lt;/value&gt;
+                &lt;/observation&gt;
+                ...
+                &lt;observation&gt;
+                    &lt;date&gt;1964-01-01&lt;/date&gt;
+                    &lt;value&gt;82389&lt;/value&gt;
+                &lt;/observation&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;1965-01-01&lt;/date&gt;
+                    &lt;value&gt;88006&lt;/value&gt;
+                &lt;/observation&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;1966-01-01&lt;/date&gt;
+                    &lt;value&gt;95309&lt;/value&gt;
+                &lt;/observation&gt;
+            &lt;/observations&gt;
+        &lt;/series&gt;
+    &lt;/series_collection&gt;
+&lt;/release_observations&gt;
+</code>
+</pre>
+
+<h4>Final Page Request (HTTPS GET)</h4>
+
+<pre>https://api.stlouisfed.org/fred/v2/release/observations?release_id=52&amp;format=xml&amp;next_cursor=WCMITCMFODNS,1962-01-01</pre>
+
+<h4>Final Page Response</h4>
+
+<pre>
+<code class="xml hljs">
+&lt;release_observations&gt;
+    &lt;has_more&gt;false&lt;/has_more&gt;
+    &lt;release&gt;
+        &lt;release_id&gt;52&lt;/release_id&gt;
+        &lt;name&gt;Z.1 Financial Accounts of the United States&lt;/name&gt;
+        &lt;url&gt;https://www.federalreserve.gov/releases/z1/&lt;/url&gt;
+        &lt;source_collection&gt;
+            &lt;source&gt;
+                &lt;name&gt;Board of Governors of the Federal Reserve System (US)&lt;/name&gt;
+                &lt;url&gt;https://www.federalreserve.gov/&lt;/url&gt;
+            &lt;/source&gt;
+        &lt;/source_collection&gt;
+    &lt;/release&gt;
+    &lt;series_collection&gt;
+        &lt;series&gt;
+            &lt;series_id&gt;WCMITCMFODNS&lt;/series_id&gt;
+            &lt;title&gt;Rest of the World; Debt Securities and Loans; Liability, Level&lt;/title&gt;
+            &lt;frequency&gt;Quarterly&lt;/frequency&gt;
+            &lt;units&gt;Billions of Dollars&lt;/units&gt;
+            &lt;seasonal_adjustment&gt;Not Seasonally Adjusted&lt;/seasonal_adjustment&gt;
+            &lt;last_updated&gt;2025-09-12T18:48:37Z&lt;/last_updated&gt;
+            &lt;copyright_id&gt;public domain: citation requested&lt;/copyright_id&gt;
+            &lt;notes&gt;Source ID: FL264104005.Q\n\nFor more information about the Flow of Funds tables...
+            &lt;/notes&gt;
+            &lt;observations&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;1962-01-01&lt;/date&gt;
+                    &lt;value&gt;25.165&lt;/value&gt;
+                &lt;/observation&gt;
+                ...
+                &lt;observation&gt;
+                    &lt;date&gt;2024-10-01&lt;/date&gt;
+                    &lt;value&gt;5116.855&lt;/value&gt;
+                &lt;/observation&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;2025-01-01&lt;/date&gt;
+                    &lt;value&gt;5349.513&lt;/value&gt;
+                &lt;/observation&gt;
+                &lt;observation&gt;
+                    &lt;date&gt;2025-04-01&lt;/date&gt;
+                    &lt;value&gt;5553.595&lt;/value&gt;
+                &lt;/observation&gt;
+            &lt;/observations&gt;
+        &lt;/series&gt;
+    &lt;/series_collection&gt;
+&lt;/release_observations&gt;
+</code>
+</pre>
+
+<a name="Parameters"></a>
+<h2>Parameters</h2>
+
+<a name="release_id"></a>
+<h3>release_id</h3>
+<p>The id for a release.</p>
+<ul><li>integer, required</li></ul>
+
+<a name="format"></a>
+<h3>format</h3>
+<p>Set the format for the HTTP response.</p>
+<ul>
+  <li>string, optional, default: json</li>
+  <li>
+    One of the following values: 'json', 'xml'<br/>
+    json = JavaScript Object Notation.  The HTTP Content-Type is application/json.<br/>
+    xml = Extensible Markup Language.  The HTTP Content-Type is application/xml.
+  </li>
+</ul>
+
+<a name="limit"></a>
+<h3>limit</h3>
+<p>The maximum number of observations to return.</p>
+<ul><li>integer between 1 and 500000, optional, default: 500000</li></ul>
+
+<a name="next_cursor"></a>
+<h3>next_cursor</h3>
+<p>
+  The cursor for the next observations to retrieve.
+</p>
+<ul>
+  <li>string, optional</li>
+  <li>Example value: 'BOGZ1FA106000125A,2010-01-01'</li>
+  <li>Do not set 'next_cursor' on the first request for a release ID.</li>
+  <li>On subsequent requests, set 'next_cursor' to the value in the previous response to get the next observations.</li>
+</ul>
+
+<a name="ResponseVariables"></a>
+<h2>Variables Returned with API</h2>
+
+<h3>has_more</h3>
+<p>Whether subsequent requests are available to obtain a complete dataset.</p>
+<ul><li>One of the following strings: 'true', 'false'.</li></ul>
+
+<h3>next_cursor</h3>
+<p>A combination of the last series_id and observation date retrieved. Used in the next request to continue with subsequent pages to obtain additional data from the release.</p>
+<ul>
+    <li>string, only available when has_more is 'true'</li>
+    <li>Example value: 'BOGZ1FA106000125A,2010-01-01'</li>
+</ul>
+
+<h3>release</h3>
+<p>Details about the release.</p>
+<ul>
+  <li>
+  <p>
+    object with the following keys: release_id, name, url, sources
+  </p>
+  </li>
+</ul>
+
+    <style>
+        .section {
+            margin-left: 4rem;
+        }
+    </style>
+
+<div class="section">
+    <h4>release_id</h4>
+    <p>Unique ID of the requested release.</p>
+    <ul><li>integer greater than 0</li></ul>
+
+    <h4>name</h4>
+    <p>Name of the requested release.</p>
+    <ul><li>string</li></ul>
+
+    <h4>url</h4>
+    <p>Originating URL of the requested release.</p>
+    <ul><li>string</li></ul>
+</div>
+
+<h3>sources</h3>
+<p>Agencies that publish the release.</p>
+<ul>
+  <li>
+    <p>array of objects with the following keys: name, url, notes</p>
+  </li>
+</ul>
+
+<div class="section">
+    <h4>name</h4>
+    <p>Name of the agency publishing the release</p>
+    <ul><li>string</li></ul>
+
+    <h4>url</h4>
+    <p>Originating URL of the source.</p>
+    <ul><li>string</li></ul>
+
+    <h4>notes</h4>
+    <p>Notes about the source.</p>
+    <ul><li>string, only available if a note has been recorded for the source</li></ul>
+</div>
+
+<h3>series</h3>
+<p>Details about the series.</p>
+<ul>
+  <li>
+    <p>
+      object with the following keys: series_id, title, frequency, units, seasonal_adjustment, last_updated,
+      copyright_id, notes, observations
+    </p>
+  </li>
+</ul>
+
+<div class="section">
+    <h4>series_id</h4>
+    <p>Unique ID of the series in the release.</p>
+    <ul><li>string</li></ul>
+
+    <h4>title</h4>
+    <p>Title of the series.</p>
+    <ul><li>string</li></ul>
+
+    <h4>frequency</h4>
+    <p>Data frequency of the series.</p>
+    <ul><li>string</li></ul>
+
+    <h4>units</h4>
+    <p>Units of the series.</p>
+    <ul><li>string</li></ul>
+
+    <h4>seasonal_adjustment</h4>
+    <p>Seasonality of the series.</p>
+    <ul><li>string</li></ul>
+
+    <h4>last_updated</h4>
+    <p>
+      Date and time when series was last updated in UTC timezone. Please note during times that data is being updated in FRED,
+      it's possible that a mix of series with updated and non-updated data can be retrieved within the same request.
+      You can use the last_updated date for each series to detect whether an update has occurred during your requests.
+      When encountered, we recommend reprocessing all requests for the release to obtain the most recent information.
+    </p>
+    <ul><li>string</li></ul>
+
+    <h4>copyright_id</h4>
+    <p>
+        Information on use of data with copyright restrictions.
+        For more information see <a href="https://fred.stlouisfed.org/legal">Terms of Use</a>.
+    </p>
+    <ul><li>string</li></ul>
+
+    <h4>notes</h4>
+    <p>Notes about the series.</p>
+    <ul><li>string, may be an empty string</li></ul>
+</div>
+
+<h3>observations</h3>
+<p>Dates and associated observations for the series.</p>
+<ul>
+    <li>
+        <p>array of objects with the following keys: date, value</p>
+    </li>
+</ul>
+
+<div class="section">
+    <h4>date</h4>
+    <p>Date the value was observed on.</p>
+    <ul><li>string representing the date in the format yyyy-mm-dd.</li></ul>
+
+    <h4>value</h4>
+    <p>The observed value that date.</p>
+    <ul>
+        <li>numeric string</li>
+        <li>the value is stored as a string to minimize precision loss and rounding errors</li>
+        <li>
+            values for dates with missing observations are reported as a period "." and represent
+            a null/missing value
+        </li>
+    </ul>
+</div>
+</div>
+
+<br class="clear">
+</div>
+
+<div class="hidden-print d-lg-none icon-container sticky-bottom btt-ct col-12">
+    <a id="back-to-top" class="back-to-top" href="#top">
+        <i aria-hidden="true" class="fas fa-solid fa-chevron-up" title="Back to Top"></i>
+    <span class="fa-sr-only">Back to Top</span></a>
+</div>
+<button disabled id="filter-button" class="hidden drawer-dropdown-trigger filter-tags-btn btn sticky-bottom btn-block btn-default dropdown-is-active">
+    <div class="filter-button-inner">
+        <i class="fa fa-filter" style="padding-right:5px;"></i>Filter
+        <span class="badge badge-primary subpage-badge-primary">0</span>
+    </div>
+</button>
+
+<div class="footer2 hidden-print row EL-footer2">
+    <div class="container d-md-flex">
+        <div class="col-md-6 col-lg-5 col-12">
+            <div class="col-12">
+                <h3 class="col-12">Subscribe to the FRED newsletter</h3>
+                <form id="subscribe-div" class="form-horizontal form-control newsletter-form">
+                    <div class="col-12">
+                        <div class="input-group">
+                            <input id="subscribe-email-input" type="text" name="email" placeholder="Email"
+                            class="form-control email" aria-label="email">
+                            <button id="subscribe-email-btn" type="button"
+                            class="btn subscribe-newsletter-btn-gtm">
+                            Subscribe</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="col-12">
+                <h3 class="col-12">Follow us</h3>
+                <div id="follow-icons" class="col-12">
+                    <span id="li-container" class="icon-container">
+                        <a href="http://bit.ly/d056zL">
+                            <i aria-hidden="true" class="fab fa-brands fa-linkedin-in" title="Linked In"></i>
+                            <span class="fa-sr-only">Saint Louis Fed linkedin page</span></a></span>
+                    <span id="fb-container" class="icon-container">
+                        <a href="https://www.facebook.com/stlfed">
+                            <i aria-hidden="true" class="fab fa-brands fa-facebook-f" title="Facebook"></i>
+                            <span class="fa-sr-only">Saint Louis Fed facebook page</span></a></span>
+                    <span id="x-container" class="icon-container">
+                        <a href="http://bit.ly/9ngC3L">
+                            <i aria-hidden="true" class="fab fa-brands fa-x-twitter" title="X (formerly Twitter)"></i>
+                            <span class="fa-sr-only">Saint Louis Fed X page</span></a></span>
+                    <span id="yt-container" class="icon-container">
+                        <a href="http://bit.ly/aY9TVF">
+                            <i aria-hidden="true" class="fab fa-brands fa-youtube" title="YouTube"></i>
+                            <span class="fa-sr-only">Saint Louis Fed YouTube page</span></a></span> 
+                </div>
+            </div>
+        </div>
+        <div class="col-md-1 col-lg-2 d-none d-md-block">&nbsp;</div>
+        <div class="col-md-4 col-lg-3 col-7 need-help">
+            <h3 class="col-12">Need Help?</h3>
+            <div class="col-12">
+                <div class="footer-link">
+                    <a class="footer-questions-gtm q-and-a-link-gtm" href="//fred.stlouisfed.org/contactus/">
+                        Questions or Comments</a></div>
+                <div class="footer-link">
+                    <a class="footer-fredhelp-gtm" href="https://fred.stlouisfed.org/help">FRED Help</a></div>
+            </div>
+            <hr class="col-12">
+            <div class="col-12">
+                <div class="footer-link">
+                    <a href="//fred.stlouisfed.org/legal/">Legal</a></div>
+                <div class="footer-link">
+                    <a href="https://www.stlouisfed.org/about-us/privacy-policy/online-notice">Privacy Notice & Policy</a></div>
+            </div>
+        </div>
+        <div class="col-md-1 col-lg-2 d-none d-md-block">&nbsp;</div>
+    </div>
+</div>
+
+<script>
+    // function to parse cookies, and return the value
+    function getCookie(name) {
+        var cookies = document.cookie.split(';');
+        for (var i in cookies) {
+            var cookie = cookies[i].trim().split('=');
+            if (cookie[0] == name) {
+                return cookie[1];
+            }
+        }
+        return null;
+    }
+    // certain pages in FRED set a custom tag variable
+    // this gets sent to Google Analytics so we can see what tags people are using
+    if (window.tags) {
+        dataLayer.push({ 'tags': tags });
+
+    }
+
+    // if the user is logged in, send the value of the liruid cookie to Google Analytics
+    var researchLiruid = getCookie('research-liruid');
+    dataLayer.push({ 'userId': researchLiruid });
+
+</script>
+<script src="//fred.stlouisfed.org/assets/jquery/dist/1794609737.jquery.min.js" type="text/javascript"></script>
+<script src="//fred.stlouisfed.org/assets/popperjs/dist/umd/1794609737.popper.min.js"></script>
+<script src="//fred.stlouisfed.org/assets/bootstrap/dist/js/1794609737.bootstrap.min.js"></script>
+<script src="//fred.stlouisfed.org/assets/select2/dist/js/1794609737.select2.full.min.js"></script>
+<script>
+    // force expire the .fred.stlouisfed.org _ga cookie
+    document.cookie = document.cookie + '_ga=;domain=.fred.stlouisfed.org;expires=Sat, 01-Jan-2000 00:00:00 GMT';
+</script>
+
+<script defer src="//fred.stlouisfed.org/assets/jquery-menu-aim/1794609737.jquery.menu-aim.min.js"></script>
+
+<script src="//fred.stlouisfed.org/js/1794609737.common.min.js"></script>
+
+<script src="//fred.stlouisfed.org/js/1794609737.508.min.js"></script>
+
+<script>
+    var appConfig = {
+        uapi_host: 'https://fred.stlouisfed.org/uapi',
+        research_host: 'https://www.stlouisfed.org/research',
+        fred_host: 'https://fred.stlouisfed.org',
+        alfred_host: 'https://alfred.stlouisfed.org',
+        gsi_client_id: '115290014367-vpb89b600koe9kn0njeeq38c1unfr3gk.apps.googleusercontent.com',
+        fred_account_host: 'https://fredaccount.stlouisfed.org',
+    };
+
+    var domain_suffix = (window.location.hostname.split(".")[0].split("-")[1] || '');
+    appConfig.logged_in = getCookie('research-lirua' + (domain_suffix ? '-' + domain_suffix : '')) !== null && getCookie('research-lirua' + (domain_suffix ? '-' + domain_suffix : '')) !== undefined;
+    var getAuth = function (callback) {
+        if (typeof callback === 'function') {
+            callback();
+        }
+        return;
+    };
+    window.getAuth = getAuth;
+
+</script>
+
+<script>
+    <!--suppress back to top before scroll-->
+    window.onscroll = function(){
+        backTop = $("#back-to-top");
+        window.pageYOffset >= 205 ? backTop.css('display', 'block') : backTop.css('display', 'none');
+    }
+
+</script>
+<script src="//fred.stlouisfed.org/assets/dompurify/dist/1794609737.purify.min.js"></script>
+<script defer src="//fred.stlouisfed.org/js/1794515752.banner.js"></script>
+<script src="//accounts.google.com/gsi/client" async defer></script>
+<script src="//fred.stlouisfed.org/assets/stlrch-fred/fred-account-react/dist/1794609737.main.dist.js"></script>
+<script src="//fred.stlouisfed.org/assets/stlrch-fred/fred-account-react/dist/1794609737.vendor.dist.js"></script>
+
+<script type="text/javascript">
+    // update mobile footer filter bar active filter count to content.tagsDrawers tags-number
+    $('.filter-button-inner .badge').text($('.tags-number').text());
+</script>
+
+
+<script type="text/javascript"  src="/u4YjD/07FL/XNgu/EPuP/L3y/JONOVGNXGVJmzJi1J5/XkczNCdR/ZV/JwQlsvREI"></script></body>
+</html>

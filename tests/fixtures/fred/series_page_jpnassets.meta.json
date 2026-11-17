@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 74917,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T13:56:50Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "14068",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 13:56:50 GMT",
+    "last-modified": "Thu, 05 Nov 2026 02:11:29 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "series_page_jpnassets",
+  "request_form_keys": [],
+  "sha256": "da70a0ce99f06702615a9af1e8a88d784d3a2a946c005b61671ef7de0f6bf289",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/series/JPNASSETS",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

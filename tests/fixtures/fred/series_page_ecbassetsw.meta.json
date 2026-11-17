@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 76677,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T13:56:48Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "14269",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 13:56:48 GMT",
+    "last-modified": "Tue, 10 Nov 2026 17:01:33 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "series_page_ecbassetsw",
+  "request_form_keys": [],
+  "sha256": "3e1431a2b127c3eab13db3961f8c4d04e288232b265f82e81278971c7c1e6262",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/series/ECBASSETSW",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

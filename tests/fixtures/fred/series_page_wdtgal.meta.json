@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 83548,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T13:56:35Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "14868",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 13:56:35 GMT",
+    "last-modified": "Thu, 12 Nov 2026 21:34:03 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "series_page_wdtgal",
+  "request_form_keys": [],
+  "sha256": "668cb49330fd8b8210ccafa89404262fa32d7990df7da0582856ccc502ba82bd",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/series/WDTGAL",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

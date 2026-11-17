@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 55095,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T13:56:14Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "10120",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 13:56:14 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "v2_docs_release_observations",
+  "request_form_keys": [],
+  "sha256": "c27ccd8ea214f2dba6088c2707735a226b217d8efc2a3cbf18bc2dfa320ef57a",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/docs/api/fred/v2/release_observations.html",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

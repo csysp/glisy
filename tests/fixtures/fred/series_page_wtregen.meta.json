@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 80200,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T13:56:38Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "14648",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 13:56:38 GMT",
+    "last-modified": "Thu, 12 Nov 2026 21:34:03 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "series_page_wtregen",
+  "request_form_keys": [],
+  "sha256": "372fadbae7ea92b6e4b9229d2e733e69da75c010670d34b64ff259637fe35573",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/series/WTREGEN",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

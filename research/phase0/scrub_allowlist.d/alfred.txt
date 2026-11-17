@@ -1,0 +1,16 @@
+# Publisher-authored 32-character tokens inside HTML fixture bodies of the family 'alfred' (plan 01-02).
+# path<TAB>pattern<TAB>sha256 of the matched bytes<TAB>reason
+tests/fixtures/alfred/downloaddata_dexcaus.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)
+tests/fixtures/alfred/downloaddata_dexchus.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)
+tests/fixtures/alfred/downloaddata_dexjpus.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)
+tests/fixtures/alfred/downloaddata_dexsdus.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)
+tests/fixtures/alfred/downloaddata_dexszus.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)
+tests/fixtures/alfred/downloaddata_dexuseu.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)
+tests/fixtures/alfred/downloaddata_dexusuk.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)
+tests/fixtures/alfred/downloaddata_ecbassetsw.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)
+tests/fixtures/alfred/downloaddata_jpnassets.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)
+tests/fixtures/alfred/downloaddata_m2ns.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)
+tests/fixtures/alfred/downloaddata_rrpontsyd.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)
+tests/fixtures/alfred/downloaddata_walcl.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)
+tests/fixtures/alfred/downloaddata_wdtgal.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)
+tests/fixtures/alfred/downloaddata_wtregen.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored)

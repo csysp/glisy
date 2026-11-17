@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 29443,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T13:56:25Z",
+  "headers": {
+    "content-length": "29443",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 13:56:25 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fredgraph_unknown_series",
+  "request_form_keys": [],
+  "sha256": "88dfcc1b0b4e8d2c916aafd4cc5dfa8d017c5c8e406a3d19458bef3e50b75ed3",
+  "status": 404,
+  "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=NOTASERIES123",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

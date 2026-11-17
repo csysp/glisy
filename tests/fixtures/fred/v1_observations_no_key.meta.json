@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 162,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T13:56:15Z",
+  "headers": {
+    "content-length": "162",
+    "content-type": "application/json; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 13:56:15 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "v1_observations_no_key",
+  "request_form_keys": [],
+  "sha256": "da3c632f9a98b4c8f641de2b0763d513b4642316fe56d52d883002e011a892ff",
+  "status": 400,
+  "url": "https://api.stlouisfed.org/fred/series/observations?series_id=WALCL&file_type=json&limit=1",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

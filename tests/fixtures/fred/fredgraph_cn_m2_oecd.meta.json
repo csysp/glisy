@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 979,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T13:56:29Z",
+  "headers": {
+    "cache-control": "public, max-age=600",
+    "content-disposition": "attachment; filename=\"MABMM201CNM189N.csv\"",
+    "content-length": "979",
+    "content-type": "application/csv",
+    "date": "Tue, 17 Nov 2026 13:56:29 GMT",
+    "last-modified": "Thu, 18 Oct 2018 20:03:44 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fredgraph_cn_m2_oecd",
+  "request_form_keys": [],
+  "sha256": "dd4fe37cab50a7216e4f12c08aa945e3ec4e974b05ce330401d627983b21e2b6",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=MABMM201CNM189N&cosd=2011-01-01",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

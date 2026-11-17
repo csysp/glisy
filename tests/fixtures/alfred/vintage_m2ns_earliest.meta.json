@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 247,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "alfred",
+  "fetched_utc": "2026-11-17T14:07:38Z",
+  "headers": {
+    "cache-control": "public, max-age=600",
+    "content-disposition": "attachment; filename=\"M2NS_19961212.csv\"",
+    "content-length": "247",
+    "content-type": "application/csv",
+    "date": "Tue, 17 Nov 2026 14:07:38 GMT",
+    "last-modified": "Wed, 24 Sep 2025 14:43:11 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "vintage_m2ns_earliest",
+  "request_form_keys": [],
+  "sha256": "aab810b3be37ad3763305df83ce4bdfd21bcffb4e8642fe00b2991e58dc00ae0",
+  "status": 200,
+  "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=M2NS&cosd=1995-12-13&coed=1996-12-12&vintage_date=1996-12-12",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 123812,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "alfred",
+  "fetched_utc": "2026-11-17T14:02:07Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "16244",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 14:02:07 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "downloaddata_m2ns",
+  "request_form_keys": [],
+  "sha256": "d2b446bf71267cac804287cc7070387a1e787014fe4a57b38faf98fd5e113402",
+  "status": 200,
+  "url": "https://alfred.stlouisfed.org/series/downloaddata?seid=M2NS",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}
