@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 132205,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T14:59:34Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "29230",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 14:59:34 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fred_legal",
+  "request_form_keys": [],
+  "sha256": "7d032ef70fb1e934f5ca76dc69e0ba941f09620078c7d138d4c39dc664abc8b4",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/legal/",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

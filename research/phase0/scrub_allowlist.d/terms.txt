@@ -1,0 +1,3 @@
+# Publisher-authored 32-character tokens inside fixture bodies of the family 'terms'.
+# path<TAB>pattern<TAB>sha256 of the matched bytes<TAB>reason
+tests/fixtures/terms/fred_legal.html	token32	d24012e6ac6ff0af0ff64b062493a1cfaa62f6c960748666f6ff584c5be86c14	Google sign-in OAuth client id in the page's own JavaScript config (public, publisher-authored; same id as the fred and alfred families)
