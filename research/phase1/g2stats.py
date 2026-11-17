@@ -148,3 +148,168 @@ def surrogate_trigger(
         rng=random.Random(seed),
         max_count=max_count,
     )
+
+
+# ---- descriptive moving-block bootstraps ------------------------------------------
+
+
+def _block_starts(n: int, block: int, resamples: int, rng: random.Random) -> np.ndarray:
+    """Block start indices, shape (resamples, ceil(n / block)).
+
+    One stdlib draw per block, resample after resample: ``int(rng.random() * (n - block + 1))``.
+    """
+    if block < 1 or int(resamples) < 1:
+        raise ValueError("block and resamples must be at least 1")
+    if n < block:
+        raise ValueError(f"series of length {n} is shorter than the block length {block}")
+    starts = n - block + 1
+    n_blocks = -(-n // block)
+    return np.array(
+        [[int(rng.random() * starts) for _ in range(n_blocks)] for _ in range(int(resamples))],
+        dtype=np.int64,
+    )
+
+
+def mbb_band_ci(indicators, *, block: int, resamples: int, seed: int) -> dict:
+    """Moving-block-bootstrap interval of each band share (descriptive only, D-15).
+
+    ``indicators`` is (N, bands) of 0/1 band indicators over the print months.
+    ``ceil(N / block)`` overlapping blocks per resample, denominator
+    ``blocks * block``, numpy.percentile default method at 2.5 and 97.5 (the
+    convention of RESEARCH 11.3, so the scratch calibration table applies).
+    """
+    ind = np.asarray(indicators, dtype=float)
+    if ind.ndim != 2:
+        raise ValueError("mbb_band_ci: indicators must be two-dimensional (N by bands)")
+    n = ind.shape[0]
+    idx = _block_starts(n, block, resamples, random.Random(seed))
+    n_blocks = idx.shape[1]
+    cs = np.vstack([np.zeros((1, ind.shape[1])), np.cumsum(ind, axis=0)])
+    shares = (cs[idx + block] - cs[idx]).sum(axis=1) / (n_blocks * block)
+    lower, upper = np.percentile(shares, [2.5, 97.5], axis=0)
+    return {
+        "lower": [float(v) for v in lower],
+        "upper": [float(v) for v in upper],
+        "n": int(n),
+        "block": int(block),
+        "resamples": int(resamples),
+        "seed": int(seed),
+    }
+
+
+def pearson(a, b) -> float:
+    """Pearson correlation of two equal-length series (error on constant input)."""
+    x = np.asarray(a, dtype=float).ravel()
+    y = np.asarray(b, dtype=float).ravel()
+    if x.size != y.size:
+        raise ValueError("pearson: series must have the same length")
+    if x.size < 2:
+        raise ValueError("pearson: need at least two observations")
+    dx = x - x.mean()
+    dy = y - y.mean()
+    denom = math.sqrt(float(dx @ dx) * float(dy @ dy))
+    if denom == 0.0:
+        raise ValueError("pearson: a series has zero variance")
+    return float(dx @ dy) / denom
+
+
+def mbb_corr_ci(a, b, *, block: int, resamples: int, seed: int) -> dict:
+    """Moving-block-bootstrap interval of the Pearson correlation (descriptive).
+
+    Month pairs are resampled together by the same block starts (the convention of
+    ``mbb_band_ci``). A resample with a constant column has no correlation and is
+    left out of the percentiles; the number left out is reported as ``undefined``.
+    """
+    x = np.asarray(a, dtype=float).ravel()
+    y = np.asarray(b, dtype=float).ravel()
+    if x.size != y.size:
+        raise ValueError("mbb_corr_ci: series must have the same length")
+    r_obs = pearson(x, y)
+    starts = _block_starts(x.size, block, resamples, random.Random(seed))
+    idx = (starts[:, :, None] + np.arange(block)[None, None, :]).reshape(starts.shape[0], -1)
+    xs = x[idx]
+    ys = y[idx]
+    dx = xs - xs.mean(axis=1, keepdims=True)
+    dy = ys - ys.mean(axis=1, keepdims=True)
+    num = (dx * dy).sum(axis=1)
+    den = np.sqrt((dx * dx).sum(axis=1) * (dy * dy).sum(axis=1))
+    ok = den > 0.0
+    r_star = num[ok] / den[ok]
+    if r_star.size == 0:
+        raise ValueError("mbb_corr_ci: every resample had a constant column")
+    lower, upper = np.percentile(r_star, [2.5, 97.5])
+    return {
+        "r": r_obs,
+        "lower": float(lower),
+        "upper": float(upper),
+        "n": int(x.size),
+        "block": int(block),
+        "resamples": int(resamples),
+        "seed": int(seed),
+        "undefined": int((~ok).sum()),
+    }
+
+
+# ---- calibration ---------------------------------------------------------------------
+
+
+def ar1_columns(rho: float, length: int, columns: int, rng, *, burn_in: int = 200) -> np.ndarray:
+    """Independent stationary Gaussian AR(1) columns, shape (length, columns).
+
+    x_t = rho * x_{t-1} + e_t with e_t = ``rng.gauss(0.0, 1.0)`` (unit innovation
+    variance), started at 0 and run for ``burn_in`` steps that are discarded.
+    Draw order: column by column, burn-in steps first, then the kept steps.
+    """
+    if not -1.0 < rho < 1.0:
+        raise ValueError("ar1_columns: rho must be inside (-1, 1)")
+    out = np.empty((int(length), int(columns)))
+    for k in range(int(columns)):
+        x = 0.0
+        for _ in range(int(burn_in)):
+            x = rho * x + rng.gauss(0.0, 1.0)
+        for t in range(int(length)):
+            x = rho * x + rng.gauss(0.0, 1.0)
+            out[t, k] = x
+    return out
+
+
+def calibrate(
+    score_fn: Callable[[np.ndarray], Sequence[float]],
+    *,
+    rho: float,
+    reps: int,
+    surrogates: int,
+    max_count: int,
+    seed: int,
+    length: int,
+    edges: Sequence[float],
+    expected: Sequence[float],
+) -> dict:
+    """Rejection rate of the surrogate trigger on fresh stationary AR(1) data.
+
+    One ``random.Random(seed)`` stream draws each replication's three AR(1) columns
+    and then that replication's surrogate phases, in replication order. A
+    replication is a rejection when the trigger is met at ``max_count``. The real
+    pipeline is the caller's ``score_fn`` (plan 02-09); this function only runs the
+    harness. ``rate = rejections / reps``.
+    """
+    if int(reps) < 1:
+        raise ValueError("reps must be at least 1")
+    rng = random.Random(seed)
+    rejections = 0
+    for _ in range(int(reps)):
+        X = ar1_columns(rho, length, 3, rng)
+        verdict = _trigger_with_rng(
+            X, score_fn, edges=edges, expected=expected,
+            surrogates=surrogates, rng=rng, max_count=max_count,
+        )
+        rejections += bool(verdict["met"])
+    return {
+        "rho": rho,
+        "reps": int(reps),
+        "rejections": int(rejections),
+        "rate": rejections / int(reps),
+        "surrogates": int(surrogates),
+        "max_count": int(max_count),
+        "seed": int(seed),
+    }
