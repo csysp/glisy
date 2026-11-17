@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 857117,
+  "client": "httpx 0.28.1",
+  "ext": "pdf",
+  "family": "boj",
+  "fetched_utc": "2026-11-17T13:54:17Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache, no-store",
+    "content-length": "857117",
+    "content-type": "application/pdf",
+    "date": "Tue, 17 Nov 2026 13:54:16 GMT",
+    "last-modified": "Tue, 17 Feb 2026 00:45:58 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "manual_en",
+  "request_form_keys": [],
+  "sha256": "8e289fb77b9e3f80569206d27059eeb3f35e824facff1c339670179aad5ba9cd",
+  "status": 200,
+  "url": "https://www.stat-search.boj.or.jp/info/api_manual_en.pdf",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

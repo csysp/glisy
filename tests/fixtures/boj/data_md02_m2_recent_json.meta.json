@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 679,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "boj",
+  "fetched_utc": "2026-11-17T13:56:28Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache, no-store",
+    "content-encoding": "gzip",
+    "content-length": "468",
+    "content-type": "application/json; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 13:56:27 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "data_md02_m2_recent_json",
+  "request_form_keys": [],
+  "sha256": "3e809f0dd1e40c5bf60fa1793e2009474aa3960beffe78f42a5000d712e670e4",
+  "status": 200,
+  "url": "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=json&lang=en&db=MD02&code=MAM1NAM2M2MO&startDate=202601&endDate=202610",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

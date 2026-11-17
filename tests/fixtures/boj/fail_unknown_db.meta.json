@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 120,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "boj",
+  "fetched_utc": "2026-11-17T13:56:41Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache, no-store",
+    "content-type": "application/json; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 13:56:41 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fail_unknown_db",
+  "request_form_keys": [],
+  "sha256": "017ac0697f6236b1d8b152704e4f32f0e873fc7a6579b3ca7c1bcc93cccd963e",
+  "status": 400,
+  "url": "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=json&lang=en&db=ZZ99&code=MABJMTA",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}
