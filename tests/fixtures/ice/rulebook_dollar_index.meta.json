@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 184427,
+  "client": "httpx 0.28.1",
+  "ext": "pdf",
+  "family": "ice",
+  "fetched_utc": "2026-11-17T14:02:03Z",
+  "headers": {
+    "content-length": "184427",
+    "content-type": "application/pdf",
+    "date": "Tue, 17 Nov 2026 14:02:03 GMT",
+    "etag": "\"2d06b-6249c4c500462\"",
+    "last-modified": "Wed, 16 Oct 2024 18:32:54 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "rulebook_dollar_index",
+  "request_form_keys": [],
+  "sha256": "cf253c12612961067c7af9dfb97db06b6cfb7aa92464571f304c35e923ab9d27",
+  "status": 200,
+  "url": "https://www.ice.com/publicdocs/rulebooks/futures_us/15_ICE_USDX_Futures_and_Options.pdf",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 2334,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "dbnomics",
+  "fetched_utc": "2026-11-17T13:56:39Z",
+  "headers": {
+    "content-length": "2334",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 13:56:39 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "cand_china_nbs",
+  "request_form_keys": [],
+  "sha256": "4a1f90c69f094fc96d82b4e906ea867e6dcd9bc4228cdc8e2b194cb68ae45ba1",
+  "status": 200,
+  "url": "https://api.db.nomics.world/v22/series/NBS/M_A0D01?limit=5&observations=0&format=json",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

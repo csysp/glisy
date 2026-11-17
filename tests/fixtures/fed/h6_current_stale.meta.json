@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 139023,
+  "client": "httpx 0.28.1",
+  "ext": "htm",
+  "family": "fed",
+  "fetched_utc": "2026-11-17T14:01:07Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 14:01:07 GMT",
+    "last-modified": "Mon, 30 Jan 2017 15:50:19 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "h6_current_stale",
+  "request_form_keys": [],
+  "sha256": "36bcc54146504fa5a5c2e1d752a00eb07f17d16f77d25b98a0b101492260be75",
+  "status": 200,
+  "url": "https://www.federalreserve.gov/releases/h6/current/h6.htm",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

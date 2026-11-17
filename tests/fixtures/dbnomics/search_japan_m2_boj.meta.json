@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 1455,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "dbnomics",
+  "fetched_utc": "2026-11-17T13:56:37Z",
+  "headers": {
+    "content-length": "1455",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 13:56:37 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "search_japan_m2_boj",
+  "request_form_keys": [],
+  "sha256": "4a512dac626056c0a19d2409c29f8951afdf75695f79b5c3b6f7b384d4ec8a40",
+  "status": 200,
+  "url": "https://api.db.nomics.world/v22/search?q=Bank+of+Japan+money+stock&limit=5",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

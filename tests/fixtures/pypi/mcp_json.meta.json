@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 120104,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "pypi",
+  "fetched_utc": "2026-11-17T14:01:35Z",
+  "headers": {
+    "cache-control": "max-age=900, public",
+    "content-encoding": "gzip",
+    "content-length": "28422",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 14:01:35 GMT",
+    "etag": "\"Opwgy85QHdhw9h38/BVOzA\""
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "mcp_json",
+  "request_form_keys": [],
+  "sha256": "dbf6d84210b202e6bdeecd90e6c386c41c4727d4f4bbafe7807eccf464f5f204",
+  "status": 200,
+  "url": "https://pypi.org/pypi/mcp/json",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

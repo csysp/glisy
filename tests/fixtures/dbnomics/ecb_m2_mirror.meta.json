@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 148855,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "dbnomics",
+  "fetched_utc": "2026-11-17T13:56:29Z",
+  "headers": {
+    "content-length": "148855",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 13:56:28 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "ecb_m2_mirror",
+  "request_form_keys": [],
+  "sha256": "14dc6e1404e8368849ae54c3056344a65f42741f7d4e0f08070d5699c484f9af",
+  "status": 200,
+  "url": "https://api.db.nomics.world/v22/series/ECB/BSI/M.U2.N.V.M20.X.1.U2.2300.Z01.E?observations=1&format=json",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 286,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "dbnomics",
+  "fetched_utc": "2026-11-17T13:56:32Z",
+  "headers": {
+    "content-length": "286",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 13:56:32 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fail_unknown_series",
+  "request_form_keys": [],
+  "sha256": "a08afc7687498f18dab28fa37e4211d12d488d8e65fae0b5c3f3d533d6970596",
+  "status": 404,
+  "url": "https://api.db.nomics.world/v22/series/ECB/BSI/NOPE?observations=1&format=json",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

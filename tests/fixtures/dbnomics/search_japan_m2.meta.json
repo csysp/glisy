@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 402,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "dbnomics",
+  "fetched_utc": "2026-11-17T13:56:34Z",
+  "headers": {
+    "content-length": "402",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 13:56:34 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "search_japan_m2",
+  "request_form_keys": [],
+  "sha256": "25a31ecaceff26c0023d7e2739296eeef22ee3cb365d1ca4997cb9415f2175e8",
+  "status": 200,
+  "url": "https://api.db.nomics.world/v22/search?q=Japan+M2+money+stock&limit=5",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

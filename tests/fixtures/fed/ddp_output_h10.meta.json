@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 2088268,
+  "client": "httpx 0.28.1",
+  "ext": "zip",
+  "family": "fed",
+  "fetched_utc": "2026-11-17T14:00:40Z",
+  "headers": {
+    "cache-control": "private",
+    "content-disposition": "attachment; filename=FRB_H10.zip",
+    "content-type": "application/x-zip-compressed",
+    "date": "Tue, 17 Nov 2026 14:00:40 GMT",
+    "last-modified": "Tue, 17 Nov 2026 14:00:40 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "ddp_output_h10",
+  "request_form_keys": [],
+  "sha256": "c424bcdfe0947e48d9bc3937fd3a9e82bf144e5ac6454ae95a68346196394c77",
+  "status": 200,
+  "url": "https://www.federalreserve.gov/datadownload/Output.aspx?rel=H10&filetype=zip",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

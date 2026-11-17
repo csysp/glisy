@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 1340,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "nyfed",
+  "fetched_utc": "2026-11-17T13:56:20Z",
+  "headers": {
+    "cache-control": "no-store",
+    "content-encoding": "gzip",
+    "content-length": "415",
+    "content-type": "application/json;charset=utf-8",
+    "date": "Tue, 17 Nov 2026 13:56:20 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "rrp_last2",
+  "request_form_keys": [],
+  "sha256": "1172c31df7544eca3ec8bf87dda329e34f019f0d21516566887ec0e0e39de3f6",
+  "status": 200,
+  "url": "https://markets.newyorkfed.org/api/rp/reverserepo/all/results/last/2.json",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}
