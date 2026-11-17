@@ -1,0 +1,671 @@
+# GLI v1.0 methodology file (brief phase 1, notebook prototype; plan 02-05).
+#
+# Written once, by hand. The SHA-256 of this file's bytes is stored beside it in
+# gli-v1.0.toml.sha256; the loader (research/phase1/liqio/methodology_file.py)
+# refuses a file whose bytes do not match, and tests mutate copies to prove it
+# (RI-1, D-09). .gitattributes marks methodology/*.toml as -text so line-ending
+# normalisation can never change the bytes. A methodology change is a NEW file
+# (gli-v1.1.toml), never an edit of this one (brief section 10, D-09).
+#
+# What is in here: GLI v1.0 as the design report and brief D4 specify it (growth
+# based pillars, constant 2025 exchange rates, a 120-month robust z, weights
+# 40/35/25, clip at plus or minus 3, bands 16/31/69/84), plus the constants the
+# brief leaves to this phase (per-input scale and aggregation rules, the k values,
+# the mode rules). Nothing in here is tuned to a result (D-05). Every number comes
+# from D4, from a CONTEXT decision or from recorded data; the k values are
+# recomputed from the committed H.10 inputs by research/phase1/compute_k.py and a
+# test recomputes them (D-11, D-29).
+#
+# Status of the readings: the items marked "working reading" below (K38 S1 to S4,
+# S6 and S7, and K40) are the prototype's readings, not owner decisions. They are
+# frozen only if gate G2 approves them. K24, K26, K27, K30 and K33 are open owner
+# items; this file decides none of them. Where a working reading has a named
+# alternative, the alternative is a reported variant (D-10), never adopted here.
+#
+# The dollar pillar is the "synthetic dollar index" (D8).
+# Every input is at current vintage (D-13). Text is ASCII only.
+
+[meta]
+name = "GLI"
+version = "1.0"
+title = "Global Liquidity Index v1.0"
+specification = "docs/GLI-design-report.md, section 'GLI v1.0 scores growth against ten years of history, weighted 40/35/25' (formula table), and BUILD_BRIEF.md D4, D5, D6"
+working_readings = "K38 (S1 to S4, S6, S7) and K40; approved only at gate G2"
+open_owner_items = "K24, K26, K27, K30 and K33 are open owner items; this file decides none of them"
+dollar_pillar_name = "synthetic dollar index"
+change_rule = "a methodology change is a new file (gli-v1.1.toml), never an edit"
+vintage = "current vintage"
+
+[calendar]
+# D-27, K40 (4). Inputs from January 2003, growth from January 2004, first official
+# print January 2014. The first window of 120 growth months ends 2013-12, so 2013-12
+# is computed as a warm-up row that is not an official print; a print needs 120
+# complete monthly values of every pillar signal, no short window, no interpolation.
+inputs_start = "2003-01"
+growth_start = "2004-01"
+first_print = "2014-01"
+warmup_months = ["2013-12"]
+window_includes_t = true
+min_periods = 120
+period_rule = "calendar months YYYY-MM; lags count calendar months, not rows; observations before inputs_start are not used"
+
+[aggregation]
+# K38 S2 (working reading) and RESEARCH 3.1. No forward fill, no interpolation.
+avg_rule = "the monthly value is the arithmetic mean of the observations dated in the calendar month; days or weeks without an observation are skipped and never filled"
+native_rule = "the monthly value is the month's published value"
+min_count_rule = "inside the formula a month of an avg input with fewer than min_obs_per_month observations, a dollar-index month with fewer than dollar_index.min_days_per_month days, or a native month without a published value is missing"
+history_end_rule = "the last complete month is the last month M in which every native input has a value, every avg input has an observation dated after M or on M's last occurrence of its observation_weekday, and every dollar-index member has an observation dated after M; the formula computes up to the end month its caller gives, so whether a month is finished is decided by this rule for history and by the mode rules for flash and nowcast"
+no_fill = "no forward fill, no interpolation; an incomplete month is missing"
+
+# ---------------------------------------------------------------------------
+# Inputs. scale converts the native unit to currency units (K38 S4); agg is avg
+# (mean of the observations in the calendar month) or native (the published monthly
+# value). native_unit and time_basis repeat the provenance file of the same series
+# in research/phase1/inputs/ and a test compares them. publication.lag_days is the
+# observed lag of docs/SOURCES.md, "Release calendars and observed lags", counted
+# from the observation date or from the last day of the period.
+# ---------------------------------------------------------------------------
+
+[inputs.us_fed_total_assets]
+series_id = "us_fed_total_assets"
+catalog_id = "us_fed_total_assets"
+source = "FRED WALCL (Federal Reserve Board H.4.1, public domain), fredgraph.csv as downloaded (K37)"
+native_unit = "Millions of U.S. Dollars"
+currency = "USD"
+scale = 1000000.0
+frequency = "weekly"
+time_basis = "wednesday_level"
+agg = "avg"
+min_obs_per_month = 4
+observation_weekday = "wednesday"
+publication = { lag_days = 1, from = "observation_date" }
+
+[inputs.us_tga]
+series_id = "us_tga"
+catalog_id = "us_tga"
+source = "FRED WDTGAL (Federal Reserve Board H.4.1, public domain), fredgraph.csv as downloaded (K37)"
+native_unit = "Millions of U.S. Dollars"
+currency = "USD"
+scale = 1000000.0
+frequency = "weekly"
+time_basis = "wednesday_level"
+agg = "avg"
+min_obs_per_month = 4
+observation_weekday = "wednesday"
+publication = { lag_days = 1, from = "observation_date" }
+
+[inputs.us_on_rrp]
+# Working reading K40 (1), D-24: a Wednesday stock built from NY Fed overnight
+# reverse-repo operations, so net liquidity F sits on one Wednesday basis. The
+# monthly value is the mean of the Wednesday stocks in the month. The literal
+# "average over operation days" reading is the reported variant (inputs file
+# us_on_rrp_opdays).
+series_id = "us_on_rrp"
+catalog_id = "us_on_rrp"
+source = "Federal Reserve Bank of New York, Markets Data API, reverse repo operation results (K37; replaces FRED RRPONTSYD)"
+native_unit = "US dollars"
+currency = "USD"
+scale = 1.0
+frequency = "weekly"
+time_basis = "wednesday_level"
+agg = "avg"
+min_obs_per_month = 4
+observation_weekday = "wednesday"
+publication = { lag_days = 0, from = "observation_date" }
+construction = "Wednesday stock of overnight reverse repo, whole US dollars, built from the operations of the NY Fed markets API (D-24)"
+operation_filter = "operationType == 'Reverse Repo' and term == 'Overnight'"
+stock_rule = "sum of totalAmtAccepted over operations with operationDate <= d < maturityDate, US dollars, zero when none outstanding"
+reported_alternative = "average over operation days, skip missing (inputs file us_on_rrp_opdays); D-10 variant, never adopted here"
+
+[inputs.ea_eurosystem_assets]
+series_id = "ea_eurosystem_assets"
+catalog_id = "ea_eurosystem_assets"
+source = "European Central Bank Data API, ILM.W.U2.C.T000000.Z5.Z01, weekly financial statement (K37; replaces FRED ECBASSETSW)"
+native_unit = "EUR millions (UNIT=EUR, UNIT_MULT=6)"
+currency = "EUR"
+scale = 1000000.0
+frequency = "weekly"
+time_basis = "weekly_friday_position"
+agg = "avg"
+min_obs_per_month = 4
+observation_weekday = "friday"
+publication = { lag_days = 4, from = "observation_date" }
+
+[inputs.jp_boj_assets]
+series_id = "jp_boj_assets"
+catalog_id = "jp_boj_assets"
+source = "Bank of Japan, Time-Series Data Search API, BS01 MABJMTA (K37; replaces FRED JPNASSETS)"
+native_unit = "100 million yen"
+currency = "JPY"
+scale = 100000000.0
+frequency = "monthly"
+time_basis = "month_end_stock"
+agg = "native"
+publication = { lag_days = 5, from = "period_end" }
+
+[inputs.cn_pboc_assets]
+# Working reading K40 (2), D-25: the PBOC table value where the PBOC Chinese site
+# has the month, otherwise BIS WS_CBTA converted to the PBOC unit. source_chain per
+# month is recorded in research/phase1/inputs/cn_pboc_assets.provenance.json. This is
+# the design report's own BIS backfill role, disclosed at G2. The D-10 variant
+# "BIS-spliced" (inputs file cn_pboc_assets_bis) uses BIS for every month it covers.
+series_id = "cn_pboc_assets"
+catalog_id = "cn_pboc_assets"
+source = "People's Bank of China, Balance Sheet of Monetary Authority, Total Assets row (Chinese site), else BIS WS_CBTA"
+native_unit = "100 million yuan"
+currency = "CNY"
+scale = 100000000.0
+frequency = "monthly"
+time_basis = "month_end_stock"
+agg = "native"
+publication = { lag_days = 13, from = "period_end" }
+chain = ["pboc_table", "bis"]
+bis_series = "BIS WS_CBTA M.CN.B.XDC.CNY.N (CNY billions)"
+bis_to_native = 10.0
+reported_alternative = "BIS for every month it covers (inputs file cn_pboc_assets_bis); D-10 variant, never adopted here"
+
+[inputs.us_m2]
+series_id = "us_m2"
+catalog_id = "us_m2"
+source = "FRED M2NS (Federal Reserve Board H.6, not seasonally adjusted, public domain), fredgraph.csv as downloaded (K37)"
+native_unit = "Billions of Dollars"
+currency = "USD"
+scale = 1000000000.0
+frequency = "monthly"
+time_basis = "monthly_average"
+agg = "native"
+publication = { lag_days = 27, from = "period_end" }
+
+[inputs.ea_m2]
+series_id = "ea_m2"
+catalog_id = "ea_m2"
+source = "European Central Bank Data API, BSI.M.U2.N.V.M20.X.1.U2.2300.Z01.E, euro area M2, changing composition (K37)"
+native_unit = "EUR millions (UNIT=EUR, UNIT_MULT=6)"
+currency = "EUR"
+scale = 1000000.0
+frequency = "monthly"
+time_basis = "month_end_stock"
+agg = "native"
+publication = { lag_days = 27, from = "period_end" }
+
+[inputs.jp_m2]
+# Working reading K40 (3), D-26: for 2003-01 to 2003-03, where the BOJ prints null
+# for MAM1NAM2M2MO, the frozen default uses the BOJ M2+CDs published values (series
+# MAMS3ANM2C), each flagged definition_step in the provenance file; no growth-rate
+# link and no derived value. K33 stays open for the owner at G2. The "no splice"
+# variant (Japan growth missing for 2004-01 to 2004-03, so the first computable print
+# is 2014-03 and 2014-01 and 2014-02 are not computable) is reported.
+series_id = "jp_m2"
+catalog_id = "jp_m2"
+source = "Bank of Japan, Time-Series Data Search API, MD02 MAM1NAM2M2MO; MAMS3ANM2C for 2003-01 to 2003-03 (K37)"
+native_unit = "100 million yen"
+currency = "JPY"
+scale = 100000000.0
+frequency = "monthly"
+time_basis = "monthly_average"
+agg = "native"
+publication = { lag_days = 11, from = "period_end" }
+definition_step_months = ["2003-01", "2003-02", "2003-03"]
+definition_step_source = "BOJ MD02 MAMS3ANM2C (M2+CDs) published values; no growth-rate link, no derived values"
+reported_alternative = "no splice: Japan growth missing for 2004-01 to 2004-03, first computable print 2014-03; D-10 variant, never adopted here"
+
+[inputs.cn_m2]
+series_id = "cn_m2"
+catalog_id = "cn_m2"
+source = "People's Bank of China, Money Supply tables (Chinese site); the monetary survey for 2003 (K28, D-08: single source)"
+native_unit = "100 million yuan"
+currency = "CNY"
+scale = 100000000.0
+frequency = "monthly"
+time_basis = "month_end_stock"
+agg = "native"
+publication = { lag_days = 13, from = "period_end" }
+
+# ---------------------------------------------------------------------------
+# Exchange rates. H.10 daily rates (FRED, public domain, as downloaded) feed k and
+# the synthetic dollar index for official prints. quote says how the published rate
+# reads: usd_per_foreign (US dollars per one unit) or foreign_per_usd (units per one
+# US dollar). H.10 is released on the Monday after the observation's week (docs/
+# SOURCES.md, release table). ECB reference rates feed flash and nowcast only.
+# ---------------------------------------------------------------------------
+
+[fx_series.DEXUSEU]
+currency = "EUR"
+quote = "usd_per_foreign"
+native_unit = "U.S. Dollars to One Euro"
+frequency = "daily"
+publication = { rule = "following_monday" }
+
+[fx_series.DEXUSUK]
+currency = "GBP"
+quote = "usd_per_foreign"
+native_unit = "U.S. Dollars to One U.K. Pound Sterling"
+frequency = "daily"
+publication = { rule = "following_monday" }
+
+[fx_series.DEXJPUS]
+currency = "JPY"
+quote = "foreign_per_usd"
+native_unit = "Japanese Yen to One U.S. Dollar"
+frequency = "daily"
+publication = { rule = "following_monday" }
+
+[fx_series.DEXCAUS]
+currency = "CAD"
+quote = "foreign_per_usd"
+native_unit = "Canadian Dollars to One U.S. Dollar"
+frequency = "daily"
+publication = { rule = "following_monday" }
+
+[fx_series.DEXSDUS]
+currency = "SEK"
+quote = "foreign_per_usd"
+native_unit = "Swedish Kronor to One U.S. Dollar"
+frequency = "daily"
+publication = { rule = "following_monday" }
+
+[fx_series.DEXSZUS]
+currency = "CHF"
+quote = "foreign_per_usd"
+native_unit = "Swiss Francs to One U.S. Dollar"
+frequency = "daily"
+publication = { rule = "following_monday" }
+
+[fx_series.DEXCHUS]
+currency = "CNY"
+quote = "foreign_per_usd"
+native_unit = "Chinese Yuan Renminbi to One U.S. Dollar"
+frequency = "daily"
+publication = { rule = "following_monday" }
+
+[fx_series_ecb.ECB_EXR_USD]
+currency = "USD"
+quote = "foreign_per_eur"
+native_unit = "currency units per 1 EUR"
+frequency = "daily"
+publication = { lag_days = 0, from = "observation_date" }
+
+[fx_series_ecb.ECB_EXR_JPY]
+currency = "JPY"
+quote = "foreign_per_eur"
+native_unit = "currency units per 1 EUR"
+frequency = "daily"
+publication = { lag_days = 0, from = "observation_date" }
+
+[fx_series_ecb.ECB_EXR_GBP]
+currency = "GBP"
+quote = "foreign_per_eur"
+native_unit = "currency units per 1 EUR"
+frequency = "daily"
+publication = { lag_days = 0, from = "observation_date" }
+
+[fx_series_ecb.ECB_EXR_CAD]
+currency = "CAD"
+quote = "foreign_per_eur"
+native_unit = "currency units per 1 EUR"
+frequency = "daily"
+publication = { lag_days = 0, from = "observation_date" }
+
+[fx_series_ecb.ECB_EXR_SEK]
+currency = "SEK"
+quote = "foreign_per_eur"
+native_unit = "currency units per 1 EUR"
+frequency = "daily"
+publication = { lag_days = 0, from = "observation_date" }
+
+[fx_series_ecb.ECB_EXR_CHF]
+currency = "CHF"
+quote = "foreign_per_eur"
+native_unit = "currency units per 1 EUR"
+frequency = "daily"
+publication = { lag_days = 0, from = "observation_date" }
+
+# ---------------------------------------------------------------------------
+# Constant-FX k (K38 S4, D-09, D-29). Mean over calendar 2025 of the daily US-dollar
+# value of one unit of the currency, from the committed H.10 inputs, written at full
+# precision (repr). Computed by research/phase1/compute_k.py; a test recomputes the
+# three values at 1e-12 relative. The reciprocal-of-mean alternative is a note, not
+# a variant. 250 observations each; empty days are not in the inputs files and were
+# never filled.
+# ---------------------------------------------------------------------------
+
+[fx]
+k_year = 2025
+k_unit = "US dollars per one unit of the currency"
+
+[fx.k.EUR]
+value = 1.1306216
+series = "DEXUSEU"
+quote = "usd_per_foreign"
+rule = "arithmetic mean over calendar 2025 of the daily US-dollar value of one unit; usd_per_foreign as is, foreign_per_usd as 1/rate; empty days skipped"
+first_date = "2025-01-02"
+last_date = "2025-12-31"
+count = 250
+inputs_file = "research/phase1/inputs/DEXUSEU.csv"
+fixture = "tests/fixtures_history/fred/fredgraph_dexuseu.csv"
+note = "the quote is usd_per_foreign, so the reciprocal-of-mean alternative does not apply; it equals this value (1.1306216)"
+
+[fx.k.JPY]
+value = 0.006691868082201507
+series = "DEXJPUS"
+quote = "foreign_per_usd"
+rule = "arithmetic mean over calendar 2025 of the daily US-dollar value of one unit; usd_per_foreign as is, foreign_per_usd as 1/rate; empty days skipped"
+first_date = "2025-01-02"
+last_date = "2025-12-31"
+count = 250
+inputs_file = "research/phase1/inputs/DEXJPUS.csv"
+fixture = "tests/fixtures_history/fred/fredgraph_dexjpus.csv"
+note = "reciprocal of the mean rate would be 0.006685893513506574, about 0.09 percent lower; a note, not a variant (D-29)"
+
+[fx.k.CNY]
+value = 0.13914705090369975
+series = "DEXCHUS"
+quote = "foreign_per_usd"
+rule = "arithmetic mean over calendar 2025 of the daily US-dollar value of one unit; usd_per_foreign as is, foreign_per_usd as 1/rate; empty days skipped"
+first_date = "2025-01-02"
+last_date = "2025-12-31"
+count = 250
+inputs_file = "research/phase1/inputs/DEXCHUS.csv"
+fixture = "tests/fixtures_history/fred/fredgraph_dexchus.csv"
+note = "reciprocal of the mean rate would be 0.13912959855323026, about 0.0125 percent lower; a note, not a variant (D-29)"
+
+# ---------------------------------------------------------------------------
+# Aggregates F, R, M, D (design report formula table).
+# ---------------------------------------------------------------------------
+
+[aggregates]
+level_rule = "level = sum over terms of sign * scale * monthly value * k (k = 1 when absent), in US dollars, terms in listed order"
+
+[aggregates.F]
+# US net liquidity: Fed total assets minus TGA minus ON RRP, all on the Wednesday basis.
+terms = [{input = "us_fed_total_assets", sign = 1.0}, {input = "us_tga", sign = -1.0}, {input = "us_on_rrp", sign = -1.0}]
+
+[aggregates.R]
+# The three foreign balance sheets at constant 2025 exchange rates.
+terms = [{input = "ea_eurosystem_assets", sign = 1.0, k = "EUR"}, {input = "jp_boj_assets", sign = 1.0, k = "JPY"}, {input = "cn_pboc_assets", sign = 1.0, k = "CNY"}]
+
+[aggregates.M]
+# The four M2 series at constant 2025 exchange rates.
+terms = [{input = "us_m2", sign = 1.0}, {input = "ea_m2", sign = 1.0, k = "EUR"}, {input = "jp_m2", sign = 1.0, k = "JPY"}, {input = "cn_m2", sign = 1.0, k = "CNY"}]
+
+[aggregates.D]
+construction = "dollar_index"
+
+# ---------------------------------------------------------------------------
+# The synthetic dollar index (D8). Weights from the ICE rulebook text (K27, D-11).
+# ---------------------------------------------------------------------------
+
+[dollar_index]
+name = "synthetic dollar index"
+level_constant = 1.0
+level_constant_note = "the rulebook constant was read visually from an image (K27), cancels in log growth and is not relied on (D-28); goldens compare growth rates and scores, not index levels"
+weights_source = "tests/fixtures/ice/rulebook_dollar_index.pdf, the six weights are in its extracted text (docs/SOURCES.md, ICE and the synthetic dollar index)"
+daily_rule = "D = level_constant * product of rate ** exponent over the six members, on days where all six are present"
+monthly_rule = "arithmetic mean of the daily index over the days of the calendar month (compute then average)"
+min_days_per_month = 15
+ecb_daily_rule = "on days where the ECB publishes all six currencies; never mix H.10 and ECB days inside one month"
+# The exponent applies to the H.10 rate as quoted in fx_series (euro and sterling are
+# US dollars per unit, the other four are units per US dollar), so the signs follow
+# the rulebook's formula: a rising dollar raises D.
+
+[[dollar_index.members]]
+series_id = "DEXUSEU"
+currency = "EUR"
+exponent = -0.576
+
+[[dollar_index.members]]
+series_id = "DEXJPUS"
+currency = "JPY"
+exponent = 0.136
+
+[[dollar_index.members]]
+series_id = "DEXUSUK"
+currency = "GBP"
+exponent = -0.119
+
+[[dollar_index.members]]
+series_id = "DEXCAUS"
+currency = "CAD"
+exponent = 0.091
+
+[[dollar_index.members]]
+series_id = "DEXSDUS"
+currency = "SEK"
+exponent = 0.042
+
+[[dollar_index.members]]
+series_id = "DEXSZUS"
+currency = "CHF"
+exponent = 0.036
+
+# ECB reference rates are euro-based (units per 1 EUR). Each H.10 member is rebuilt
+# as numerator / denominator for flash and nowcast (DEXUSEU is the ECB USD rate as is).
+
+[[dollar_index.ecb_members]]
+series_id = "DEXUSEU"
+numerator = "ECB_EXR_USD"
+
+[[dollar_index.ecb_members]]
+series_id = "DEXJPUS"
+numerator = "ECB_EXR_JPY"
+denominator = "ECB_EXR_USD"
+
+[[dollar_index.ecb_members]]
+series_id = "DEXUSUK"
+numerator = "ECB_EXR_USD"
+denominator = "ECB_EXR_GBP"
+
+[[dollar_index.ecb_members]]
+series_id = "DEXCAUS"
+numerator = "ECB_EXR_CAD"
+denominator = "ECB_EXR_USD"
+
+[[dollar_index.ecb_members]]
+series_id = "DEXSDUS"
+numerator = "ECB_EXR_SEK"
+denominator = "ECB_EXR_USD"
+
+[[dollar_index.ecb_members]]
+series_id = "DEXSZUS"
+numerator = "ECB_EXR_CHF"
+denominator = "ECB_EXR_USD"
+
+# ---------------------------------------------------------------------------
+# Growth, pillars, normalisation, weights, headline, bands (design report, D4).
+# ---------------------------------------------------------------------------
+
+[growth]
+# g(L) = 0.5 * [2 * ln(L_t / L_t-6)] + 0.5 * ln(L_t / L_t-12). The legs are a table so
+# the D-10 growth variants (6 month only, 12 month only, 3 month) are data, not code.
+legs = [{weight = 0.5, annualisation = 2.0, lag = 6}, {weight = 0.5, annualisation = 1.0, lag = 12}]
+formula = "g_t = sum over legs of weight * annualisation * ln(L_t / L_{t-lag}), log of the ratio"
+
+[pillars]
+order = ["x1", "x2", "x3"]
+rule = "x_i = sum over terms of weight * g(aggregate), terms in listed order"
+
+[pillars.x1]
+# Pillar 1 is split evenly between the US leg and the three foreign balance sheets
+# (design report: a plain dollar sum would be led by the PBOC and ECB).
+terms = [{aggregate = "F", weight = 0.5}, {aggregate = "R", weight = 0.5}]
+
+[pillars.x2]
+terms = [{aggregate = "M", weight = 1.0}]
+
+[pillars.x3]
+# The dollar pillar is minus the growth of the synthetic dollar index.
+terms = [{aggregate = "D", weight = -1.0}]
+
+[normalisation]
+# K38 S1 and S3 (working readings), RESEARCH 4.2 and 4.3.
+method = "robust_z"
+window = 120
+mad_scale = 1.4826
+clip = 3.0
+median_even_rule = "mean of the two middle values"
+mad_definition = "median of absolute deviations from the window median; mad_scale applied after"
+mad_zero_rule = "z = 0 for every in-window value and flag mad_zero"
+two_stage = "window-local: for each month t with 120 complete values of every pillar signal ending at t (t included), every in-window z_i(s) uses the current window's median m_i and MAD d_i: z_i(s) = clip((x_i(s) - m_i) / (mad_scale * d_i), -clip, clip), or 0 when d_i = 0; the composite C(s) = w1 * z1(s) + w2 * z2(s) + w3 * z3(s) is summed left to right for every s in the window; Z(t) = clip((C(t) - median(C)) / (mad_scale * MAD(C)), -clip, clip) with the median and MAD of C over the same window, or 0 when MAD(C) = 0; the pillar value z_i(t) is the window's z at s = t"
+
+[weights]
+# Base weights 40/35/25; the two variants are carried on every print (D5).
+base = [0.40, 0.35, 0.25]
+sum_tolerance = 1e-12
+order = "x1, x2, x3; composite summed left to right"
+
+[weights.variants]
+w45_35_20 = [0.45, 0.35, 0.20]
+equal = [0.3333333333333333, 0.3333333333333333, 0.3333333333333333]
+rule = "each variant uses the same clipped z_i(s) and its own second stage: own C, median, MAD, Z and score (D5)"
+
+[headline]
+score = "100 * 0.5 * (1 + erf(Z / sqrt(2)))"
+pillar_subscore = "100 * 0.5 * (1 + erf(z_i(t) / sqrt(2))), z_i(t) with the current window's median and MAD"
+display_decimals = 1
+display_rounding = "round half to even on the shortest round-trip decimal of the full-precision score"
+stored_precision = "full"
+
+[bands]
+edges = [16.0, 31.0, 69.0, 84.0]
+names = ["Crunch", "Tightening", "Neutral", "Expanding", "Abundant"]
+edge_rule = "lower-inclusive: [0,16) Crunch, [16,31) Tightening, [31,69) Neutral, [69,84) Expanding, [84,100] Abundant; band taken from the unrounded score"
+regime_change_consecutive_official_prints = 2
+weight_sensitive_rule = "flag when the three weight variants are not all in the same band"
+
+# ---------------------------------------------------------------------------
+# Mode rules (D-17, D-32, K38 S7; working readings, approved only at G2).
+# Official prints use H.10 rates and every input. Flash (first Monday of M+1) and the
+# weekly nowcast use ECB reference rates, carry stale inputs and freeze the
+# yardstick. History is current vintage, so past-as-of cases are labelled
+# pseudo-real-time (D-32).
+# ---------------------------------------------------------------------------
+
+[modes]
+staleness_cutoff_days = 75
+age_definition = "as-of date minus the last calendar day of the input's latest observed period (the observation date for daily and weekly inputs)"
+carry_months = 3
+carry_rule = "a carried level is L_last * exp(gbar * h), gbar = ln(L_last / L_(last-3)) / 3, h = months from the last observed month to the reference month"
+yardstick = "frozen at the latest official month computable at the as-of date: stage-one medians and MADs per pillar and the stage-two median and MAD of each weight variant, from the window ending at that month"
+lagged_levels = "L_(t-6) and L_(t-12) are official monthly values known at the as-of date"
+degraded_rule = "degraded when any input is carried, partially observed or stale (age above staleness_cutoff_days); the print lists each in carried, partial and stale"
+pseudo_real_time = "history cases keep an observation only if it is published on or before the as-of date under its publication rule; labelled pseudo-real-time, current vintage"
+fresh_weight_share = "sum of the weights of fresh units"
+fresh_definition = "working reading: a unit is fresh when each of its inputs has at least one observation for the reference period published by the as-of date; a partially observed input counts as fresh and is named in the partial list; a carried input is not fresh; the alternative (a partial month is not fresh) is not adopted"
+fresh_weight_rule = "weight of a unit = weights.base[pillar] * block_weight * (the unit's 2025-FX level share of its block aggregate at the yardstick month when share_of_block is true, otherwise 1); for any non-negative shares that sum to 1 inside a block, the unit weights sum to 1 over all units (D-32)"
+
+# D-32. Pillar 1 is split 50/50 between the US leg F and the foreign aggregate R, and
+# R is split by the 2025-FX level share of its three terms; pillar 2 is split by the
+# 2025-FX level share of its four terms; pillar 3 is whole.
+
+[[modes.fresh_weight_units]]
+id = "us_net_liquidity"
+pillar = "x1"
+block = "F"
+block_weight = 0.5
+share_of_block = false
+inputs = ["us_fed_total_assets", "us_tga", "us_on_rrp"]
+weight_rule = "0.40 * 0.5"
+fresh_rule = "fresh only if all three inputs are fresh"
+
+[[modes.fresh_weight_units]]
+id = "ea_eurosystem_assets"
+pillar = "x1"
+block = "R"
+block_weight = 0.5
+share_of_block = true
+inputs = ["ea_eurosystem_assets"]
+weight_rule = "0.40 * 0.5 * 2025-FX level share in R at the yardstick month"
+fresh_rule = "fresh when the input is fresh"
+
+[[modes.fresh_weight_units]]
+id = "jp_boj_assets"
+pillar = "x1"
+block = "R"
+block_weight = 0.5
+share_of_block = true
+inputs = ["jp_boj_assets"]
+weight_rule = "0.40 * 0.5 * 2025-FX level share in R at the yardstick month"
+fresh_rule = "fresh when the input is fresh"
+
+[[modes.fresh_weight_units]]
+id = "cn_pboc_assets"
+pillar = "x1"
+block = "R"
+block_weight = 0.5
+share_of_block = true
+inputs = ["cn_pboc_assets"]
+weight_rule = "0.40 * 0.5 * 2025-FX level share in R at the yardstick month"
+fresh_rule = "fresh when the input is fresh"
+
+[[modes.fresh_weight_units]]
+id = "us_m2"
+pillar = "x2"
+block = "M"
+block_weight = 1.0
+share_of_block = true
+inputs = ["us_m2"]
+weight_rule = "0.35 * 2025-FX level share in M at the yardstick month"
+fresh_rule = "fresh when the input is fresh"
+
+[[modes.fresh_weight_units]]
+id = "ea_m2"
+pillar = "x2"
+block = "M"
+block_weight = 1.0
+share_of_block = true
+inputs = ["ea_m2"]
+weight_rule = "0.35 * 2025-FX level share in M at the yardstick month"
+fresh_rule = "fresh when the input is fresh"
+
+[[modes.fresh_weight_units]]
+id = "jp_m2"
+pillar = "x2"
+block = "M"
+block_weight = 1.0
+share_of_block = true
+inputs = ["jp_m2"]
+weight_rule = "0.35 * 2025-FX level share in M at the yardstick month"
+fresh_rule = "fresh when the input is fresh"
+
+[[modes.fresh_weight_units]]
+id = "cn_m2"
+pillar = "x2"
+block = "M"
+block_weight = 1.0
+share_of_block = true
+inputs = ["cn_m2"]
+weight_rule = "0.35 * 2025-FX level share in M at the yardstick month"
+fresh_rule = "fresh when the input is fresh"
+
+[[modes.fresh_weight_units]]
+id = "synthetic_dollar_index"
+pillar = "x3"
+block = "D"
+block_weight = 1.0
+share_of_block = false
+inputs = []
+weight_rule = "0.25"
+fresh_rule = "fresh when computed from observed days only (the six rates observed or ECB-derived on the days used, none carried)"
+
+[modes.official]
+required = "every input"
+fx_source = "h10"
+month_value = "calendar-month aggregation per input"
+missing_input_rule = "an input missing at the as-of date is carried and the print is degraded"
+
+[modes.flash]
+schedule = "first Monday of M+1"
+reference_month = "the calendar month before the as-of date's month (M)"
+fx_source = "ecb_reference"
+daily_weekly_value = "the observations of month M published by the as-of date are averaged when at least one exists (named partial when the month is incomplete), otherwise the input is carried"
+monthly_value = "month M if published by the as-of date, otherwise carried"
+yardstick = "frozen"
+
+[modes.nowcast]
+schedule = "every Monday"
+fx_source = "ecb_reference"
+window_days = 28
+reference_month = "the calendar month of the as-of date"
+daily_weekly_value = "mean of the observations published by the as-of date and dated in the 28 days ending on it"
+monthly_value = "the reference month if published, otherwise carried"
+yardstick = "frozen"
