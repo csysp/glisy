@@ -28,3 +28,13 @@ Newest entry last. Each entry says where the session started and where it left o
 - Waves done this session: 3 (01-07 series catalog, 01-08 terms and validation targets), 4 (01-09 `docs/SOURCES.md`), 5 (01-10 decisions and G1).
 - **Next step for whoever resumes:** get the owner's G1 answer (`approve`, `approve-defer` or `redirect`) and the open decisions K24 to K33 in `docs/DECISIONS.md`. Copy the answers verbatim into `01-10-SUMMARY.md` under "G1 outcome" (it says "Not yet answered" now), then mark 01-10 complete in tracking. Do not plan or start Phase 2 (brief phase 1, notebook prototype) before that.
 - Loose ends: (1) `/d.bak` is a stray backup of `DECISIONS.md` made by the 01-10 executor; the safety check blocked deleting it, so the owner should run `rm /d.bak`. (2) The new environment `glisy` has no FRED key; add one through the platform credential form before any FRED API call. (3) `origin/main` could not be inspected from this container, so the plan's "main unchanged" check was not run; no push went to main.
+
+### Final state at the end of session 2 (supersedes "where this session left off" above)
+
+- Gate G1 was answered by the owner (`approve-defer`) and recorded in `docs/DECISIONS.md` K34 and `01-10-SUMMARY.md`. K25, K28, K29 decided; K24, K26, K27, K30, K31, K32 deferred to Phase 2; K33 under review.
+- Follow-up `01-K33` (owner asked for a deeper look) ran and merged: time bases, China M2 cross-check search, pboc.io, Japan M2 options. K35 records findings.
+- Phase verifier: **passed**, 4 of 4 (`01-VERIFICATION.md`). `phase.complete 01` ran; GSD state moved to Phase 2 (Notebook prototype, brief phase 1), not started.
+- Last checks on the merged tree: 316 tests, scrub 0 hits (496 files), call-log check rc 0, no `src/gli`.
+- Optional advisory steps not run: code review of the research code, `/gsd-secure-phase` (no SECURITY.md), `/gsd-validate-phase` (01-VALIDATION.md still draft). `phase.complete` listed these as warnings.
+- Everything is pushed to `claude/admiring-meitner-yupx2k`; nothing on main.
+- Next step: Phase 2 starts with owner decisions (formula S1 window, K32 `gli.core`, K31/K30 before goldens). Run `/gsd-discuss-phase 2` (or `/gsd-plan-phase 2`).

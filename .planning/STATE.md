@@ -1,19 +1,20 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.0
-current_phase: 01
-current_phase_name: Source smoke tests (brief phase 0)
-status: executing
-stopped_at: G1 approved with deferrals (owner, 2026-11-17); K33 deeper look in progress; phase verification pending
-last_updated: "2026-11-17T17:01:27.040Z"
+current_phase: 2
+current_phase_name: Notebook prototype (brief phase 1)
+status: planning
+stopped_at: Phase 01 complete, ready to plan Phase 2
+last_updated: "2026-11-17T17:27:47.881Z"
 last_activity: 2026-11-17
-last_activity_desc: G1 approved (approve-defer); K25, K28, K29 decided; K33 under deeper look
-state_head: a30a022eb914785f182b14c10de4e8506d8d1569
+last_activity_desc: Phase 01 complete, transitioned to Phase 2
+state_head: c94a465558b94100516af4481f684d16f6978777
 progress:
   total_phases: 6
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 10
   completed_plans: 10
+  percent: 17
 ---
 
 # Project State
@@ -23,21 +24,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-16)
 
 **Core value:** Every published index value is reproducible from a versioned formula and the exact stored data vintages it used, a conditions gauge of where liquidity growth stands relative to the last ten years, never an asserted score.
-**Current focus:** Phase 01 — Source smoke tests (brief phase 0)
+**Current focus:** Phase 2 — Notebook prototype (brief phase 1); not started
 
 ## Current Position
 
-Phase: 01 (Source smoke tests (brief phase 0)) — EXECUTING
-Plan: 10 of 10 done (G1 approved 2026-11-17 with deferrals, see docs/DECISIONS.md K34)
-Status: G1 passed; closing Phase 1 (K33 follow-up investigation, then verifier). Phase 2 not started
-Last activity: 2026-11-17 — G1 answered and recorded (K25, K28, K29 decided; K24, K26, K27, K30-K32 deferred to Phase 2; K33 open)
+Phase: 2 — Notebook prototype (brief phase 1)
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-11-17 — Phase 01 complete, transitioned to Phase 2
 
-Progress: [██████████] 100%
+Progress: [██░░░░░░░░] 17%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 0
+- Total plans completed: 11
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -45,7 +46,7 @@ Progress: [██████████] 100%
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
+| 01 | 11 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -71,9 +72,11 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Phase 1]: FRED route for the US leg and ALFRED backfill is unresolved from this container (v1 needs the key as a URL parameter; v2 accepted the Bearer header). Resolve and record in docs/SOURCES.md.
-- [Phase 1]: A pillar input with no working source (China M2 and PBOC assets are the fragile ones) is a G1 stop; terms of use that forbid the intended use are a stop.
-- [Owner decisions open, not resolved by the roadmap]: httpx vs httpx2 (Phase 1 check, decide before Phase 4); confirm a pure no-I/O `gli.core` in Phase 2 reads "no server code before G2" correctly (confirm at G1); formula ambiguity S1 window (before Phase 2 code); Python version floor; goldens licensing; Flash definition S8 (after Phase 1 lags); D7 history reading, D9 vintage-link reading and D6 regime-change storage (Phase 4); base image SQLite choice and dead-man out-of-process observer (Phase 5, G4).
+- [Phase 1] resolved: FRED route decided on evidence (docs/DECISIONS.md K15); every pillar input has a working machine source (G1 passed 2026-11-17, K34).
+- [Open, deferred to Phase 2 by the owner at G1]: K24 httpx vs httpx2 (decide before connectors are built); K26 Fed direct fallback; K27 ICE files kept in the repo (status quo until decided; the constant 50.14348112 not relied on); K30 FRED scraping line and K31 licensing of real-data goldens (before goldens are committed); K32 whether a pure no-I/O `gli.core` counts as server code (until confirmed the formula lives in research code only).
+- [Open, under owner review]: K33 single-source China M2 and Japan M2 combination (options A-E in docs/SOURCES.md "K33 deeper look"), PBOC total-assets time basis resting on the BIS statement, how month-end stocks enter the method.
+- [Before Phase 2 code]: formula ambiguity S1 window; Flash definition S8 after the lags are known.
+- [Environment]: the `glisy` cloud environment has no FRED key; add one via the credential form before any FRED API call. `/d.bak` is a stray file for the owner to delete.
 
 ## Deferred Items
 
@@ -85,6 +88,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-16T19:33:27.409Z
-Stopped at: Phase 1 context gathered
-Resume file: .planning/phases/01-source-smoke-tests-brief-phase-0/01-CONTEXT.md
+Last session: 2026-11-17 (session 2, see .planning/phases/01-source-smoke-tests-brief-phase-0/RESUME-LOG.md)
+Stopped at: Phase 01 complete and verified (passed); Phase 2 not started
+Resume file: .planning/phases/01-source-smoke-tests-brief-phase-0/RESUME-LOG.md

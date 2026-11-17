@@ -14,7 +14,7 @@ Requirement mapping follows the phase where each requirement is delivered and ve
 - Integer phases (1 to 6): the brief's fixed phases 0 to 5, shifted by one because GSD reserves phase 0 (K11)
 - Decimal phases (e.g. 1.1): urgent insertions only, via `/gsd-phase --insert` (marked INSERTED)
 
-- [ ] **Phase 1: Source smoke tests (brief phase 0)** - Exercise every source in the report's series table from the build container, close the report's unverified list, and record fixtures (gate G1)
+- [x] **Phase 1: Source smoke tests (brief phase 0)** - Exercise every source in the report's series table from the build container, close the report's unverified list, and record fixtures (gate G1) (completed 2026-11-17)
 - [ ] **Phase 2: Notebook prototype (brief phase 1)** - Run GLI v1.0 on real history from 2014, measure how it behaves, and freeze the methodology file and golden files (gate G2)
 - [ ] **Phase 3: Validation (brief phase 2)** - Run the pre-registered protocol on the frozen formula, publish every lag and every null, and fix the disclaimer wording (gate G3)
 - [ ] **Phase 4: Core service (brief phase 3)** - Connectors, append-only store, `gli run`, ALFRED backfill, `gli verify` and the CLI, proven by goldens and replay (no gate)
@@ -33,7 +33,7 @@ Requirement mapping follows the phase where each requirement is delivered and ve
   2. Every endpoint in the report's series table has been called from the build container, BOJ series codes have been discovered through `getMetadata`, and one real PBOC table has been parsed by row label. For each of the twelve inputs the units, start date, time basis (Wednesday level, month-end or monthly average), release lag and a plausibility band are recorded in a draft machine-readable series catalog.
   3. Fixtures are recorded and scrubbed of any key or secret, including failure shapes, and the recorder script is committed, so Phases 2 and 4 can run offline from them. The candidate series for Phase 3 validation targets (history length and licence) are listed, without loading any returns data.
   4. The FRED access route is decided and recorded for the US leg and the ALFRED vintage backfill from this container (v2 bulk endpoint, key-free `fredgraph.csv` or ALFRED downloads, or the owner supplying the key another way), together with what the deployed service will use. The earliest real vintage per US series is recorded, and the terms of use for each source are reviewed, with any forbidding term raised as a stop.
-**Plans**: 10/10 plans executed in 5 waves
+**Plans**: 11/10 plans complete in 5 waves
 
 Plans:
 **Wave 1**
@@ -170,7 +170,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 (brief phases 0
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Source smoke tests (brief phase 0) | 10/10 | In Progress | - |
+| 1. Source smoke tests (brief phase 0) | 11/10 | Complete    | 2026-11-17 |
 | 2. Notebook prototype (brief phase 1) | 0/TBD | Not started | - |
 | 3. Validation (brief phase 2) | 0/TBD | Not started | - |
 | 4. Core service (brief phase 3) | 0/TBD | Not started | - |

@@ -114,7 +114,9 @@ Phase 0 must resolve how the US leg and the ALFRED vintage backfill are fetched 
 | D10 One operation set via REST `/v1`, MCP `gli_*` (HTTP and stdio), CLI; MCP in one module | SDK churn touches one file | — Pending |
 | D11 Bind to localhost; Tailscale Serve for the tailnet; static bearer token on the privileged operation | Single-user tailnet needs no OAuth | — Pending |
 | D12 Every response carries the not-shown-to-forecast-returns line until phase 2 fixes wording | Legacy lead claim does not survive differencing | — Pending |
-| Phase 0 runs in the cloud container via a dedicated `glisy` environment | Owner choice at kickoff; container had no route to data hosts | — Pending |
+| Phase 0 runs in the cloud container via a dedicated `glisy` environment | Owner choice at kickoff; container had no route to data hosts | ✓ Good: every named source answered. A resumed session landed on the `Default` environment (no allowed hosts) and a personal `glisy` environment with 18 hosts was recreated; it has no FRED key |
+| FRED storing, caching and database clauses, and the AI/"other database" clauses, accepted as a risk for a private non-commercial tool (K14, K16) | Owner decision, 2026-11-17, after reading the terms fixture; FRED stays as designed | ✓ Decided at G1; the FRED scraping line (K30) is still open |
+| Japan M2 taken from the FRED API series `MYAGM2JPM189S` (K25); PBOC treated like any other API (K28); full compliance with each publisher's free-use policy (K29) | Owner decisions at G1, 2026-11-17 | ⚠ Revisit: the FRED series ends 2017-02, is seasonally adjusted, and is BOJ data republished; how it combines with BOJ is open (K33). pboc.io is not a statistics API (K35) |
 | GSD Core 1.21.0, standard granularity, parallel, research + plan check + verifier + drift guard, balanced models | Owner choices at kickoff | — Pending |
 
 ## Evolution
@@ -135,4 +137,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-16 after initialization*
+*Last updated: 2026-11-17 after Phase 1 (source smoke tests, brief phase 0); gate G1 approved with deferrals*

@@ -6,7 +6,7 @@
     {
       "number": "1",
       "name": "Source smoke tests (brief phase 0)",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "2",
@@ -36,8 +36,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 1 of 6 · executing"
+    "label": "Advance to the next step (plan phase 2)",
+    "reason": "Phase 2 of 6 — needs a plan"
   },
-  "updated_at": "2026-11-17T17:01:27.059Z"
+  "updated_at": "2026-11-17T17:27:47.895Z"
 }
