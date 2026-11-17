@@ -19,6 +19,7 @@ Progress log (newest last):
 - Wave 2 (02-02 inputs, 02-03 China inputs, 02-04 pre-registered rules `preregistered.toml`, SHA-256 67972ef4...) merged, plus follow-up 02-03b (PBOC Balance Sheet retries, census regenerated). Gate after merge: 574 fast tests, scrub 0 hits (843 files), build ok, no `src/gli`, 143 of 300 requests used.
 - Findings to disclose at G2: the old PBOC file path answers 404 intermittently; China total assets use BIS x10 for 73 months (2002-12 and 2009-01 to 2014-12) because the 2009-2014 Balance Sheet pages still 404 after two attempts each; China M2 is single-source; PBOC-vs-BIS maximum relative difference 1.235e-6 (six months above 1e-6); a seam at 2005-12 to 2006-01 (z 4.03) not investigated; Phase 0 plausibility bands too narrow for the full history (proposal in the census, not adopted).
 - The census file records the live request count: any later plan that adds requests means `census_pboc.py` must be re-run.
-- Next: wave 3 (02-05, methodology file), then waves 4 to 8 ending at the G2 checkpoint (02-15).
+- Wave 3 (02-05) merged: `methodology/gli-v1.0.toml`, SHA-256 829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c (matches its .sha256; the loader refuses a changed file; 6 mutations refused). Gate after merge: 625 fast tests, scrub 0 hits (845 files), no `src/gli`. K38/K40 readings are in the file, labelled working readings for G2. Do not edit the file: a change is `gli-v1.1.toml`.
+- Next: wave 4 (02-06 formula, 02-07 oracle and hand goldens), wave 5 (02-08), wave 6 (02-09 to 02-12), wave 7 (02-13, 02-14), wave 8 (02-15, G2 checkpoint).
 
 (Where this session left off is updated at the end of each wave.)
