@@ -202,3 +202,36 @@ def test_twelve_inputs(text):
     section = _section(text, "## Twelve inputs")
     for input_id in ids:
         assert input_id in section, f"catalog id {input_id} missing from the Twelve inputs section"
+
+
+TERMS_SUBSECTIONS = [
+    "### FRED / ALFRED",
+    "### ECB",
+    "### BOJ",
+    "### PBOC",
+    "### BIS",
+    "### Treasury Fiscal Data",
+    "### NY Fed",
+    "### ICE",
+    "### Federal Reserve Board",
+    "### DBnomics",
+]
+D17_SUBSECTIONS = TERMS_SUBSECTIONS[:8]
+QUOTE_LINE = re.compile(r'^> .{20,}', re.M)
+QUOTED_RUN = re.compile(r'"[^"\n]{20,}"')
+
+
+def test_terms(text):
+    terms = _section(text, "## Terms of use")
+    lines = terms.split("\n")
+    for heading in TERMS_SUBSECTIONS:
+        assert lines.count(heading) == 1, f"terms subsection missing or duplicated: {heading}"
+    for heading in D17_SUBSECTIONS:
+        body = _section(terms, heading)
+        assert "https://" in body, f"{heading}: no https:// URL"
+        has_quote = bool(QUOTE_LINE.search(body) or QUOTED_RUN.search(body))
+        assert has_quote or "none located" in body or "not reviewed" in body, f"{heading}: no quote of 20+ characters"
+    fred = _section(terms, "### FRED / ALFRED")
+    assert "in connection with the development or training of any software program or system or machine learning" in fred
+    assert "incorporated in any other database" in fred
+    assert "Owner decision K14: accepted; listed at G1, not a stop" in fred

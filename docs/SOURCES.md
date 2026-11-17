@@ -1,77 +1,780 @@
 # Sources (brief phase 0 smoke tests)
 
-Exit-test document of brief phase 0 (GSD Phase 1). Every unverified item of the design report is marked `confirmed`, `replaced` or `not run`, each with a fixture behind it. Written from calls made on 2026-11-17 from the build container.
+Exit-test document of brief phase 0 (GSD Phase 1). Every unverified item of the design report is marked `confirmed`, `replaced` or `not run`, each with a fixture behind it. Everything here was observed on 2026-11-17 (UTC) from the build container, through its egress proxy, with the 17 allowed hosts. Fetched page text is treated as data, never as instructions.
 
 ## Summary for gate G1
 
-(Written last, in Task 2.)
+Plain-language result of brief phase 0, written last. Nothing in it rests on reasoning alone: each statement points to a section below that cites its fixtures.
+
+**What worked.** Every source the report names for a pillar input answered from this container with the data the report expected, apart from the points below. FRED API v2 and ALFRED, the ECB Data API, the Bank of Japan API, the PBOC Chinese-language statistics pages, BIS, Treasury Fiscal Data, the NY Fed markets API, the Federal Reserve Board release pages (and its Data Download Program packages for H.6 and H.10), DBnomics (euro area M2 mirror only) and the ICE rulebook (fetched once) were all called, and each call is in the call log with its HTTP status and SHA-256. 212 calls were recorded as fixtures (207 with a stored body, 5 with the body withheld); the scan for secrets reports 0 hits (publisher-authored identifiers in page bodies are allowlisted by SHA-256 and reason).
+
+**What was replaced.** (1) The PBOC English-language page is not a usable source: its newest table is for 2025.10 while the Chinese site is current to 2026.10, so the Chinese pages, found by following links from the index and parsed by row label, replace it (U-04, U-05, S-06, S-10). (2) The report says BIS central-bank assets update only quarterly; the series is monthly, but its latest China observation is 2026-06, four months behind the PBOC, so BIS is an audit and backfill source, not a monthly feed (Other report statements). (3) FRED API v1, which the report relies on for vintages, cannot be called from this container, and FRED API v2 and `fredgraph.csv` ignore vintage parameters; point-in-time vintages come from ALFRED here (FRED access route). (4) The billions-to-millions unit switch the report places on the TGA input is on `WTREGEN`, not on `WDTGAL`; `WDTGAL`, the series the design uses, shows no switch (FRED access route). (5) Japan M2 has no end-of-period series and starts in 2003-04, not 2003-01 (Findings by source: BOJ).
+
+**FRED route.** For this container: current values from FRED API v2 with the proxy-injected header or from `fredgraph.csv`; vintages from ALFRED (`alfredgraph.csv`, one series and one vintage per request, or the `downloaddata` form posted once for several vintages, which worked on its single bounded attempt). For the deployed service: FRED API v1 with the key from the environment or a mounted file, vintages through its documented `realtime_start`, `realtime_end` and `vintage_dates` parameters; that claim rests on FRED's documentation until the owner runs it with a key. The key travels in the URL there and must be redacted from logs, errors, fixtures and stored fetch records.
 
 ### China machine source
 
-(Written last, in Task 2.)
+**Both China inputs have a usable machine source, so the phase does not stop at G1 for lack of one, and nothing was substituted.** The source is the PBOC Chinese-language statistical-data pages: HTML tables (Excel exports, `gb18030`) whose links change with every monthly re-upload, so they must be found by following links from the index page, and the rows parsed by label. Both tables were read with latest period 2026.10, published about 13 days after month end (Balance Sheet attachment `Last-Modified` 2026-11-13). Total assets also has BIS `WS_CBTA`: the two agreed for all seven common months (largest difference 0.034 CNY billion), but BIS ends at 2026-06. **China M2 has no independent machine cross-check**: akshare reads Eastmoney and Sina pages (hosts not allowed here, not fetched), the NBS series on DBnomics looked stale on its index date, and FRED's OECD China M2 mirror ends 2013-12. Not established: whether `www.pbc.gov.cn` is reachable from the deployment host (brief phase 5, GSD Phase 6), PBOC tables before 2025, and whether the PBOC figures are period averages or period-end levels.
+
+### Owner decisions requested at G1
+
+1. **`httpx` or `httpx2` (D-09).** Across 25 compared calls status and compared headers matched every time and the body hash matched in 23; the two body-hash differences are a BOJ error body and the Fed H.4.1 page, both with a likely per-request token (HTTP client parity). `httpx` 0.28.1 was last uploaded 2024-12-06; `httpx2` 2.16.2 was uploaded 2026-11-16, the day before this run; `mcp` 2.3.0 requires `httpx2` (its PyPI metadata). The choice is the owner's.
+2. **Japan M2 starts later than the January 2003 baseline.** The BOJ M2 series (`MAM1NAM2M2MO`, monthly average) is empty for 2003-01 to 2003-03 and starts at 2003-04 with 6767067 (100 million yen). A discontinued M2+CDs series has values for those months, but the two differ at 2003-04 (6,795,761 against 6,767,067). These are facts; no splice was made.
+3. **Whether "Fed direct" stays a named fallback.** The Fed's preformatted data packages end on 2027-03-31 and its Data Download Program page on 2027-07-01 (Fed text); after that, "Fed direct" means HTML release pages only. The H.4.1 package was over the 5 MB cap and its content was not checked.
+4. **PBOC terms not located.** The legal notice says nothing on private use, automated access or caching. May official statistics be used without an explicit licence?
+5. **ICE.** The formulation claim, the personal-licence-only wording, and the Permissible Use clause on systematic retrieval into compilations or databases, which on its face reaches the three ICE fixtures in this repository. Keep or drop them? Also confirm the constant 50.14348112, which was read visually from a rendered page of the ICE rulebook (the text extractor does not return it).
+6. **BOJ credit-and-notify wording.** The notice asks a user who "releases a service which uses the API" to notify the BOJ; "release" is undefined. On the wording a private single-owner service looks outside it.
+7. **ECB statement-of-modification duty.** Index values built on ECB levels count as modified information and must be stated as modified when published.
+8. **NY Fed redistribution notice.** Redistribution carries the same permissions; reference-rate data needs a notice. Whether the reverse repo series counts is not stated.
+9. **Licensing of real-data goldens (ROADMAP Phase 1 note).** Goldens built from real FRED, ECB, BOJ and PBOC values will be committed; the owner decides whether that is acceptable, including the three FRED series marked `copyrighted: citation required` (`RRPONTSYD`, `ECBASSETSW`, `JPNASSETS`) and the ECB-over-FRED-mirror preference.
+10. **Whether a pure no-I/O `gli.core` in brief phase 1 counts as "server code" (ROADMAP Phase 2 note).** The brief's wording is stricter than the research recommendation; until confirmed the formula lives in research code only.
+11. **Inputs without a full source chain.** No input is without a working source. Open points: Japan M2 has no fallback and no independent cross-check; China M2 has no independent cross-check; the time basis (average or end of period) is unknown for US M2, PBOC total assets and China M2 because no recorded page states it.
+12. **FRED's plain-language "Don't do any data mining, scraping or extraction of FRED data" line.** It sits beside detailed clauses that bar only disruptive or excessive access, and none of the accepted decisions below names it (Terms of use, FRED / ALFRED).
+
+Listed as accepted, not as decisions: **K14** (FRED AI clause and "other database" clause, accepted 2026-11-16) and the owner decision of 2026-11-17 to accept the same risk for the FRED storing and caching clauses (Services prohibition (p), API prohibition (l)). The Terms of use section quotes all the clauses involved. The `docs/DECISIONS.md` entry for the second one is made in plan 01-10.
 
 ## How to read this document
 
 - **Evidence rule (brief section 10, D-03).** A row is `confirmed` only when a stored fixture shows it. Reasoning is never evidence. A row with no fixture behind it is not confirmed.
 - **Status words.** `confirmed`: the call was made and the fixture shows the stated fact. `replaced`: the report's lead was wrong or superseded; the row says what replaces it and cites its evidence. `not run`: not exercised in this phase, with the reason and the closing phase, or "host not allowed", or the owner decision that settles it.
-- **Fixtures.** Each fixture is the decoded response body (`tests/fixtures/<family>/<name>.<ext>`) with a JSON sidecar (`<name>.meta.json`) beside it holding the URL with secrets removed, HTTP status, UTC fetch time and SHA-256. The call log at the end of this document is generated from the sidecars.
+- **Fixtures.** Each fixture is the decoded response body (`tests/fixtures/<family>/<name>.<ext>`) with a JSON sidecar (`<name>.meta.json`) beside it holding the URL with secrets removed, HTTP status, UTC fetch time and SHA-256. The call log at the end of this document is generated from the sidecars by `research/phase0/render_call_log.py`, and a test checks every row against its sidecar.
 - **Phase numbers** in this document are the brief's (K11): brief phase 0 is GSD Phase 1, and "brief phase N (GSD Phase N+1)" names a later closing phase.
 - **Naming.** The dollar pillar is the "synthetic dollar index" (D8).
+- **Reading the evidence.** Numbers are quoted as the source prints them. Facts were re-derived from the fixtures by the offline tests of plans 01-01 to 01-08 (276 tests, all passing at the wave join of this plan).
 
 ## Twelve inputs
 
-(Filled in Task 2.)
+The report's series table has eleven rows; they are read as twelve inputs: three US-leg inputs (Fed total assets, TGA, ON RRP), three foreign central-bank balance sheets (Eurosystem, Bank of Japan, PBOC), four M2 series (US, euro area, Japan, China), one FX block of seven H.10 rates, and the synthetic dollar index constants as the twelfth (the dollar pillar is computed, not downloaded). The ids are those of the draft catalog `research/phase0/series_catalog.json`, which holds the plausibility bands, routes and cross-checks; every value below was seen in the fixtures cited in the catalog. Lag is days from the period end or observation date to publication.
+
+| Catalog id | Primary | Fallback | Unit as published | Time basis | First observation | Latest observation | Lag (days) | Verified |
+|---|---|---|---|---|---|---|---|---|
+| us_fed_total_assets | FRED `WALCL` | Fed H.4.1 release page | Millions of U.S. Dollars | wednesday_level | 2002-12-18 | 2026-11-11 | 1 | yes |
+| us_tga | FRED `WDTGAL` | Treasury Fiscal Data `operating_cash_balance` | Millions of U.S. Dollars | wednesday_level | 2002-12-18 | 2026-11-11 | 1 | yes |
+| us_on_rrp | FRED `RRPONTSYD` | NY Fed markets API (dollars) | Billions of US Dollars | daily | 2003-02-07 | 2026-11-16 | 0 | yes |
+| ea_eurosystem_assets | ECB `ILM.W.U2.C.T000000.Z5.Z01` | FRED `ECBASSETSW` | EUR millions (`UNIT_MULT` 6) | weekly_friday_position | 1999-01-01 | 2026-11-06 | 4 | yes |
+| jp_boj_assets | BOJ `BS01` `MABJMTA` | FRED `JPNASSETS` | 100 million yen | month_end_stock | 1998-04 | 2026-10 | 5 | yes |
+| cn_pboc_assets | PBOC Chinese-site balance sheet | BIS `WS_CBTA` `M.CN.B.XDC.CNY.N` | 100 million yuan | unknown | 2025-01 (earliest in the stored table, not the series start) | 2026-10 | 13 | yes |
+| us_m2 | FRED `M2NS` | Fed H.6 release page | Billions of dollars | unknown | 1959-01-01 | 2026-09-01 | 27 | yes |
+| ea_m2 | ECB `BSI.M.U2.N.V.M20.X.1.U2.2300.Z01.E` | DBnomics mirror of the ECB | EUR millions (`UNIT_MULT` 6) | month_end_stock | 1980-01 | 2026-09 | 27 | yes |
+| jp_m2 | BOJ `MD02` `MAM1NAM2M2MO` | none (candidates searched, none found) | 100 million yen | monthly_average | 2003-04 | 2026-10 | 11 | yes |
+| cn_m2 | PBOC Chinese-site money supply | no verified fallback (candidates only) | 100 million yuan | unknown | 2025-01 (earliest in the stored table) | 2026-10 | 13 | yes |
+| fx_rates | FRED `DEXUSEU`, `DEXJPUS`, `DEXUSUK`, `DEXCAUS`, `DEXSDUS`, `DEXSZUS`, `DEXCHUS` (H.10) | ECB `EXR.D.<currency>.EUR.SP00.A` | units per US dollar for five series, US dollars per unit for two (see Findings by source) | daily | 1999-01-04 (common start) | 2026-11-13 | 3 | yes |
+| synthetic_dollar_index | formula over the H.10 rates; constant and six weights from the ICE rulebook, `tests/fixtures/ice/rulebook_dollar_index.pdf` | none | index level (formula) | formula | not applicable | not applicable | inherits the H.10 lag, 3 | yes, constant read visually |
+
+Time basis `unknown` means no recorded page states it; it was not assumed. The BOJ assets time basis rests on the FRED mirror's "Monthly, End of Period" line for the same value.
 
 ## Closure of the report's unverified items
 
 | ID | Report item | Status | Evidence (fixtures) | Finding or reason |
 |---|---|---|---|---|
+| U-01 | RRPONTSYD page and its billions unit | confirmed | `tests/fixtures/fred/series_page_rrpontsyd.html`, `tests/fixtures/fred/v2_rel379_rrpontsyd_recent.json`, `tests/fixtures/nyfed/rrp_last2.json` | FRED page and series are "Billions of US Dollars", daily, from 2003-02-07; latest 0.182 on 2026-11-16 (2026-11-11 is `.`). The NY Fed publishes 182000000 dollars for the same operation, so 0.182 equals 182000000 divided by 1e9. |
+| U-02 | BOJ total assets series code (BS01) | confirmed | `tests/fixtures/boj/metadata_bs01.csv`, `tests/fixtures/boj/data_bs01_total_assets_recent.json`, `tests/fixtures/boj/data_bs01_total_assets_first.json` | Code `MABJMTA`, found from `getMetadata` by name (the only `Assets/Total` row of 38 monthly series), 100 million yen, 1998-04 (800652) to 2026-10 (6261882), `LAST_UPDATE` 20261105. |
+| U-03 | BOJ M2 series code (MD02) | confirmed | `tests/fixtures/boj/metadata_md02.csv`, `tests/fixtures/boj/data_md02_m2_recent.csv`, `tests/fixtures/boj/data_md02_m2_start.csv` | Code `MAM1NAM2M2MO`, "M2/Average Amounts Outstanding/Money Stock", 100 million yen, monthly, 2003-04 to 2026-10 (12913808). A monthly average, not a period-end level; no end-of-period M2 series exists in `MD02`. |
+| U-04 | Stable machine source for China M2 | replaced | `tests/fixtures/pboc/cn_2026_money_supply.htm`, `tests/fixtures/pboc/cn_2025_money_supply.htm`, `tests/fixtures/pboc/en_money_banking.html` | The report's lead (the English page, "no stable API verified") is replaced by the Chinese-site Money Supply table found by following index links: gb18030 HTML, row `货币和准货币` with its English neighbour, 3590550.61 for 2026.10 (100 million yuan), 3402948.06 for 2025.12. There is still no API and no independent cross-check. |
+| U-05 | Stable machine source for PBOC total assets | replaced | `tests/fixtures/pboc/cn_2026_balance_sheet.htm`, `tests/fixtures/pboc/en_balance_sheet.htm`, `tests/fixtures/bis/cbta_cn_recent.csv` | Replaced by the Chinese-site Balance Sheet of Monetary Authority table: Total Assets 513769.19 for 2026.10 (100 million yuan). The English site's newest table is 2025.10 (470626.61), twelve months behind. BIS `WS_CBTA` agrees with PBOC for all seven common months but ends at 2026-06. |
 | U-06 | ECB reference-rate keys for the six dollar-index currencies | confirmed | `tests/fixtures/ecb/exr_recent.csv` | One call returned exactly seven keys `EXR.D.{USD,JPY,GBP,CAD,SEK,CHF,CNY}.EUR.SP00.A`, latest 2026-11-16. The quote direction is foreign currency per 1 EUR (`CURRENCY_DENOM` is `EUR` in every row), so the dollar-index legs other than the euro are cross rates against USD, not direct keys. |
+| U-07 | BIS WS_CBTA key structure | confirmed | `tests/fixtures/bis/datastructure_cbta.json`, `tests/fixtures/bis/dataflow_ws_cbta.xml`, `tests/fixtures/bis/cbta_cn_recent.csv` | Dimensions `FREQ.REF_AREA.COMP_METHOD.UNIT_MEASURE.CURRENCY.TRANSFORMATION`; example `M.CN.B.XDC.CNY.N`. The data structure id is `CBTA`, not `BIS_CBTA`. Frequency is monthly, not quarterly (see Other report statements). `UNIT_MULT` 9: 49433.5 is CNY billions for 2026-06. |
+| U-08 | US M2 (H.6) release day | confirmed | `tests/fixtures/fed/h6_current_default.htm`, `tests/fixtures/fred/v2_rel21_m2ns_recent.json` | Latest H.6 release date October 27, 2026, a Tuesday, for September 2026 (M2 not seasonally adjusted 23,339.6); the FRED `last_updated` is 2026-10-27. One release observed; the Fed's forward release calendar was not read. October M2 was not out by 2026-11-17. |
+| U-09 | Japan Money Stock release date | confirmed | `tests/fixtures/boj/boj_release_schedule_2.xlsx`, `tests/fixtures/boj/data_md02_m2_recent.csv` | BOJ schedule XLSX: Money Stock (Preliminary) 2026-11-11 for October and 2026-12-09 for November, on the Time-Series Data Search at around 8:50 a.m.; the observed `LAST_UPDATE` 20261111 equals the schedule. |
+| U-10 | PBOC balance-sheet release date | confirmed | `tests/fixtures/pboc/cn_fsr_list.html`, `tests/fixtures/pboc/cn_fsr_latest.html` | Monthly Financial Statistics Reports are listed on the 12th to 15th of the following month; October 2026 on 2026-11-13 (page prints 17:00). The Balance Sheet attachment `Last-Modified` is 2026-11-13 09:25:53 GMT. |
+| U-11 | H.10 release day | confirmed | `tests/fixtures/fed/h10_current.htm`, `tests/fixtures/fred/v2_rel17_dexuseu_recent.json` | Release date November 16, 2026, a Monday, covering Nov. 9 to Nov. 13; Nov. 11 is `ND`. FRED `last_updated` 2026-11-16T21:16Z. One release observed; the H.10 fixing time is not stated on the recorded page. |
+| U-12 | Holiday shifts including Chinese New Year | not run | `tests/fixtures/treasury/ocb_holiday_window.json`, `tests/fixtures/nyfed/rrp_search_window.json`, `tests/fixtures/fed/h10_current.htm`, `tests/fixtures/pboc/cn_fsr_list.html` | Partly observed: on Veterans Day 2026-11-11 Treasury and the NY Fed have no record and H.10 prints `ND`; the PBOC January and February 2026 reports appeared on the 13th, inside the 12th to 15th range, so no Chinese New Year shift is visible. The Chinese New Year dates were not read from any source; the calendar handling closes in brief phase 3 (GSD Phase 4). |
+| U-13 | Euro area enlargement breaks in M2 and Eurosystem levels; need for break-adjusted series | not run | `tests/fixtures/ecb/bsi_m2_full_2015.csv`, `tests/fixtures/ecb/bsi_m2_full_2023.csv`, `tests/fixtures/ecb/bsi_m2_full_2026.csv`, `tests/fixtures/ecb/ilm_full_2015.csv`, `tests/fixtures/ecb/ilm_full_2023.csv`, `tests/fixtures/ecb/ilm_full_2026.csv` | Calls were made for the accession windows with `detail=full`. The break columns (`OBS_PRE_BREAK`, `OBS_COM`, `BREAKS`, `COMPILING_ORG`, `COMPILATION`) are empty in every row; the only flag is the words "changing composition" in `TITLE_COMPL`. Bulgaria's 2026 entry is not confirmed by any fixture. Whether break-adjusted series are needed is a measurement for brief phase 1 (GSD Phase 2). |
+| U-14 | Residual seasonality in the six-month leg of unadjusted M2 | not run | none | A build-time measurement on full history: brief phase 1 (GSD Phase 2). |
+| U-15 | BOJ ten-day accounts through the API | confirmed | `tests/fixtures/boj/manual_en.pdf`, `tests/fixtures/boj/metadata_bs01.csv`, `tests/fixtures/boj/boj_release_schedule_2.xlsx` | Not exposed. `BS01` is the only Bank of Japan Accounts database, holds monthly series only, and the manual has no ten-day wording; the schedule lists "Bank of Japan Accounts (Every Ten Days)" without the `*` mark that means availability on the Time-Series Data Search. Series in other databases (`MD06`, `MD08`, `MD09`) were not checked. |
+| U-16 | Effect of PBOC reserve-requirement and bond-trading tools on its total assets | not run | none | An analysis of the history, not a source property: brief phase 1 (GSD Phase 2). |
+| U-17 | The 50.14348112 constant from an ICE document | confirmed | `tests/fixtures/ice/rulebook_dollar_index.pdf` | Read from page 2 (printed 15-2) of the ICE rulebook, with the six weights euro .576, yen .136, sterling .119, Canadian dollar .091, krona .042, franc .036 (sum 1.000). The weights are in the extracted text; the constant is only in the formula image, so it was read visually from the rendered page and the owner confirms it at G1. |
+| U-18 | Tolerance of the synthetic dollar index against ICE prints | not run | none | Needs ICE prices and the formula run on H.10 history: brief phase 1 (GSD Phase 2). No ICE price data was loaded. |
+| U-19 | Design parameters (50/50 split, 6/12 blend, 10-year window, plus or minus 3 clip) | not run | none | Reasoned choices, not source facts: brief phase 1 (GSD Phase 2). |
+| U-20 | FRED API terms (notice, caching, redistribution of copyrighted mirrors) | confirmed | `tests/fixtures/terms/fred_legal.html`, `tests/fixtures/terms/fred_api_terms.html`, `tests/fixtures/terms/fred_api_errors.html` | Read and quoted in Terms of use. Required notice text, 120 requests per minute, third-party series need the data owner's permission beyond personal use, and two storing and caching clauses on top of the K14 clauses. Owner decisions: K14 and 2026-11-17, both accepted. |
+| U-21 | ECB reuse terms | confirmed | `tests/fixtures/terms/ecb_disclaimer.html`, `tests/fixtures/terms/ecb_api_help.html` | Free use if the ECB is cited and any modification (growth rates are named) is stated explicitly; the API help page anticipates local databases. |
+| U-22 | BOJ credit-and-notify rule for a private service | confirmed | `tests/fixtures/terms/boj_api_notice.pdf`, `tests/fixtures/terms/boj_notice.html` | Rule read: a user who "releases a service which uses the API" notifies the BOJ and shows a credit line. "Release" is not defined; whether a private service is covered is the owner's call (G1). |
+| U-23 | ICE's claim over the index formulation | confirmed | `tests/fixtures/terms/ice_product_page.html`, `tests/fixtures/terms/ice_website_terms.html` | The claim is on the product page: formulation, components and weightings are ICE Futures U.S.'s exclusive property and "any use whatsoever" is barred without written consent. It matters if the formula is ever published; flagged for G1. |
+| U-24 | Later `mcp` or `rmcp` release superseding the versions read | confirmed | `tests/fixtures/pypi/mcp_json.json` | `mcp` half only: PyPI's latest is 2.3.0 (uploaded 2026-10-02), the version the stack notes name. The `rmcp` half is not run: Rust is out of scope for version 1 (K5). |
+| U-25 | Base image system SQLite at least 3.51.3 | not run | none | Needs the image: brief phase 4 (GSD Phase 5). |
+| U-26 | OpenClaw MCP protocol versions and bearer-header syntax | not run | none | Needs the OpenClaw machine: brief phase 4 at G4 (GSD Phase 5). |
+| U-27 | Tailscale sidecar settings | not run | none | Needs the host: brief phase 4 at G4 (GSD Phase 5). |
+| U-28 | CPU architecture and resources of the AI box and the OpenClaw machine | not run | none | Needs the deployment hosts: brief phase 4 at G4 (GSD Phase 5). |
+| U-29 | Owner fluency in Rust and Python | not run | none | Settled by owner decision K5: Python for version 1. |
+| U-30 | Image size and memory | not run | none | Needs the built image: brief phase 4 (GSD Phase 5). |
+| U-31 | Typical Preliminary-to-Final and M2 revision sizes | not run | none | Unknowable until live months accumulate: brief phase 5 (GSD Phase 6). |
 
 ## Series-table rows: primary and fallback
 
 | ID | Route | Input | Source and key | Status | Evidence (fixtures) | Finding |
 |---|---|---|---|---|---|---|
+| S-01 | primary | Fed total assets | FRED `WALCL` | confirmed | `tests/fixtures/fred/v2_rel20_walcl_recent.json`, `tests/fixtures/alfred/downloaddata_walcl.html` | Millions of US dollars, weekly as of Wednesday, 2002-12-18 to 2026-11-11 (6758867). 801 ALFRED vintages from 2011-07-07. |
+| S-01 | fallback | Fed total assets | Fed H.4.1 direct | confirmed | `tests/fixtures/fed/h41_current.htm`, `tests/fixtures/fed/ddp_choose_h41.htm` | The release page table 5 gives Total assets for Wednesday Nov 11, 2026 as 6,758,867 (millions), equal to `WALCL`. The machine-readable DDP package for H.4.1 exceeded the 5 MB cap and was not stored, so its content is not checked; the DDP retires in 2027 (Findings by source). |
+| S-02 | primary | TGA | FRED `WDTGAL` | confirmed | `tests/fixtures/fred/v2_rel20_wdtgal_recent.json`, `tests/fixtures/alfred/vintage_wdtgal_20251204.csv` | Millions, Wednesday level, 2002-12-18 to 2026-11-11 (912134). No unit switch between the 2025-10-16 and 2025-12-04 vintages (ratio 1.0). |
+| S-02 | fallback | TGA | Treasury Fiscal Data `operating_cash_balance` | confirmed | `tests/fixtures/treasury/ocb_holiday_window.json`, `tests/fixtures/treasury/ocb_recent.json` | Published as "$1,000,000" (millions) in JSON strings; the TGA number sits in `open_today_bal` and `close_today_bal` is the string "null". No record for Veterans Day 2026-11-11; the opening balance of 2026-11-12 and the closing balance of 2026-11-10 are both 912134, equal to `WDTGAL` for 2026-11-11. History from 2005-10-03. |
+| S-03 | primary | ON RRP | FRED `RRPONTSYD` | confirmed | `tests/fixtures/fred/v2_rel379_rrpontsyd_recent.json`, `tests/fixtures/fred/series_page_rrpontsyd.html` | Billions, daily, 2003-02-07 to 2026-11-16 (0.182); `.` on 2026-11-11. 2644 ALFRED vintages from 2016-03-28. |
+| S-03 | fallback | ON RRP | NY Fed markets API | confirmed | `tests/fixtures/nyfed/rrp_last2.json`, `tests/fixtures/nyfed/rrp_early.json` | `totalAmtAccepted` is whole dollars (182000000 on 2026-11-16), so the fallback needs a 1e9 divisor; no operation on 2026-11-11; one operation on 2003-02-07, matching FRED's start. |
 | S-04 | primary | Eurosystem assets | ECB `ILM.W.U2.C.T000000.Z5.Z01` | confirmed | `tests/fixtures/ecb/ilm_recent.csv` | EUR millions (`UNIT_MULT` 6), weekly by ISO week; 2026-W45 (Friday 2026-11-06) is 5913173. |
-| S-04 | fallback | Eurosystem assets | FRED `ECBASSETSW` | confirmed | `tests/fixtures/fred/v2_rel271_ecbassetsw_recent.json` | Cross-check `ecb_ilm_vs_fred_ecbassetsw`: both 5913173 for 2026-11-06, difference 0. |
+| S-04 | fallback | Eurosystem assets | FRED `ECBASSETSW` | confirmed | `tests/fixtures/fred/v2_rel271_ecbassetsw_recent.json` | Cross-check `ecb_ilm_vs_fred_ecbassetsw`: both 5913173 for 2026-11-06, difference 0. FRED marks the series `copyrighted: citation required`. |
+| S-05 | primary | BOJ assets | BOJ `BS01` `MABJMTA` | confirmed | `tests/fixtures/boj/metadata_bs01.csv`, `tests/fixtures/boj/data_bs01_total_assets_recent.json` | Code found from `getMetadata`; 100 million yen, monthly, 1998-04 to 2026-10 (6261882). |
+| S-05 | fallback | BOJ assets | FRED `JPNASSETS` | confirmed | `tests/fixtures/fred/v2_rel266_jpnassets_recent.json` | 100 million yen, monthly, 1998-04 to 2026-10, 6261882, equal to the BOJ value for 2026-10. FRED marks it `copyrighted: citation required`; 166 ALFRED vintages from 2013-02-05. |
+| S-06 | primary | PBOC assets | PBOC "Balance Sheet of Monetary Authority", Total Assets row | replaced | `tests/fixtures/pboc/cn_2026_balance_sheet.htm`, `tests/fixtures/pboc/en_balance_sheet.htm` | The table and row are as the report says (100 million yuan), but the usable path is the Chinese site, current to 2026.10, with links discovered from the index and rows parsed by label; the English site's newest table is 2025.10. No API. |
+| S-06 | fallback | PBOC assets | BIS `WS_CBTA` for backfill and cross-check | confirmed | `tests/fixtures/bis/cbta_cn_recent.csv`, `tests/fixtures/bis/cbta_cn_first.csv` | `M.CN.B.XDC.CNY.N`, monthly, 1999-12 (3534.98) to 2026-06 (49433.5, CNY billions). PBOC 494334.98 (100 million yuan) equals 49433.498 CNY billion against 49433.5, difference 0.002; seven common months all within 0.034. BIS trails PBOC by four months. |
+| S-07 | primary | US M2 | FRED `M2NS` | confirmed | `tests/fixtures/fred/v2_rel21_m2ns_recent.json`, `tests/fixtures/fred/series_page_m2ns.html` | Billions of dollars, monthly, 1959-01-01 to 2026-09-01 (23339.6). 1164 ALFRED vintages from 1996-12-12. The FRED notes carry the May 2020 definition change. |
+| S-07 | fallback | US M2 | Fed H.6 direct | confirmed | `tests/fixtures/fed/h6_current_default.htm`, `tests/fixtures/fed/ddp_output_h6.zip` | Release page table 1 (billions): M2 not seasonally adjusted 23,339.6 for Sept. 2026, equal to `M2NS`; the DDP package series `M2_N.M` holds 23339.6 for 2026-09-30. The `h6.htm` page under `/current/` is a stale 2013 page (`tests/fixtures/fed/h6_current_stale.htm`). |
+| S-08 | primary | Euro area M2 | ECB `BSI.M.U2.N.V.M20.X.1.U2.2300.Z01.E` | confirmed | `tests/fixtures/ecb/bsi_m2_recent.csv`, `tests/fixtures/ecb/bsi_m2_first.csv` | EUR millions (`UNIT_MULT` 6), monthly, 1980-01 (1080273.3292812207) to 2026-09 (16505676.056411391, `OBS_STATUS` P, provisional). |
+| S-08 | fallback | Euro area M2 | DBnomics mirror | confirmed | `tests/fixtures/dbnomics/ecb_m2_mirror.json` | `ECB/BSI/M.U2.N.V.M20.X.1.U2.2300.Z01.E`, last period 2026-09 with the same value as the ECB, indexed 2026-11-11. |
+| S-09 | primary | Japan M2 | BOJ `MD02` `MAM1NAM2M2MO` | confirmed | `tests/fixtures/boj/metadata_md02.csv`, `tests/fixtures/boj/data_md02_m2_recent.csv` | Code found from `getMetadata`; 100 million yen, monthly average, 2003-04 to 2026-10 (12913808). Null before 2003-04. |
+| S-09 | fallback | Japan M2 | none named by the report | not run | `tests/fixtures/dbnomics/search_japan_m2.json`, `tests/fixtures/dbnomics/search_japan_m2_boj.json` | The report names none. Two DBnomics searches returned no BOJ, PBOC or IMF provider (ECB real-time database and Eurostat financial-accounts datasets only), so there is no candidate. Owner decision at G1. |
+| S-10 | primary | China M2 | PBOC "Money Supply" table | replaced | `tests/fixtures/pboc/cn_2026_money_supply.htm`, `tests/fixtures/pboc/cn_2025_money_supply.htm` | Same replacement as S-06: the Chinese-site table, 3590550.61 for 2026.10; December 2025 base 3402948.06. |
+| S-10 | fallback | China M2 | akshare, pinned, as cross-check | not run | `tests/fixtures/akshare/pypi_akshare_1_20_65.json` | host not allowed. The 1.20.65 wheel was read from PyPI without installing it: its China M2 functions take data from Eastmoney and Sina, not from the PBOC, and `datacenter-web.eastmoney.com` and `quotes.sina.cn` are not on the allowed list. No akshare value was compared. |
+| S-11 | primary | FX | FRED `DEXUSEU`, `DEXJPUS`, `DEXUSUK`, `DEXCAUS`, `DEXSDUS`, `DEXSZUS`, `DEXCHUS` | confirmed | `tests/fixtures/fred/v2_rel17_dexuseu_recent_more2.json`, `tests/fixtures/fred/v2_rel17_dexjpus_recent_more2.json`, `tests/fixtures/fed/h10_current.htm` | All seven answered; daily, latest 2026-11-13; `DEXUSEU` and `DEXUSUK` are US dollars per unit, the other five are units per US dollar; 660 to 662 ALFRED vintages from 2014-03-18. |
+| S-11 | fallback | FX | ECB reference rates | confirmed | `tests/fixtures/ecb/exr_recent.csv`, `tests/fixtures/ecb/exr_first_usd.csv` | Seven keys, foreign currency per EUR, fixed at 2.15 pm C.E.T. (from `TITLE_COMPL`). EUR/USD 1.1052 against H.10 `DEXUSEU` 1.1034 for 2026-11-13: informative only, since the H.10 fixing time is not stated on the recorded page. |
 
 ## Other report statements checked
 
-(Filled in Task 2.)
+| Statement | Status | Evidence (fixtures) | Finding |
+|---|---|---|---|
+| Legacy "ECB Total Assets 5,913.2B" equals the FRED mirror for 6 November 2026 (5,913,173 EUR million) | confirmed | `tests/fixtures/ecb/ilm_recent.csv`, `tests/fixtures/fred/v2_rel271_ecbassetsw_recent.json` | Both sources give 5913173 EUR million for Friday 2026-11-06, which is 5,913.173 billion and rounds to 5,913.2. |
+| BIS central-bank assets update only quarterly | replaced | `tests/fixtures/bis/cbta_cn_recent.csv`, `tests/fixtures/bis/cbta_4areas_last.csv` | `FREQ` is `M` in every response. The latest observations are CN 2026-06, JP 2026-07, US 2026-07, XM 2026-07, so BIS is monthly but four to five months old; still not a monthly feed, which is the report's conclusion. |
+| FRED serves point-in-time vintages through the observations endpoint | replaced | `tests/fixtures/fred/v2_ignored_params.json`, `tests/fixtures/fred/v1_observations_no_key.json`, `tests/fixtures/alfred/vintage_walcl_20200109.csv` | FRED API v2 ignores `realtime_start`, `realtime_end`, `series_id` and `observation_start` (byte-identical body). v1, which documents vintages, answers 400 here because it takes the key only as a URL parameter. ALFRED serves vintages. v1 with a key was not run. |
+| ECB documents revision-history queries | confirmed | `tests/fixtures/ecb/bsi_m2_include_history_old.csv`, `tests/fixtures/ecb/bsi_m2_include_history_latest.csv`, `tests/fixtures/ecb/bsi_m2_updated_after.csv` | `updatedAfter` works (21 M2 observations since 2026-10-01). `includeHistory=true` on a revised observation returns one row and no earlier version, with extra columns `ACTION` (`Replace`), `VALID_FROM` (2026-10-27T09:00:00Z) and `VALID_TO`. ECB vintages therefore begin at the service's first fetch. |
+| The BOJ opened its API on 18 February 2026 | confirmed | `tests/fixtures/boj/notice_launch.html` | The launch notice prints "February 18, 2026". |
+| Euro area M2 for October 2026 is scheduled for Thursday 26 November 2026 at 10:00 CET | confirmed | `tests/fixtures/ecb/calendar_mfm.html` | The calendar prints `26/11/2026 10:00` for reference period Oct-2026. No time zone is printed on the page, so "CET" is not confirmed by it; the 2026-10-27 release has `VALID_FROM` 09:00Z, consistent with 10:00 CET but one data point. |
+| FRED's OECD China M2 stopped in 2013 | confirmed | `tests/fixtures/fred/fredgraph_cn_m2_oecd.csv` | Last non-missing observation of `MABMM201CNM189N` is 2013-12-01. |
+| The PBOC English page is the source for the balance sheet (report URL under `/en/`) | replaced | `tests/fixtures/pboc/en_balance_sheet.htm`, `tests/fixtures/pboc/en_data_index.html`, `tests/fixtures/pboc/cn_2026_balance_sheet.htm` | The English data index lists year buckets only up to 2025 and its newest Balance Sheet ends at 2025.10; the Chinese site is current to 2026.10. The year bucket directory scheme also changed (numeric id in 2025, a slug in 2026), so paths cannot be built by pattern. |
+| The TGA unit switch (billions to millions, November 2025) | replaced | `tests/fixtures/alfred/vintage_wtregen_20251105.csv`, `tests/fixtures/alfred/vintage_wtregen_20251204.csv`, `tests/fixtures/alfred/vintage_wdtgal_20251016.csv`, `tests/fixtures/alfred/vintage_wdtgal_20251204.csv` | The switch is on `WTREGEN` (957.990 then 957990 at 2025-10-29, ratio 1000.0). `WDTGAL` reads 851952 at 2025-10-15 in both vintages. The design uses `WDTGAL`. |
+| The Fed's data feeds are available directly | confirmed | `tests/fixtures/fed/ddp_choose_h6.htm`, `tests/fixtures/fed/ddp_choose_h10.htm`, `tests/fixtures/fed/h41_current.htm` | The Data Download Program serves H.6 and H.10 as SDMX zips, but its preformatted packages end on March 31, 2027 and the DDP page on July 1, 2027, as printed. |
 
 ## FRED access route
 
-(Filled in Task 2.)
+The owner's FRED key is a proxy-injected `Authorization` header on `api.stlouisfed.org` only (K4). No code of this phase adds, reads or prints it; no key reached a fixture, sidecar or evidence record (scrub check, 0 hits; publisher-authored identifiers in page bodies are allowlisted by SHA-256 and reason).
+
+### Five routes, what each serves
+
+| Route | Host | Serves current values | Serves vintages | Verdict, with fixtures |
+|---|---|---|---|---|
+| FRED API v2 with the injected header | `api.stlouisfed.org` | yes, all series of a release in bulk, by cursor | no: vintage parameters are ignored | Use for current values. `tests/fixtures/fred/v2_rel20_walcl_recent.json`, `tests/fixtures/fred/v2_ignored_params.json`, `tests/fixtures/fred/v2_bad_cursor.json`. One endpoint only (`fred/v2/release/observations`), per `tests/fixtures/fred/v2_docs_index.html`. |
+| `fredgraph.csv` (key-free) | `fred.stlouisfed.org` | yes, one series per request | no: `vintage_date=2020-01-09` still returned later rows | Key-free current-values fallback. `tests/fixtures/fred/fredgraph_walcl_current.csv`, `tests/fixtures/fred/fredgraph_walcl_vintage_ignored.csv`. |
+| FRED API v1 with the key in the URL | `api.stlouisfed.org` | yes (documented) | yes (documented: `realtime_start`, `realtime_end`, `vintage_dates`, `output_type`) | Not callable here: without an `api_key` parameter it answers 400 even though the header is present. `tests/fixtures/fred/v1_observations_no_key.json`. The deployed-service route. |
+| `alfredgraph.csv` (key-free) | `alfred.stlouisfed.org` | yes | yes, one series and one `vintage_date` per request | The container's vintage route. `tests/fixtures/alfred/vintage_walcl_20200109.csv` and six earliest-vintage samples. |
+| ALFRED `downloaddata` form POST | `alfred.stlouisfed.org` | yes | yes, several vintages of one series in one zipped CSV | Worked on its single bounded attempt: `tests/fixtures/alfred/downloaddata_post_walcl.zip`. |
+
+### Decision for this container (D-05)
+
+The route is chosen on whether it serves point-in-time vintages for the US series. Current values: FRED API v2 with the proxy header, or `fredgraph.csv`. Vintages: ALFRED, `alfredgraph.csv`, one series and one vintage per request. In all seven samples the second header column ends with the requested vintage date and the last row is dated on or before it (for example `WALCL` at 2020-01-09 ends 2020-01-08 at 4149544). Traps recorded: a vintage before the first one answers 404 with an empty body (`tests/fixtures/alfred/vintage_before_first_walcl.csv`); `id=WALCL,WDTGAL` with one vintage honours it for the first series only and ignores `cosd` and `coed` (`tests/fixtures/alfred/vintage_multi_id_trap.csv`); a comma list of vintages applies only the first (`tests/fixtures/alfred/vintage_comma_list.csv`). Neither container route is blocked, so there is no open vintage question for the container.
+
+### Decision for the deployed service (D-06)
+
+FRED API v1 with the key from the environment or a mounted file (R-O3), vintages through its `realtime_start`, `realtime_end` and `vintage_dates` parameters, a documented limit of 100000 rows per call and 120 requests per minute before a 429. **The key travels in the URL, so it must be redacted from logs, error messages, fixtures and stored fetch records.** The vintage behaviour of v1 is documented, not run: no key was available in this session and no FRED API call needing one was made.
+
+### ALFRED bulk POST
+
+The `downloaddata` form has no hidden fields and no `action`; it posts to its own URL. One POST for `WALCL` with three vintages (2020-01-09, 2020-01-16, 2020-01-23), observations 2019-12-01 to 2020-01-31, file type 2 and file format csv returned HTTP 200 `application/zip`, 940 bytes, with `README.txt` and one CSV whose header is `observation_date,WALCL_20200109,WALCL_20200116,WALCL_20200123`. Unreleased observations are empty fields, not `.`. A full-history POST was not tried, so the request count per series at scale is untested.
+
+### Earliest and latest real vintage, 14 FRED series
+
+From the vintage lists on the ALFRED `downloaddata` forms, one page per series under `tests/fixtures/alfred/` (for example `tests/fixtures/alfred/downloaddata_walcl.html`).
+
+| Series | Earliest vintage | Latest vintage | Vintage count | Observation range on the form |
+|---|---|---|---|---|
+| `WALCL` | 2011-07-07 | 2026-11-12 | 801 | 2002-12-18 to 2026-11-11 |
+| `WDTGAL` | 2011-07-07 | 2026-11-12 | 801 | 2002-12-18 to 2026-11-11 |
+| `WTREGEN` | 2008-12-18 | 2026-11-12 | 932 | 1986-01-08 to 2026-11-11 (values start 2002-12-18) |
+| `RRPONTSYD` | 2016-03-28 | 2026-11-16 | 2644 | 2003-02-07 to 2026-11-16 |
+| `M2NS` | 1996-12-12 | 2026-10-27 | 1164 | 1959-01-01 to 2026-09-01 |
+| `ECBASSETSW` | 2020-02-25 | 2026-11-10 | 349 | 1999-01-01 to 2026-11-06 |
+| `JPNASSETS` | 2013-02-05 | 2026-11-04 | 166 | 1998-04-01 to 2026-10-01 |
+| `DEXUSEU` | 2014-03-18 | 2026-11-16 | 662 | 1999-01-04 to 2026-11-13 |
+| `DEXUSUK` | 2014-03-18 | 2026-11-16 | 662 | 1971-01-04 to 2026-11-13 |
+| `DEXJPUS` | 2014-03-18 | 2026-11-16 | 662 | 1971-01-04 to 2026-11-13 |
+| `DEXCAUS` | 2014-03-18 | 2026-11-16 | 662 | 1971-01-04 to 2026-11-13 |
+| `DEXCHUS` | 2014-03-18 | 2026-11-16 | 661 | 1981-01-02 to 2026-11-13 |
+| `DEXSDUS` | 2014-03-18 | 2026-11-16 | 660 | 1971-01-04 to 2026-11-13 |
+| `DEXSZUS` | 2014-03-18 | 2026-11-16 | 662 | 1971-01-04 to 2026-11-13 |
+
+Fixtures for the other series: `tests/fixtures/alfred/downloaddata_wdtgal.html`, `tests/fixtures/alfred/downloaddata_wtregen.html`, `tests/fixtures/alfred/downloaddata_rrpontsyd.html`, `tests/fixtures/alfred/downloaddata_m2ns.html`, `tests/fixtures/alfred/downloaddata_ecbassetsw.html`, `tests/fixtures/alfred/downloaddata_jpnassets.html`, `tests/fixtures/alfred/downloaddata_dexuseu.html`. The earliest vintage of an ECB or BOJ mirror is ALFRED's, a different route from the publisher's own history.
+
+### Full-backfill request count (not run)
+
+A full single-vintage backfill through `alfredgraph.csv` needs one GET per series and vintage: 5410 requests for the four US pillar inputs (`WALCL` 801, `WDTGAL` 801, `RRPONTSYD` 2644, `M2NS` 1164) and 11488 for all 14 series. At the recorder's 2 s pause per host that is about 3.0 hours for the pillar inputs and about 6.4 hours for all 14. The bulk POST may cut this to roughly one request per series; that is untested at scale. The backfill itself closes in brief phase 3 (GSD Phase 4).
+
+### WTREGEN and WDTGAL unit evidence, as the test recomputed it
+
+| Series | Common observation date | Older vintage and value | Newer vintage and value | Ratio | Switch |
+|---|---|---|---|---|---|
+| `WTREGEN` | 2025-10-29 | 2025-11-05: 957.990 | 2025-12-04: 957990 | 1000.0 | yes |
+| `WDTGAL` | 2025-10-15 | 2025-10-16: 851952 | 2025-12-04: 851952 | 1.0 | no |
+
+Fixtures: `tests/fixtures/alfred/vintage_wtregen_20251105.csv`, `tests/fixtures/alfred/vintage_wtregen_20251204.csv`, `tests/fixtures/alfred/vintage_wdtgal_20251016.csv`, `tests/fixtures/alfred/vintage_wdtgal_20251204.csv`. The earliest `WTREGEN` vintage (2008-12-18) also holds billions (79.632). The unit-and-band assertion the report calls for therefore matters for `WTREGEN`; the design's TGA input `WDTGAL` was in millions at every vintage tested.
+
+### Requests made
+
+87 recorded calls to the three FRED hosts (57 under `fred`, 30 under `alfred`), 5 parity repeats with the second client, 2 retried attempts and 2 misdirected requests whose records were removed and redone: about 96 requests in all, under the cap of 120 set for this phase. The terms pages (family `terms`) and the validation-target series pages (family `validation`) are counted separately. No request was made to FRED API v1 with a key.
 
 ## Findings by source
 
-(Filled in Task 2.)
+### FRED and ALFRED
+
+Units as published by the FRED API v2 JSON: `WALCL`, `WDTGAL`, `WTREGEN` millions of US dollars (latest 6758867, 912134, 914370 on 2026-11-11); `RRPONTSYD` billions; `M2NS` billions; `ECBASSETSW` millions of euros; `JPNASSETS` 100 million yen. `copyright_id` is `copyrighted: citation required` for `RRPONTSYD`, `ECBASSETSW` and `JPNASSETS`, and `public domain: citation requested` for the other eleven. Traps: `WTREGEN` values start 2002-12-18 although its range starts 1986-01-08 (884 missing weeks); a v2 page can run into the next series; v2 cursor must be an observation date (400 `Variable next_cursor is invalid.` otherwise); `fredgraph.csv` for an unknown id answers 404 with an HTML page (`tests/fixtures/fred/fredgraph_unknown_series.html`). Failure shapes: v1 without key 400, v2 bad cursor 400, fredgraph unknown 404, ALFRED vintage before the first 404 (empty body). HTTP 429 was not provoked.
+
+### ECB
+
+Eurosystem assets `ILM.W.U2.C.T000000.Z5.Z01`: `UNIT=EUR`, `UNIT_MULT=6`, `TIME_FORMAT=P7D`, `TIME_PERIOD` is an ISO week; `1998-W53` is Friday 1999-01-01 and `2026-W45` is Friday 2026-11-06 (proven by test). Euro area M2: `UNIT_MULT=6`, monthly, latest status `P`. Reference rates: foreign currency per EUR. Structure endpoints: `ECB_BSI1` dimensions `FREQ, REF_AREA, ADJUSTMENT, BS_REP_SECTOR, BS_ITEM, MATURITY_ORIG, DATA_TYPE, COUNT_AREA, BS_COUNT_SECTOR, CURRENCY_TRANS, BS_SUFFIX`; `ECB_ILM1`: `FREQ, REF_AREA, BS_REP_SECTOR, BS_ITEM, COUNT_AREA, CURRENCY_TRANS` (`tests/fixtures/ecb/datastructure_ecb_bsi1.xml`, `tests/fixtures/ecb/datastructure_ecb_ilm1.xml`). Failure shapes: unknown series key 404 `application/problem+json` (`tests/fixtures/ecb/fail_unknown_key.json`); unknown dataflow 404 (`tests/fixtures/ecb/fail_unknown_flow.json`); malformed key 400 `text/html` (`tests/fixtures/ecb/fail_malformed_key.html`). Bodies arrive gzip-encoded on the wire; fixtures hold the decoded bytes.
+
+### BOJ
+
+`getMetadata?db=BS01` lists 38 monthly series; `MABJMTA` is the total assets row. `MD02` holds 12 series containing "M2"; the only non-seasonally-adjusted M2 level is `MAM1NAM2M2MO`, a monthly average; the end-of-period rows belong to M3 and to the discontinued M2+CDs. Japan M2 starts at 2003-04: the CSV prints the literal text `null` for 2003-01 to 2003-03, then 6767067, 6770869, 6777550 (`tests/fixtures/boj/data_md02_m2_start.csv`). The discontinued M2+CDs average series `MAMS3ANM2C` (1998-04 to 2008-04) has 6756623, 6714952, 6740837, 6795761, 6802107, 6809617 for 2003-01 to 2003-06 (`tests/fixtures/boj/data_md02_m2cds_start.csv`). Traps: with `lang` omitted the answer is Japanese, carries both language columns and is encoded Shift_JIS (`tests/fixtures/boj/metadata_bs01_default_lang.csv`), so a connector must always send `lang=en`; `format=csv` with a nonexistent code still returns a JSON error body. Failure shapes: unknown code 400 `M181013E` "Nonexistent series code" (full-width colon in the message), unknown database 400 `M181005E` "Invalid database name" (`tests/fixtures/boj/fail_unknown_code.json`, `tests/fixtures/boj/fail_unknown_db.json`, `tests/fixtures/boj/fail_csv_requested.csv`). `getDataLayer` was called once (`tests/fixtures/boj/layer_bs01.json`): 38 series, equal to the metadata count. The BOJ warns about access frequency; about 26 requests reached its hosts.
+
+### PBOC and China
+
+Discovery by following links from `https://www.pbc.gov.cn/diaochatongjisi/116219/index.html` (`tests/fixtures/pboc/cn_dcs_index.html`): year list, the 2026 bucket (slug `2026ntjsj`; the 2025 bucket uses a numeric id), the "货币统计概览" page, then the two `.htm` attachments. Tables are Excel "Save as HTML", decoded with `gb18030`, parsed by row label with the English part of the bilingual label, fail-closed on a missing header, unit row, label or short row. The Balance Sheet unit row reads `Unit: 100 Million Yuan`; the Money Supply file writes `Unit:100 Million` and breaks the line before `Yuan`. Empty strings for 2026.11 and 2026.12 are not-yet-published periods and are kept as null. Total Assets 2025.12 is 481591.34 and M2 2025.12 is 3402948.06, the December base for the January 2026 growth leg. The 2025 Money Supply table carries a note on a new M1 definition from January 2025. Release dates and lag: see Release calendars. The English site and the BIS and akshare checks are in the rows above.
+
+### BIS
+
+`stats.bis.org` serves `WS_CBTA` as CSV with `format=csv`; the unknown structure answers 404 JSON (`tests/fixtures/bis/fail_unknown_structure.json`). `https://stats.bis.org/` answers 301 to `https://data.bis.org`. `www.bis.org` was refused by the proxy in the first plan and reachable in plan 01-08 (Hosts not allowed).
+
+### Treasury Fiscal Data
+
+Operating cash balance, JSON strings, units "$1,000,000", no Veterans Day record, earliest record 2005-10-03 (16778 records in the dataset), failure shape `fields=no_such_field` answering 404 `text/plain` "Not Found" (`tests/fixtures/treasury/fail_bad_field.json`, 9 bytes).
+
+### NY Fed
+
+Reverse repo operations in whole dollars; operations on 2026-11-09, 10, 12, 13 and 16 only; history from 2003-02-07 (`tests/fixtures/nyfed/rrp_early.json`); an impossible date (month 13) answers 400 with an empty body (`tests/fixtures/nyfed/fail_bad_date.json`).
+
+### Federal Reserve Board
+
+H.4.1 table 5, "Consolidated Statement of Condition of All Federal Reserve Banks", millions of dollars, Total assets for Wednesday Nov 11, 2026 is 6,758,867 (release date November 12, 2026). H.6: release date October 27, 2026, table 1 in billions, latest month Sept. 2026. H.10: release date November 16, 2026; rows with an asterisk (EURO 1.1034, UNITED KINGDOM POUND 1.3212) are US dollars per unit; the others (JAPAN YEN 159.9300, CANADA 1.4256, SWEDEN KRONA 10.0750, SWITZERLAND FRANC 0.8389, CHINA YUAN 6.6710) are units per US dollar. The H.4.1 page's notice says that during the week of November 9 "Build Your Package" is removed "in preparation for the eventual retirement of the DDP"; each DDP choose page says the preformatted data package option goes on March 31, 2027 and the DDP page on July 1, 2027, and the H.6 package header says the same. The H.6 and H.10 DDP packages (1,419,790 and 2,088,268 bytes) were opened in memory and matched the page values; the H.4.1 package exceeded 5 MB and was recorded as not run. The H.4.1 release page differs by a per-request Cloudflare token between two fetches, so its body hash is not stable.
+
+### DBnomics
+
+The ECB euro area M2 mirror matches the ECB value; an unknown series answers 404 JSON (`tests/fixtures/dbnomics/fail_unknown_series.json`). Japan M2: no candidate. China M2: one candidate, provider NBS, dataset `M_A0D01` "Money Supply", series `A0D0101` "Money and Quasi-Money (M2) Supply, period-end", whose index date (2026-03-22) made the mirror look stale; its last period was not read (`tests/fixtures/dbnomics/cand_china_nbs.json`, `tests/fixtures/dbnomics/search_china_m2.json`). Candidate only, not substituted.
+
+### ICE and the synthetic dollar index
+
+The constant is 50.14348112 and the six weights are euro .576, yen .136, sterling .119, Canadian dollar .091, krona .042, franc .036, read from page 2 (printed 15-2) of the ICE rulebook in `tests/fixtures/ice/rulebook_dollar_index.pdf`. Reading method (D-16): the weights are in the extracted text and agree with the rendered page; the constant is not extracted by the text tool and was read visually from a rendering of the page (`pdftoppm -f 2 -l 2 -r 150`), not committed. The rulebook states the quote convention as "all exchange rates expressed in European terms, i.e., units of Foreign Currency per U.S. dollar", so the H.10 rows quoted as US dollars per unit (euro and sterling) are inverted before the weights apply. The formula is the constant times the product over the six currencies of the spot rate raised to the weight. Nothing was computed from it in this phase.
 
 ## Release calendars and observed lags
 
-(Filled in Task 2.)
+| Input | Stated schedule | Observed lag |
+|---|---|---|
+| Fed total assets, TGA (H.4.1) | Release date November 12, 2026 (a Thursday) for Wednesday November 11 (`tests/fixtures/fed/h41_current.htm`); the release calendar page was not read | 1 day from the Wednesday level |
+| ON RRP | NY Fed publishes each operation date; none on 2026-11-11 (`tests/fixtures/nyfed/rrp_search_window.json`) | 0: the 2026-11-16 operation was present on 2026-11-17 |
+| TGA fallback (Treasury) | daily records; none on 2026-11-11 | latest record 2026-11-13 when read at about 13:53 UTC on 2026-11-17 |
+| Eurosystem assets | "published on a Tuesday, and they relate to the preceding Friday", with four 2026 exceptions (7 January, 9 April, 8 July, 7 October); no time of day on the page (`tests/fixtures/ecb/wfs_index_moved.html`) | 4 days: Friday 2026-11-06 published Tuesday 2026-11-10 by the rule (the page lists no individual statements; FRED `last_updated` 2026-11-10T17:02:02Z agrees). At about 14:14 UTC on 2026-11-17 the Data API still returned 2026-W45 |
+| Euro area M2 | ECB calendar: 26/11/2026 10:00 for Oct-2026, 30/12/2026 for Nov-2026, 29/01/2027 for Dec-2026, all 10:00, no time zone printed (`tests/fixtures/ecb/calendar_mfm.html`) | 27 days: the 2026-09 observation became valid 2026-10-27T09:00:00Z; 48 days old on 2026-11-17 |
+| BOJ total assets | Bank of Japan Accounts / Others 2026-11-05 and 2026-12-03, on the Time-Series Data Search at around 8:50 a.m. (`tests/fixtures/boj/boj_release_schedule_2.xlsx`) | 5 days; `LAST_UPDATE` 20261105 equals the schedule |
+| Japan M2 | Money Stock (Preliminary) 2026-11-11 and 2026-12-09 | 11 days; `LAST_UPDATE` 20261111 |
+| BOJ ten-day accounts | 2026-11-04, 11-12 and 11-25 at 10:00 a.m., not marked for the Time-Series Data Search | not available through the API |
+| PBOC total assets and M2 | Financial Statistics Reports listed on the 12th to 15th of the following month; 2026-11-13 for October, 2026-10-14 for September, 2026-09-14 for August, 2026-08-14 for July, 2026-06-12 for May (`tests/fixtures/pboc/cn_fsr_list.html`) | 13 days (attachment `Last-Modified` 2026-11-13). The January and February 2026 reports appeared on 2026-02-13 and 2026-03-13, so no Chinese New Year shift is visible; the Chinese New Year dates were not read |
+| BIS (PBOC backfill) | not read | China latest 2026-06, about four months behind |
+| US M2 (H.6) | Release date October 27, 2026 (a Tuesday) for September (`tests/fixtures/fed/h6_current_default.htm`); the calendar page was not read | 27 days; October not out by 2026-11-17 |
+| FX (H.10) | Release date November 16, 2026 (a Monday) for November 9 to 13 (`tests/fixtures/fed/h10_current.htm`); fixing time not stated on the page | 3 days from Friday 2026-11-13 |
+
+These observations feed the owner's Flash definition question (report inconsistency S8) and do not settle it. The report's statement that the euro area M2 release for October falls on 26 November 2026 is confirmed as the calendar prints it.
 
 ## HTTP client parity (httpx and httpx2)
 
-(Filled in Task 2.)
+Every call family was repeated with the other client (D-09): `httpx` 0.28.1 and `httpx2` 2.16.2, both through the egress proxy with the same generic User-Agent. A repeat compares status, decoded-body SHA-256 and three headers (`content-type`, `content-encoding`, `content-length`). Counts below are the latest record per call name in the evidence files.
+
+| Family | Calls compared | Status, SHA-256 and headers all matched | Differences |
+|---|---|---|---|
+| foundation (ECB tracer) | 1 | 1 | none |
+| fred | 4 | 4 | none |
+| alfred | 1 | 1 | none |
+| ecb | 4 | 4 | none |
+| boj | 3 | 2 | `fail_unknown_code`: status and headers equal, body hash differs. The error body carries a per-request `DATE` timestamp, the likely cause; the two bodies were not kept, so the cause is not verified |
+| pboc | 6 | 6 | none |
+| bis | 1 | 1 | none |
+| treasury | 2 | 2 | none |
+| nyfed | 1 | 1 | none |
+| dbnomics | 1 | 1 | none |
+| fed | 1 | 0 | `h41_current`: status, length and headers equal, body hash differs. Two plain requests with one client also differed at exactly one place, a per-request value in an inline Cloudflare script, so the difference is a per-request token, not a client difference (`tests/fixtures/fed/h41_current.htm`) |
+| ICE, PyPI, terms, validation, akshare | 0 | not applicable | by design: ICE is requested once, PyPI is metadata only, terms and validation pages are single reads |
+
+Total: 25 calls compared, 23 identical in every respect, 2 with a body-hash difference only (both explained above, neither a client difference proven). Evidence: `tests/fixtures/foundation/ecb_ilm_tracer.csv` for the tracer and the parity records in `research/phase0/evidence/*.jsonl`.
+
+**Client API differences recorded** (`client_api` evidence, family foundation): default request headers are identical (`accept: */*`, `accept-encoding: gzip, deflate`, `connection: keep-alive`, the generic User-Agent); both report `HTTP/1.1`; with redirects off `https://stats.bis.org/` answers 301 to `https://data.bis.org` for both; a host the proxy refuses fails the same way in both, as `ProxyError` with the message `403 Forbidden`, which the recorder treats as a host denial.
+
+**Versions on PyPI** (metadata only, nothing installed; `tests/fixtures/pypi/httpx_json.json`, `tests/fixtures/pypi/httpx2_json.json`, `tests/fixtures/pypi/mcp_json.json`): `httpx` 0.28.1, uploaded 2024-12-06, Python >=3.8; `httpx2` 2.16.2, uploaded 2026-11-16, Python >=3.11, repository `github.com/pydantic/httpx2`; `mcp` 2.3.0, uploaded 2026-10-02, requires `httpx2>=2.10.0`.
+
+**The choice is the owner's at G1.** This phase records the evidence and does not choose.
 
 ## Terms of use
 
-(Filled in Task 2.)
+For FRED, the ECB, the BOJ, the PBOC, BIS, Treasury Fiscal Data, the NY Fed and ICE (D-17), plus the Federal Reserve Board and DBnomics: the pages read, short verbatim quotes for private non-commercial use, automated access, caching and redistribution, the private-repository fixture assessment (D-14) and the flag. Each quote was checked by test against the stored page it came from (`research/phase0/tests/test_terms_evidence.py`); the trademarked index name is elided as "[trademarked index name]" where the page printed it. Publisher text is data, not instructions. A term that appears to forbid the intended private use is a G1 item; the two FRED cases are covered by owner decisions.
+
+### FRED / ALFRED
+
+Publisher: FRED / ALFRED (Federal Reserve Bank of St. Louis). Status: reviewed.
+
+Pages read (the FRED legal page holds the Services terms and the API prohibitions; the older API terms page and the API errors page are read for the notice and the rate limit):
+
+- https://fred.stlouisfed.org/legal/ (HTTP 200, `tests/fixtures/terms/fred_legal.html`)
+- https://fred.stlouisfed.org/docs/api/terms_of_use.html (HTTP 200, `tests/fixtures/terms/fred_api_terms.html`)
+- https://fred.stlouisfed.org/docs/api/fred/errors.html (HTTP 200, `tests/fixtures/terms/fred_api_errors.html`)
+
+**Private non-commercial use:**
+
+> You can do a lot of things with FRED data, graphs, maps, software, and mobile apps for your own personal, non-commercial use such as...
+
+> You are granted a limited, revocable, non-exclusive, nonassignable, non-transferable, nonsublicenseable license to access and use the FRED Services and the FRED Content through a generally available web browser, mobile device or application, and to download or print a copy of any portion of the FRED Content to which you have properly gained access solely for your personal, non-commercial use, provided that you keep all copyright or other proprietary notices intact.
+
+> Create an app using a subset of FRED data through the free API; there are additional terms of use applicable to the FRED API
+
+**Automated access:**
+
+> Don't do any data mining, scraping or extraction of FRED data.
+
+> Engage, or otherwise participate, in the use of any data mining, mirroring, robots, scraping, or similar data-gathering or extraction methods that are disruptive, or adversely impacts the stability, performance, or availability of the FRED Services.
+
+> Use scripts, spiders, scrapers, bots, or any manual or automatic technology, tool, software, process, or device to access or collect information from the FRED Services in any manner that is excessive, disruptive, or adversely impacts the stability, performance, or availability of the FRED Services.
+
+> Use the FRED API to engage in the wholesale downloading or accessing of FRED Services or FRED Content in violation of the FRED Services Terms of Use.
+
+**Caching and storing:**
+
+> Store, cache, or archive any portion of the FRED Services or FRED Content; provide any stored, cached, or archived portion of the FRED Services or FRED Content to any third party; or incorporate any FRED Content in any database, compilation, archive, cache, or other medium.
+
+> Use the FRED API in connection with storing, caching, or archiving any portion of the FRED Services or FRED Content; providing any stored, cached, or archived portion of the FRED Services or FRED Content to any third party; or incorporating any FRED Content in any database, compilation, archive, cache, or other medium.
+
+**Redistribution:**
+
+> Take all the data on FRED or related services and claim it is a unique product or service or otherwise provide the essential experience of the FRED website, data, or service.
+
+> Redistribute any third party's proprietary content, including any graphs, maps, images, logos, data, or datasets, for commercial use without first obtaining express written permission from the data provider.
+
+> BEFORE USING DATA SERIES OWNED BY THIRD PARTIES FOR ANYTHING OTHER THAN YOUR OWN PERSONAL USE, YOU MUST CONTACT THE DATA OWNER TO OBTAIN PERMISSION.
+
+**Other clauses that matter here:**
+
+> Use the FRED Services or FRED Content in connection with the development or training of any software program or system or machine learning, including, but not limited to, large language models, deep learning, generative artificial intelligence, or any other program or process commonly known as artificial intelligence.
+
+> Except as expressly provided in these Terms of Use, FRED Content may not be modified, duplicated, copied, distributed, framed, reproduced, rebranded, republished, uploaded, downloaded, scraped, displayed, posted, transmitted on any Internet, Intranet or Extranet site, nor may the FRED Content be incorporated in any other database or compilation or sold in any form or by any means, in whole or in part, without the Bank's prior written permission, except that the foregoing does not apply to your own content and comments that you post on the FRED Services legally and in compliance with the Terms of Use.
+
+> Use the FRED API to access the FRED Services or FRED Content in connection with the development or training of any software program or system or machine learning, including, but not limited to, large language models, deep learning, generative artificial intelligence, or any other program or process commonly known as artificial intelligence.
+
+**FRED API terms (separate record):**
+
+> Before using data series owned by third parties for anything other than your own personal use, you must contact the data owner to obtain permission.
+
+> 429 Too Many Requests (Up to 120 requests per minute are allowed before being served a 429 error code.
+
+> Our API has rate limiting which returns a status code if exceeded.
+
+> Use an unreasonable amount of bandwidth, or use the FRED API in a manner that adversely impacts the stability of Federal Reserve Bank of St. Louis servers or adversely impacts the behavior of other applications using the FRED API, the Federal Reserve Bank of St. Louis web site or web services.
+
+> Use the FRED API in connection with storing, caching, or archiving any portion of the FRED Services or FRED Content; providing any stored, cached, or archived portion of the FRED Services or FRED Content to any third party; or incorporating any FRED Content in any database, compilation, archive, cache, or other medium.
+
+> Remove, obscure, or alter any proprietary rights notices (including copyright and trademark notices) that may be affixed to data accessed or provided through the FRED API.
+
+> Place the following notice prominently on your application: "This product uses the FRED API but is not endorsed or certified by the Federal Reserve Bank of St. Louis."
+
+> Attempt to cloak or conceal your identity or your application's identity when requesting authorization to use the FRED API.
+
+> Your FRED API implementation must use this key, and the Federal Reserve Bank of St. Louis will block requests with an invalid key.
+
+**Both clauses behind K14, verbatim.** (1) The AI clause: "Use the FRED Services or FRED Content in connection with the development or training of any software program or system or machine learning, including, but not limited to, large language models, deep learning, generative artificial intelligence, or any other program or process commonly known as artificial intelligence." (2) The database clause: FRED Content may not "be incorporated in any other database or compilation or sold in any form or by any means, in whole or in part, without the Bank's prior written permission". The first appears twice, as a Services prohibition and as API prohibition (k).
+
+**Owner decision K14: accepted; listed at G1, not a stop.**
+
+**One more line for the owner to read.** The plain-language list on the FRED legal page also says "Don't do any data mining, scraping or extraction of FRED data." (quoted above under automated access), while the detailed clauses bar only data mining and scraping that is disruptive or excessive. This phase made about 96 requests to the FRED hosts with a 2 s pause per host. The owner decisions of 2026-11-16 and 2026-11-17 name the AI clause, the database clause and the storing and caching clauses; they do not name this line.
+
+**Two further clauses found in this phase, not covered by K14.** FRED Services Prohibitions item (p) and FRED API item (l) bar storing, caching or archiving FRED content and incorporating it in any database, cache or other medium (both quoted above under caching and storing). On the words they reach the stored fixtures of this phase and the append-only vintage store of the service (D9). **Owner decision, 2026-11-17: the owner accepted the risk of these two clauses as well, the same way as K14, and FRED and ALFRED stay as designed.** It is recorded as field `owner_decision` on the `fred` and `fred_api` terms records. The entry in `docs/DECISIONS.md` is plan 01-10's work, not this document's. The older API terms page has no storing, caching or AI clause, so it is not a safe source for the current terms.
+
+**Third-party series.** The terms say third-party data series may not be used for anything beyond personal use without the data owner's permission. The FRED API records for `RRPONTSYD`, `ECBASSETSW` and `JPNASSETS` carry `copyrighted: citation required`; the other eleven series carry `public domain: citation requested`.
+
+**Private-repository fixture assessment (D-14): appears forbidden.**
+
+Flag in the evidence: stop flag in the evidence (resolved by the owner decisions above).
+
+### ECB
+
+Publisher: European Central Bank (website and Data Portal API). Status: reviewed.
+
+Pages read:
+
+- https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html (HTTP 200, `tests/fixtures/terms/ecb_disclaimer.html`)
+- https://data.ecb.europa.eu/help/api/data (HTTP 200, `tests/fixtures/terms/ecb_api_help.html`)
+
+**Private non-commercial use:**
+
+> Subject to the exception below, users of this website may make free use of the information obtained directly from it subject to the following conditions:
+
+**Automated access:**
+
+> All the data stored in the ECB Data Portal can be retrieved using the query string below
+
+**Caching and storing:**
+
+> Developers who update their local databases with data stored in the ECB Data Portal should make use of the updatedAfter parameter, as this will significantly improve performance.
+
+**Redistribution:**
+
+> When such information is distributed or reproduced, it must appear accurately and the ECB must be cited as the source.
+
+> If the information is modified by the user (e.g. by seasonal adjustment of statistical data or calculation of growth rates) this must be stated explicitly.
+
+> Where the information is incorporated in documents that are sold (regardless of the medium), the natural or legal person publishing the information must inform buyers, both before they pay any subscription or fee and each time they access the information taken from this website, that the information may be obtained free of charge through this website.
+
+**Other clauses that matter here:** not addressed on the pages read.
+
+**Flag for G1.** Any index value built on ECB levels is a modification (the page names growth rates) and the modification must be stated when the information is published. The API help page anticipates local databases. The ECB site also states that some content may be drafted with AI tools; that is not a use restriction.
+
+**Private-repository fixture assessment (D-14): permitted.**
+
+Evidence note: Free use with conditions: cite the ECB as source; state modifications explicitly (growth rates are named as an example, so any index built on ECB levels must say it is modified). The API help page anticipates local databases. The ECB site discloses that some content may be drafted with AI tools; not a use restriction.
+
+Flag in the evidence: none.
+
+### BOJ
+
+Publisher: Bank of Japan (Time-Series Data Search and its API). Status: reviewed.
+
+Pages read:
+
+- https://www.stat-search.boj.or.jp/info/notice_en.html (HTTP 200, `tests/fixtures/terms/boj_notice.html`)
+- https://www.stat-search.boj.or.jp/info/api_notice_en.pdf (HTTP 200, `tests/fixtures/terms/boj_api_notice.pdf`)
+
+**Private non-commercial use:**
+
+> The information included in this site may be copied or reproduced with the exceptions below.
+
+**Automated access:**
+
+> Excessive access frequency or other acts that interfere with the operation of the API
+
+> The Bank may limit access depending on the load status of the API.
+
+**Caching and storing:** not addressed on the pages read.
+
+**Redistribution:**
+
+> When copying or reproducing, the source, the Bank of Japan, should be explicitly credited.
+
+> (1) The copying or reproduction of the content for commercial purposes.
+
+> "This service uses the API provided by the "Bank of Japan Time-Series Data Search." The Bank of Japan does not guarantee the content of the service."
+
+**Other clauses that matter here:**
+
+> If a user releases a service which uses the API, please notify the Research and Statistics Department of the Bank of Japan about the service release via email, using the subject line provided below.
+
+> In releasing any service which uses the API, please clearly acknowledge the use of the API.
+
+> The Bank reserves the right to suspend the API and change its specifications without prior notice.
+
+> The contents of the site may not be altered or erased without the prior permission of the Bank.
+
+**Flag for G1 (low priority).** The API notice asks a user who "releases a service which uses the API" to notify the Research and Statistics Department by e-mail with a given subject line and to show a credit line. "Release" is not defined. On the wording a private single-owner service that is not released to others sits outside the literal trigger; whether to credit and notify anyway is the owner's call. The notice also reserves the right to change or suspend the API without notice. Commercial copying is excluded from the free reuse rule.
+
+**Private-repository fixture assessment (D-14): permitted.**
+
+Evidence note: Credit and notify rule: the API notice asks that 'a user releases a service which uses the API' notify the Research and Statistics Department by e-mail (subject line given) and display the quoted credit line. 'Release' is not defined. On the wording, a private service for one owner that is not released to others sits outside the literal trigger; the owner may still choose to credit and notify. Listed at G1 as a low-priority question, not a stop. Commercial copying is excluded from the free reuse rule.
+
+Flag in the evidence: raise at G1.
+
+### PBOC
+
+Publisher: People's Bank of China (www.pbc.gov.cn). Status: reviewed.
+
+Pages read:
+
+- https://www.pbc.gov.cn/ (HTTP 200, `tests/fixtures/terms/pbc_home.html`)
+- https://www.pbc.gov.cn/en/3688006/index.html (HTTP 200, `tests/fixtures/terms/pbc_en_home.html`)
+- https://www.pbc.gov.cn/rmyh/109345/index.html (HTTP 200, `tests/fixtures/terms/pbc_terms_1.html`)
+
+**Private non-commercial use:** not addressed on the pages read.
+
+**Automated access:** not addressed on the pages read.
+
+**Caching and storing:** not addressed on the pages read.
+
+**Redistribution:**
+
+> 1. 本网所有资料，凡未经特殊注明的，版权均属中国人民银行所有。已经中国人民银行许可的媒体、网站，在下载使用时必须注明"稿件来源：中国人民银行网站"，违者将依法追究责任。
+
+**Other clauses that matter here:**
+
+> 2. 本网属于政府机构网站，未经中国人民银行许可，其它商业性网站不得链接本网，违者将依法追究责任。
+
+> 5. 本网内容以中文版为准，英文版仅供参考。
+
+> The English translation may only be used as a reference.
+
+**None located** on private non-commercial use, automated access or caching: pages searched were the Chinese home page, the English home page and the legal notice pop-up (`/rmyh/109345/index.html`) listed above. The legal notice (the footer link 法律声明 on the Chinese home page) covers copyright ownership, a credit line for media and sites the PBOC has permitted, a bar on commercial sites linking, and trademarks. The English home page footer carries no terms, only a note that the English text is a reference translation.
+
+**Flag for G1.** Whether official statistics may be used without an explicit licence is the owner's call. Nothing was substituted.
+
+**Private-repository fixture assessment (D-14): not addressed.**
+
+Evidence note: A legal notice exists (the Chinese home page footer link 法律声明 opens a pop-up page, /rmyh/109345/index.html) but it covers only copyright ownership, a credit line for media and sites the PBOC has permitted, a bar on commercial sites linking, and trademarks. It says nothing on private non-commercial use, automated access or caching. The English home page footer carries no terms, only a note that the English text is a reference translation. Question for G1: use official statistics without an explicit licence?
+
+Flag in the evidence: raise at G1.
+
+### BIS
+
+Publisher: Bank for International Settlements (Data Portal and website). Status: reviewed.
+
+Pages read:
+
+- https://data.bis.org/help/legal (HTTP 200, `tests/fixtures/terms/bis_legal.html`)
+- https://www.bis.org/about/terms-conditions (HTTP 200, `tests/fixtures/terms/bis_terms_hop1.html`)
+
+**Private non-commercial use:**
+
+> The use of the statistics is unrestricted, provided that:
+
+> Users may download, display, print out, photocopy or redistribute any BIS Material for non-commercial purposes.
+
+**Automated access:** not addressed on the pages read.
+
+**Caching and storing:** not addressed on the pages read.
+
+**Redistribution:**
+
+> if the statistics are reproduced, the BIS must be cited in your publication or product as the source of the statistics;
+
+> if the statistics will be used in a commercial publication or product, their inclusion in the publication or product will not result in any additional charge to subscribers or other users;
+
+> Users may use the statistics published in the BIS Data Portal in accordance with the terms set out under the heading "About BIS statistics".
+
+**Other clauses that matter here:**
+
+> your use of the statistics must not be potentially misleading, for example by implying endorsement or affiliation with the BIS or any body affiliated with the BIS;
+
+> nothing in these statistics shall be construed as containing any investment recommendation or advice.
+
+`www.bis.org` answered in this phase (301 to `https://www.bis.org/about/terms-conditions`, then 200); the first plan saw a proxy 403 for the same host. Both terms pages are stored. Automated access and caching are not addressed on the pages read.
+
+**Private-repository fixture assessment (D-14): permitted.**
+
+Evidence note: www.bis.org was reachable in this run (the plan text expected 'not reviewed: host not allowed'); https://www.bis.org/terms_conditions.htm answered 301 to https://www.bis.org/about/terms-conditions, which is the stored final page (fixture bis_terms_hop1).
+
+Flag in the evidence: none.
+
+### Treasury Fiscal Data
+
+Publisher: U.S. Department of the Treasury, Bureau of the Fiscal Service (Fiscal Data). Status: reviewed.
+
+Pages read:
+
+- https://fiscaldata.treasury.gov/ (HTTP 200, `tests/fixtures/terms/treasury_home.html`)
+- https://fiscaldata.treasury.gov/api-documentation/ (HTTP 200, `tests/fixtures/terms/treasury_api_docs.html`)
+
+**Private non-commercial use:**
+
+> The data is offered free, without restriction, and available to copy, adapt, redistribute, or otherwise use for non-commercial or commercial purposes.
+
+**Automated access:**
+
+> Our API is open, meaning that it does not require a user account or registration for a token.
+
+> To begin using our API, you can type the GET, R, or Python request below directly into a web browser (or script in a data analysis tool), which will return a JSON-formatted response.
+
+**Caching and storing:** not addressed on the pages read.
+
+**Redistribution:**
+
+> The data is offered free, without restriction, and available to copy, adapt, redistribute, or otherwise use for non-commercial or commercial purposes.
+
+**Other clauses that matter here:** not addressed on the pages read.
+
+No attribution requirement or rate limit is stated on the pages read. The footer links a privacy policy on `fiscal.treasury.gov`, a host outside the allowed list; not followed.
+
+**Private-repository fixture assessment (D-14): permitted.**
+
+Evidence note: The 'License and Authorization' section of the API documentation page grants free use including redistribution, commercial or not. No attribution requirement or rate limit is stated on the pages read. The footer links to a Privacy Policy on fiscal.treasury.gov, a host outside the allowed list, not followed.
+
+Flag in the evidence: none.
+
+### NY Fed
+
+Publisher: Federal Reserve Bank of New York (website, Markets Data APIs). Status: reviewed.
+
+Pages read:
+
+- https://www.newyorkfed.org/ (HTTP 200, `tests/fixtures/terms/nyfed_home.html`)
+- https://www.newyorkfed.org/privacy/termsofuse (HTTP 200, `tests/fixtures/terms/nyfed_terms.html`)
+- https://www.newyorkfed.org/markets/op_policies (HTTP 200, `tests/fixtures/terms/nyfed_op_policies.html`)
+
+**Private non-commercial use:**
+
+> The New York Fed grants you a non-exclusive license, subject to the Terms, to use, copy, and distribute Content for your personal or business purposes.
+
+**Automated access:**
+
+> Access the Content, manually or through an automated process or device, provided your access does not have the effect of disabling, damaging, or interfering with the function of the Website,
+
+**Caching and storing:**
+
+> Download, store, and use Content in any format or media,
+
+**Redistribution:**
+
+> When you copy or distribute any Content, you must include any copyright notice and other source identifiers that the New York Fed includes with that Content.
+
+> If you distribute the Content, you must make the Content available with the same permissions, conditions, and restrictions set forth in these Terms.
+
+> If you use or distribute reference rate data or related information posted to the website, you must include the following notice and disclaimer with your presentation of that data or information:
+
+**Other clauses that matter here:**
+
+> You must not state or imply that the New York Fed endorses your use, reproduction, or distribution of the Content or any product, service, financial instrument, or material you create or derive using the Content or any excerpt of the Content.
+
+> You must avoid using or accessing the Website in a manner that has or could have the effect of disabling, damaging, or interfering with the functioning of the Website or use of the Website by others.
+
+**Flag for G1.** Redistribution must carry the same permissions and conditions, and reference-rate data needs a notice and disclaimer. Whether the reverse repo operations series counts as reference rate data is not stated. The Statements and Operating Policies page has nothing on reuse.
+
+**Private-repository fixture assessment (D-14): permitted.**
+
+Evidence note: Terms of Use are permissive (automated access and storing are listed as permitted). Conditions: keep source identifiers, no implied endorsement, redistribution on the same terms, and a notice and disclaimer for reference-rate data. Whether the reverse repo operations series counts as 'reference rate data' is not stated. The Statements and Operating Policies page (nyfed_op_policies) was read and has nothing on reuse.
+
+Flag in the evidence: none.
+
+### ICE
+
+Publisher: Intercontinental Exchange (ICE Futures U.S.): website terms and product page. Status: reviewed.
+
+Pages read:
+
+- https://www.ice.com/products/1216 (HTTP 200, `tests/fixtures/terms/ice_product_page.html`)
+- https://www.ice.com/privacy-security-center/terms-of-use (HTTP 200, `tests/fixtures/terms/ice_website_terms.html`)
+
+**Private non-commercial use:**
+
+> Under this Agreement, we hereby grant you a limited license to access and use this Website and to download and print copies of any content to which you have properly gained access, but only for your own personal, non-commercial use, and only if you do not remove, modify or obscure any copyright, trademark, or other proprietary notices from such content, unless otherwise approved by ICE.
+
+**Automated access:**
+
+> The foregoing license does not include use of any data mining, robots or similar data gathering or extraction methods.
+
+> use any Web browsers (other than generally available third-party browsers), engines, software, spiders, robots, avatars, agents, tools or other devices or mechanisms to navigate, search or determine this Website is strictly prohibited, unless expressly permitted by ICE.
+
+**Caching and storing:**
+
+> sell, license, rent, modify, print, collect, copy, reproduce, download, upload, transmit, disclose, distribute, disseminate, publicly display, publicly perform, publish, edit, adapt, electronically extract or scrub, compile or create derivative works from any content or materials (including, without limitation, through framing or systematic retrieval to create collections, compilations, databases or directories) or otherwise transfer any of the content to any third person (including, without limitation, others in your company or organization);
+
+**Redistribution:**
+
+> Any use whatsoever of the U.S. Dollar Index, it's formulation, components, weightings, values and/or methods of calculation, or of the ICE Futures Trademarks, whether directly or indirectly, is strictly prohibited without the express written consent of ICE Futures U.S., Inc.
+
+> The U.S. Dollar Index, together with all rights, title and interest in and related to the U.S. Dollar Index, including all content included therein (including, without limitation, it's formulation, components, values, weightings and methods of calculation), and all related intellectual property and property rights, is the exclusive property of ICE Futures U.S., Inc.
+
+**Other clauses that matter here:**
+
+> You acknowledge and agree that, unless ICE, its applicable affiliate, and/or the applicable Third Party Provider give you prior written permission, you will not, whether on behalf of yourself or on behalf of a third party:
+
+> The designations "U.S. Dollar Index", "Dollar Index" and "[trademarked index name]" are trademarks and service marks of ICE Futures U.S., Inc., and they are also the subject of various trademark registrations in countries around the world ("ICE Futures Trademarks").
+
+**Flags for G1, none decided here.** (1) The product page claims the dollar index formulation, components and weightings as the exclusive property of ICE Futures U.S. and bars "any use whatsoever" without written consent. (2) The website licence is personal and non-commercial and excludes data mining, robots and similar extraction. (3) The Permissible Use clause (quoted under caching and storing) bars collecting, copying, downloading or compiling site content through systematic retrieval into collections, compilations or databases without prior written permission. On its face (3) reaches stored copies of ICE pages, including the three ICE fixtures kept in this repository: the rulebook (`tests/fixtures/ice/rulebook_dollar_index.pdf`), the product page (`tests/fixtures/terms/ice_product_page.html`) and the website terms (`tests/fixtures/terms/ice_website_terms.html`). The owner decides whether to keep or drop them. ICE received exactly three requests in this phase (rulebook once, each page once, no retry), and ICE must stay out of any loop or canary.
+
+**Private-repository fixture assessment (D-14): appears forbidden.**
+
+Flag in the evidence: raise at G1.
+
+### Federal Reserve Board
+
+Publisher: Board of Governors of the Federal Reserve System. Status: reviewed.
+
+Pages read:
+
+- https://www.federalreserve.gov/disclaimer.htm (HTTP 200, `tests/fixtures/terms/fed_disclaimer.html`)
+
+**Private non-commercial use:**
+
+> Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission.
+
+**Automated access:** not addressed on the pages read.
+
+**Caching and storing:**
+
+> Unless otherwise indicated, information on Board's website is in the public domain and may be copied and distributed without permission.
+
+**Redistribution:**
+
+> Please cite to the Board as the source of the information.
+
+> For any photo, graphic, or other material that is identified as being associated with a non-Board (such as materials with a copyright or trademark) permission to copy and distribute such photo, graphic, or material must be obtained from the non-Board source.
+
+**Other clauses that matter here:** not addressed on the pages read.
+
+**Private-repository fixture assessment (D-14): permitted.**
+
+Evidence note: Public domain unless otherwise indicated; citation requested. Nothing on automated access.
+
+Flag in the evidence: none.
+
+### DBnomics
+
+Publisher: DBnomics (api.db.nomics.world), fallback only. Status: not reviewed.
+
+Pages read:
+
+- none (not reviewed)
+
+**Private non-commercial use:** not addressed on the pages read.
+
+**Automated access:** not addressed on the pages read.
+
+**Caching and storing:** not addressed on the pages read.
+
+**Redistribution:** not addressed on the pages read.
+
+**Other clauses that matter here:** not addressed on the pages read.
+
+**Not reviewed.** DBnomics is a fallback only. Its provider block points to the publisher's own terms (for the ECB mirror the ECB disclaimer page; see `tests/fixtures/dbnomics/ecb_m2_mirror.json`). The licence of the DBnomics service itself was not found on the allowed hosts. https://api.db.nomics.world/ is the host called.
+
+**Private-repository fixture assessment (D-14): not addressed.**
+
+Evidence note: Not reviewed: DBnomics is a fallback only, and its provider block points to the publisher's own terms (the ECB terms for the ECB mirror). The licence of the DBnomics service itself was not found on the allowed hosts.
+
+Flag in the evidence: none.
+
 
 ## Validation-target candidates (brief phase 2)
 
-(Filled in Task 2.)
+Recorded for D-02 only: availability, stated history and licence. **No price or returns data was loaded, stored, plotted or analysed.** The pages that show index values were fetched with the body withheld, and a test (`research/phase0/tests/test_no_returns_data.py`) guards it.
+
+| Candidate | Available | History statement | Licence or terms | Evidence |
+|---|---|---|---|---|
+| FRED `SP500` | page HTTP 200 | "FRED and its associated services will include 10 years of daily history for Standard & Poors and Dow Jones Averages series." No observation start was printed as a range | status "Copyrighted: Pre-Approval Required"; reproduction prohibited without the written permission of S&P Dow Jones Indices LLC | `tests/fixtures/validation/fred_page_sp500.meta.json` (body withheld) |
+| FRED `NASDAQCOM` | page HTTP 200 | none found on the page | status "Copyrighted: Pre-Approval Required"; Nasdaq copyright notice | `tests/fixtures/validation/fred_page_nasdaqcom.meta.json` (body withheld) |
+| FRED `DJIA` | page HTTP 200 | none found on the page (falls under the same S&P notice wording) | status "Copyrighted: Pre-Approval Required"; reproduction prohibited without the written permission of S&P Dow Jones Indices LLC | `tests/fixtures/validation/fred_page_djia.meta.json` (body withheld) |
+| ALFRED `SP500` | page HTTP 404 | not applicable | no ALFRED vintages for `SP500` | `tests/fixtures/validation/alfred_series_sp500.meta.json` (body withheld) |
+| ECB FM equity-index series (provider DS) | 42 series keys with instrument code `EI` (a US composite, an euro area index and sector series, a Japan index), monthly, quarterly and annual | history length not determined: the availability endpoint answered HTTP 404 for both keys tried | ECB website terms; the third-party index licence behind provider DS is not stated on the pages read | `tests/fixtures/validation/ecb_fm_serieskeys.csv`, `tests/fixtures/validation/ecb_fm_availability_1.xml`, `tests/fixtures/validation/ecb_fm_availability_2.xml` |
+| DBnomics search "stock market index" | the top 10 hits are Eurostat producer-price datasets, none an equity price index | not stated | inherits provider terms | `tests/fixtures/validation/dbnomics_search_equity.json` |
+
+The `serieskeysonly` response has no title column, so the meaning of `EI` as equity indices rests on the series identifiers, not on the code list, which was not fetched. No recommendation is binding; the choice belongs to the pre-registration of brief phase 2.
 
 ## Not run in this phase
 
-(Filled in Task 2.)
+| Item | Reason | Closing phase |
+|---|---|---|
+| FRED API v1 with a key (vintages through `realtime_start`, `vintage_dates`) | no key in this session; v1 answers 400 on the header alone | brief phase 3 (GSD Phase 4), run by the owner or with the deployed key |
+| FRED release-dates endpoint (the report's source for release dates) | needs v1 with a key | brief phase 3 (GSD Phase 4) |
+| ALFRED backfill itself (5410 single-vintage GETs for the pillar inputs, 11488 for 14 series) and a full-history `downloaddata` POST | request volume; D-13 keeps this phase to bounded windows | brief phase 3 (GSD Phase 4) |
+| HTTP 429 failure shape of any source | cannot be provoked harmlessly | brief phase 3 (GSD Phase 4), if it appears in live running |
+| Deployment-host reachability of the PBOC and every other source, and the weekly canary | the deployment host is named at G4 | brief phase 5 (GSD Phase 6) |
+| Fed H.4.1 DDP package content | the package exceeded the 5 MB cap of the recorder; nothing stored | brief phase 3 (GSD Phase 4), if the direct fallback is kept |
+| akshare upstream calls and any akshare cross-check of China M2 | host not allowed (Eastmoney and Sina) | owner decision at G1; otherwise brief phase 3 (GSD Phase 4) |
+| Fed and PBOC forward release calendars (H.4.1, H.6, H.10 "Release Dates" pages; PBOC and Chinese New Year dates) | not read | brief phase 3 (GSD Phase 4), connector calendar handling |
+| Time basis (average or end of period) of US M2, PBOC total assets and China M2 | no recorded page states it | brief phase 1 (GSD Phase 2), from the publishers' definition pages |
+| PBOC tables before 2025 and the full PBOC history | only the 2025 and 2026 tables were fetched (D-13) | brief phase 1 (GSD Phase 2) |
+| ECB instrument code `EI` against the code list; ECB FM history length | code list not fetched; availability endpoint 404 | brief phase 2 (GSD Phase 3), at pre-registration |
+| DBnomics service terms | fallback only; not found on the allowed hosts | brief phase 3 (GSD Phase 4), if DBnomics is kept |
+| Closure items U-12, U-13, U-14, U-16, U-18, U-19 | see the closure table | brief phase 1 (GSD Phase 2) and brief phase 3 (GSD Phase 4) as stated there |
+| Closure items U-25 to U-31 | cannot be checked from this container | brief phase 4 at G4 (GSD Phase 5), K5 for U-29, brief phase 5 (GSD Phase 6) for U-31 |
 
 ## Hosts not allowed
 
-(Filled in Task 2.)
+No `host_denied` record exists in any evidence file of this phase: every host the probes asked for answered, apart from the items below.
+
+| Host | What it blocked | Evidence |
+|---|---|---|
+| `data.eastmoney.com`, `datacenter-web.eastmoney.com`, `finance.sina.com.cn`, `quotes.sina.cn` | The akshare upstream calls for China M2 and the central bank balance, hence the S-10 fallback cross-check (not run: host not allowed). Never fetched. The evidence holds not-run records for `datacenter-web.eastmoney.com` and `quotes.sina.cn`; the other two hosts are named in the upstream-function facts only | `research/phase0/evidence/akshare.jsonl`, `tests/fixtures/akshare/pypi_akshare_1_20_65.json` |
+| `www.bis.org` | Refused with a proxy 403 (`ProxyError`, not retried, not worked around) in the first plan's client probe at 2026-11-17T01:29Z; the same host answered in plan 01-08, so the BIS terms pages were read | `research/phase0/evidence/foundation.jsonl` (client API record), `tests/fixtures/terms/bis_terms_hop1.html` |
+| `fiscal.treasury.gov`, `chinamoney.com.cn`, `yield.chinabond.com.cn` | Linked from page footers (the Treasury privacy policy and PBOC footer widgets); not on the allowed list and not followed. These are not policy denials: they were never requested | Terms of use, Treasury Fiscal Data and PBOC |
+| Stooq, Yahoo | Named by the report as refused for its research sandbox; not on the allowed list and not needed, since the dollar pillar is computed from the H.10 rates | none (not requested) |
 
 ## Call log
+
+Generated by `uv run --group research python -I research/phase0/render_call_log.py` from the sidecars of every recorded fixture; do not edit by hand. A test checks each row's HTTP status, fetch time and SHA-256 prefix against its sidecar, and that every sidecar has exactly one row. URLs are the canonical sidecar URLs, with `api_key`, `apikey`, `access_token` and `token` parameters already removed.
 
 <!-- call-log:begin -->
 ### akshare
