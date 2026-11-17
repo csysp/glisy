@@ -1,0 +1,507 @@
+{
+  "census": "core",
+  "generated_utc": "2026-11-17T20:48:11Z",
+  "history_end_core": "2026-09",
+  "inputs": [
+    {
+      "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexcaus_recent.json)",
+      "count": 14015,
+      "documented_gaps": [],
+      "first": "1971-01-04",
+      "frequency": "daily",
+      "input_id": "fx_rates",
+      "last": "2026-11-13",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 286,
+      "notes": [
+        "560 blank value(s) skipped in the fixture (never filled)",
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 18,
+      "role": "input",
+      "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXCAUS",
+      "series_id": "DEXCAUS",
+      "time_basis": "daily",
+      "unit": "Canadian Dollars to One U.S. Dollar"
+    },
+    {
+      "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexchus_recent.json)",
+      "count": 11449,
+      "documented_gaps": [],
+      "first": "1981-01-02",
+      "frequency": "daily",
+      "input_id": "fx_rates",
+      "last": "2026-11-13",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 286,
+      "notes": [
+        "517 blank value(s) skipped in the fixture (never filled)",
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 18,
+      "role": "input",
+      "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXCHUS",
+      "series_id": "DEXCHUS",
+      "time_basis": "daily",
+      "unit": "Chinese Yuan Renminbi to One U.S. Dollar"
+    },
+    {
+      "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexjpus_recent.json)",
+      "count": 14003,
+      "documented_gaps": [],
+      "first": "1971-01-04",
+      "frequency": "daily",
+      "input_id": "fx_rates",
+      "last": "2026-11-13",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 286,
+      "notes": [
+        "572 blank value(s) skipped in the fixture (never filled)",
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 18,
+      "role": "input",
+      "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXJPUS",
+      "series_id": "DEXJPUS",
+      "time_basis": "daily",
+      "unit": "Japanese Yen to One U.S. Dollar"
+    },
+    {
+      "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexsdus_recent.json)",
+      "count": 14008,
+      "documented_gaps": [],
+      "first": "1971-01-04",
+      "frequency": "daily",
+      "input_id": "fx_rates",
+      "last": "2026-11-13",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 286,
+      "notes": [
+        "567 blank value(s) skipped in the fixture (never filled)",
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 18,
+      "role": "input",
+      "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXSDUS",
+      "series_id": "DEXSDUS",
+      "time_basis": "daily",
+      "unit": "Swedish Kronor to One U.S. Dollar"
+    },
+    {
+      "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexszus_recent.json)",
+      "count": 14009,
+      "documented_gaps": [],
+      "first": "1971-01-04",
+      "frequency": "daily",
+      "input_id": "fx_rates",
+      "last": "2026-11-13",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 286,
+      "notes": [
+        "566 blank value(s) skipped in the fixture (never filled)",
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 18,
+      "role": "input",
+      "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXSZUS",
+      "series_id": "DEXSZUS",
+      "time_basis": "daily",
+      "unit": "Swiss Francs to One U.S. Dollar"
+    },
+    {
+      "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexuseu_recent.json)",
+      "count": 6988,
+      "documented_gaps": [],
+      "first": "1999-01-04",
+      "frequency": "daily",
+      "input_id": "fx_rates",
+      "last": "2026-11-13",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 286,
+      "notes": [
+        "282 blank value(s) skipped in the fixture (never filled)",
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 18,
+      "role": "input",
+      "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXUSEU",
+      "series_id": "DEXUSEU",
+      "time_basis": "daily",
+      "unit": "U.S. Dollars to One Euro"
+    },
+    {
+      "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexusuk_recent.json)",
+      "count": 14009,
+      "documented_gaps": [],
+      "first": "1971-01-04",
+      "frequency": "daily",
+      "input_id": "fx_rates",
+      "last": "2026-11-13",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 286,
+      "notes": [
+        "566 blank value(s) skipped in the fixture (never filled)",
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 18,
+      "role": "input",
+      "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXUSUK",
+      "series_id": "DEXUSUK",
+      "time_basis": "daily",
+      "unit": "U.S. Dollars to One U.K. Pound Sterling"
+    },
+    {
+      "copyright_tag": "public domain: citation requested (as shown on the series page tests/fixtures_history/fred/series_page_dtwexbgs.html)",
+      "count": 5231,
+      "documented_gaps": [],
+      "first": "2006-01-02",
+      "frequency": "daily",
+      "input_id": "synthetic_dollar_index",
+      "last": "2026-11-13",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 250,
+      "notes": [
+        "214 blank value(s) skipped in the fixture (never filled)",
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 15,
+      "role": "variant",
+      "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DTWEXBGS",
+      "series_id": "DTWEXBGS",
+      "time_basis": "daily",
+      "unit": "Index Jan 2006=100"
+    },
+    {
+      "copyright_tag": "no copyright tag on the response; ECB terms allow free use if the ECB is cited and modification is stated (docs/SOURCES.md, Terms of use, ECB)",
+      "count": 3316,
+      "documented_gaps": [],
+      "first": "2013-12-02",
+      "frequency": "daily",
+      "input_id": "fx_rates",
+      "last": "2026-11-17",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 155,
+      "notes": [
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 18,
+      "role": "mode_fx",
+      "route_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY+GBP+CAD+SEK+CHF.EUR.SP00.A?startPeriod=2013-12-01&format=csvdata&detail=dataonly",
+      "series_id": "ECB_EXR_CAD",
+      "time_basis": "daily",
+      "unit": "currency units per 1 EUR"
+    },
+    {
+      "copyright_tag": "no copyright tag on the response; ECB terms allow free use if the ECB is cited and modification is stated (docs/SOURCES.md, Terms of use, ECB)",
+      "count": 3316,
+      "documented_gaps": [],
+      "first": "2013-12-02",
+      "frequency": "daily",
+      "input_id": "fx_rates",
+      "last": "2026-11-17",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 155,
+      "notes": [
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 18,
+      "role": "mode_fx",
+      "route_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY+GBP+CAD+SEK+CHF.EUR.SP00.A?startPeriod=2013-12-01&format=csvdata&detail=dataonly",
+      "series_id": "ECB_EXR_CHF",
+      "time_basis": "daily",
+      "unit": "currency units per 1 EUR"
+    },
+    {
+      "copyright_tag": "no copyright tag on the response; ECB terms allow free use if the ECB is cited and modification is stated (docs/SOURCES.md, Terms of use, ECB)",
+      "count": 3316,
+      "documented_gaps": [],
+      "first": "2013-12-02",
+      "frequency": "daily",
+      "input_id": "fx_rates",
+      "last": "2026-11-17",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 155,
+      "notes": [
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 18,
+      "role": "mode_fx",
+      "route_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY+GBP+CAD+SEK+CHF.EUR.SP00.A?startPeriod=2013-12-01&format=csvdata&detail=dataonly",
+      "series_id": "ECB_EXR_GBP",
+      "time_basis": "daily",
+      "unit": "currency units per 1 EUR"
+    },
+    {
+      "copyright_tag": "no copyright tag on the response; ECB terms allow free use if the ECB is cited and modification is stated (docs/SOURCES.md, Terms of use, ECB)",
+      "count": 3316,
+      "documented_gaps": [],
+      "first": "2013-12-02",
+      "frequency": "daily",
+      "input_id": "fx_rates",
+      "last": "2026-11-17",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 155,
+      "notes": [
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 18,
+      "role": "mode_fx",
+      "route_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY+GBP+CAD+SEK+CHF.EUR.SP00.A?startPeriod=2013-12-01&format=csvdata&detail=dataonly",
+      "series_id": "ECB_EXR_JPY",
+      "time_basis": "daily",
+      "unit": "currency units per 1 EUR"
+    },
+    {
+      "copyright_tag": "no copyright tag on the response; ECB terms allow free use if the ECB is cited and modification is stated (docs/SOURCES.md, Terms of use, ECB)",
+      "count": 3316,
+      "documented_gaps": [],
+      "first": "2013-12-02",
+      "frequency": "daily",
+      "input_id": "fx_rates",
+      "last": "2026-11-17",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 155,
+      "notes": [
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 18,
+      "role": "mode_fx",
+      "route_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY+GBP+CAD+SEK+CHF.EUR.SP00.A?startPeriod=2013-12-01&format=csvdata&detail=dataonly",
+      "series_id": "ECB_EXR_SEK",
+      "time_basis": "daily",
+      "unit": "currency units per 1 EUR"
+    },
+    {
+      "copyright_tag": "no copyright tag on the response; ECB terms allow free use if the ECB is cited and modification is stated (docs/SOURCES.md, Terms of use, ECB)",
+      "count": 3316,
+      "documented_gaps": [],
+      "first": "2013-12-02",
+      "frequency": "daily",
+      "input_id": "fx_rates",
+      "last": "2026-11-17",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 155,
+      "notes": [
+        "months with fewer than 15 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 18,
+      "role": "mode_fx",
+      "route_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY+GBP+CAD+SEK+CHF.EUR.SP00.A?startPeriod=2013-12-01&format=csvdata&detail=dataonly",
+      "series_id": "ECB_EXR_USD",
+      "time_basis": "daily",
+      "unit": "currency units per 1 EUR"
+    },
+    {
+      "copyright_tag": "no copyright tag on the response; ECB terms allow free use if the ECB is cited and modification is stated (docs/SOURCES.md, Terms of use, ECB)",
+      "count": 1298,
+      "documented_gaps": [],
+      "first": "2002-01-04",
+      "frequency": "weekly",
+      "input_id": "ea_eurosystem_assets",
+      "last": "2026-11-13",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 286,
+      "notes": [
+        "months with fewer than 4 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 4,
+      "role": "input",
+      "route_url": "https://data-api.ecb.europa.eu/service/data/ILM/W.U2.C.T000000.Z5.Z01?startPeriod=2002-W01&format=csvdata",
+      "series_id": "ea_eurosystem_assets",
+      "time_basis": "weekly_friday_position",
+      "unit": "EUR millions (UNIT=EUR, UNIT_MULT=6)"
+    },
+    {
+      "copyright_tag": "no copyright tag on the response; ECB terms allow free use if the ECB is cited and modification is stated (docs/SOURCES.md, Terms of use, ECB)",
+      "count": 297,
+      "documented_gaps": [],
+      "first": "2002-01",
+      "frequency": "monthly",
+      "input_id": "ea_m2",
+      "last": "2026-09",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 285,
+      "notes": [
+        "ECB OBS_STATUS=P (provisional) months in the fixture: ['2026-09']"
+      ],
+      "observations_per_month_min": 1,
+      "role": "input",
+      "route_url": "https://data-api.ecb.europa.eu/service/data/BSI/M.U2.N.V.M20.X.1.U2.2300.Z01.E?startPeriod=2002-01&format=csvdata",
+      "series_id": "ea_m2",
+      "time_basis": "month_end_stock",
+      "unit": "EUR millions (UNIT=EUR, UNIT_MULT=6)"
+    },
+    {
+      "copyright_tag": "no copyright tag on the response; BOJ terms require the credit line and notification (docs/SOURCES.md, Terms of use, BOJ; K29)",
+      "count": 287,
+      "documented_gaps": [],
+      "first": "2002-12",
+      "frequency": "monthly",
+      "input_id": "jp_boj_assets",
+      "last": "2026-10",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 286,
+      "notes": [
+        "1 null or blank value(s) skipped in the fixture (never filled)",
+        "BOJ LAST_UPDATE 20261105 for MABJMTA (tests/fixtures_history/boj/bs01_mabjmta_full.csv); months printed as null in the fixture: ['2026-11']"
+      ],
+      "observations_per_month_min": 1,
+      "role": "input",
+      "route_url": "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=csv&lang=en&db=BS01&code=MABJMTA&startDate=200212&endDate=202611",
+      "series_id": "jp_boj_assets",
+      "time_basis": "month_end_stock",
+      "unit": "100 million yen"
+    },
+    {
+      "copyright_tag": "no copyright tag on the response; BOJ terms require the credit line and notification (docs/SOURCES.md, Terms of use, BOJ; K29)",
+      "count": 286,
+      "documented_gaps": [
+        {
+          "fill": "BOJ M2+CDs (MAMS3ANM2C) published value; no growth-rate link, no derived value",
+          "flag": "definition_step",
+          "months": [
+            "2003-01",
+            "2003-02",
+            "2003-03"
+          ]
+        }
+      ],
+      "first": "2003-01",
+      "frequency": "monthly",
+      "input_id": "jp_m2",
+      "last": "2026-10",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 286,
+      "notes": [
+        "1 null or blank value(s) skipped in the fixture (never filled)",
+        "BOJ LAST_UPDATE 20261111 for MAM1NAM2M2MO (tests/fixtures_history/boj/md02_m2_full.csv); months printed as null in the fixture: ['2003-01', '2003-02', '2003-03', '2026-11']",
+        "BOJ LAST_UPDATE 20171229 for MAMS3ANM2C (tests/fixtures_history/boj/md02_m2cds_2003q1.csv); months printed as null in the fixture: []",
+        "documented gap: MAM1NAM2M2MO as published from 2003-04; 2003-01 to 2003-03 (where the BOJ prints null) are the M2+CDs values as published, the D-26 frozen default, a working reading that stays open at G2 (K33)"
+      ],
+      "observations_per_month_min": 1,
+      "role": "input",
+      "route_url": "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=csv&lang=en&db=MD02&code=MAM1NAM2M2MO&startDate=200301&endDate=202611",
+      "series_id": "jp_m2",
+      "time_basis": "monthly_average",
+      "unit": "100 million yen"
+    },
+    {
+      "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel20_walcl_recent.json)",
+      "count": 1248,
+      "documented_gaps": [],
+      "first": "2002-12-18",
+      "frequency": "weekly",
+      "input_id": "us_fed_total_assets",
+      "last": "2026-11-11",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 286,
+      "notes": [
+        "months with fewer than 4 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 4,
+      "role": "input",
+      "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=WALCL",
+      "series_id": "us_fed_total_assets",
+      "time_basis": "wednesday_level",
+      "unit": "Millions of U.S. Dollars"
+    },
+    {
+      "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel21_m2ns_recent.json)",
+      "count": 813,
+      "documented_gaps": [],
+      "first": "1959-01",
+      "frequency": "monthly",
+      "input_id": "us_m2",
+      "last": "2026-09",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 285,
+      "notes": [],
+      "observations_per_month_min": 1,
+      "role": "input",
+      "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=M2NS",
+      "series_id": "us_m2",
+      "time_basis": "monthly_average",
+      "unit": "Billions of Dollars"
+    },
+    {
+      "copyright_tag": "no copyright tag on the response; the NY Fed terms of use permit use with source identifiers kept (docs/SOURCES.md, Terms of use, NY Fed)",
+      "count": 1246,
+      "documented_gaps": [],
+      "first": "2003-01-01",
+      "frequency": "weekly",
+      "input_id": "us_on_rrp",
+      "last": "2026-11-11",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 286,
+      "notes": [
+        "NY Fed operations in tests/fixtures_history/nyfed/rp_results_2003_onward.json by type and term: Repo / Overnight 3344; Repo / Term 807; Reverse Repo / Overnight 3396; Reverse Repo / Term 44 (7591 in all); only 'Reverse Repo / Overnight' enters the stock",
+        "541 of 1246 Wednesday stocks are 0 (no overnight operation outstanding); the first non-zero Wednesday is 2003-03-19",
+        "months with fewer than 4 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 4,
+      "role": "input",
+      "route_url": "https://markets.newyorkfed.org/api/rp/results/search.json?startDate=2003-01-01&endDate=2026-11-17&operationType=reverserepo",
+      "series_id": "us_on_rrp",
+      "time_basis": "wednesday_level",
+      "unit": "US dollars"
+    },
+    {
+      "copyright_tag": "no copyright tag on the response; the NY Fed terms of use permit use with source identifiers kept (docs/SOURCES.md, Terms of use, NY Fed)",
+      "count": 3378,
+      "documented_gaps": [],
+      "first": "2003-02-07",
+      "frequency": "daily",
+      "input_id": "us_on_rrp",
+      "last": "2026-11-17",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 185,
+      "notes": [
+        "NY Fed operations in tests/fixtures_history/nyfed/rp_results_2003_onward.json by type and term: Repo / Overnight 3344; Repo / Term 807; Reverse Repo / Overnight 3396; Reverse Repo / Term 44 (7591 in all); only 'Reverse Repo / Overnight' enters the stock",
+        "operation-day totals are sparse by construction: 101 months from 2003-01 to 2026-11 have no overnight operation, so they have no row here"
+      ],
+      "observations_per_month_min": 0,
+      "role": "variant",
+      "route_url": "https://markets.newyorkfed.org/api/rp/results/search.json?startDate=2003-01-01&endDate=2026-11-17&operationType=reverserepo",
+      "series_id": "us_on_rrp_opdays",
+      "time_basis": "operation_day_total",
+      "unit": "US dollars"
+    },
+    {
+      "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel20_wdtgal_recent.json)",
+      "count": 1248,
+      "documented_gaps": [],
+      "first": "2002-12-18",
+      "frequency": "weekly",
+      "input_id": "us_tga",
+      "last": "2026-11-11",
+      "missing_months_needed": [],
+      "months_covered_from_2003_01": 286,
+      "notes": [
+        "months with fewer than 4 observation(s) are missing; the last month (2026-11) is the edge of the pull"
+      ],
+      "observations_per_month_min": 4,
+      "role": "input",
+      "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=WDTGAL",
+      "series_id": "us_tga",
+      "time_basis": "wednesday_level",
+      "unit": "Millions of U.S. Dollars"
+    }
+  ],
+  "requests": {
+    "by_family": {
+      "boj": 3,
+      "ecb": 3,
+      "fred": 12,
+      "nyfed": 1
+    },
+    "cap": 300,
+    "phase_total": 19,
+    "share_limit": 41,
+    "total": 19
+  },
+  "stop_rule": {
+    "reasons": [],
+    "triggered": false
+  },
+  "vintage": "current vintage"
+}
