@@ -1,7 +1,7 @@
 [project]
 name = "gli-phase0-research"
 version = "0.0.0"
-description = "Brief phase 0 smoke-test tooling (recorder, scrub check, probes). Not the gli service package."
+description = "Brief phase 0 and phase 1 research tooling (recorder, scrub check, probes, notebook prototype). Not the gli service package."
 requires-python = ">=3.12"
 dependencies = []
 
@@ -9,6 +9,12 @@ dependencies = []
 research = [
     "httpx==0.28.1",
     "httpx2==2.16.2",
+    "ipykernel==7.4.0",
+    "matplotlib==3.11.2",
+    "nbclient==0.11.0",
+    "nbformat==5.11.1",
+    "numpy==2.5.5",
+    "pandas==3.1.1",
     "pytest==9.2.0",
 ]
 
@@ -16,5 +22,8 @@ research = [
 package = false
 
 [tool.pytest.ini_options]
-testpaths = ["research/phase0/tests"]
-pythonpath = ["research/phase0"]
+testpaths = ["research/phase0/tests", "research/phase1/tests"]
+pythonpath = ["research/phase0", "research/phase1", "tests/oracle"]
+markers = [
+    "slow: long-running checks (notebook re-execution, trigger calibration); excluded by -m 'not slow'",
+]

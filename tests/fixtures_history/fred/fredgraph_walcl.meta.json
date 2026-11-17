@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 23434,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T20:29:18Z",
+  "headers": {
+    "cache-control": "public, max-age=542",
+    "content-disposition": "attachment; filename=\"WALCL.csv\"",
+    "content-length": "23434",
+    "content-type": "application/csv",
+    "date": "Tue, 17 Nov 2026 20:29:18 GMT",
+    "last-modified": "Thu, 12 Nov 2026 21:32:59 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fredgraph_walcl",
+  "request_form_keys": [],
+  "sha256": "9c9ae53f712d5e2f7ec4aa10d30450630e44b4440f307176756d64ffffac7b55",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=WALCL",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

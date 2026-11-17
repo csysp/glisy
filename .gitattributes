@@ -1,0 +1,7 @@
+methodology/*.toml -text
+methodology/*.sha256 -text
+research/phase1/preregistered.toml -text
+research/phase1/preregistered.toml.sha256 -text
+research/phase1/inputs/** -text
+tests/golden/** -text
+tests/fixtures_history/** -text
