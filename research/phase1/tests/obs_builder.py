@@ -46,6 +46,7 @@ _DAILY_RATES = {
     "DEXCHUS": (8.3, 0.001),  # CNY per USD
 }
 _MISSING_DAY_PROBABILITY = 0.015
+_MAX_MISSING_DAYS_PER_MONTH = 3  # across all rates, so every month keeps at least 17 usable weekdays
 
 
 def _first_of(month: str) -> date:
@@ -99,11 +100,15 @@ def build(seed, start="2002-12", end="2016-12"):
             records.append((series_id, month, _parsed(level, decimals)))
 
     weekdays = [d.isoformat() for d in _days(first, last) if d.weekday() < 5]
+    missing_days = {}  # month -> days on which at least one rate is empty
     for series_id, (level, vol) in _DAILY_RATES.items():
         for stamp in weekdays:
             level *= math.exp(rng.gauss(0.0, vol))
             if rng.random() < _MISSING_DAY_PROBABILITY:
-                continue  # an empty day: the walk goes on, the observation is absent
+                gaps = missing_days.setdefault(stamp[:7], set())
+                if stamp in gaps or len(gaps) < _MAX_MISSING_DAYS_PER_MONTH:
+                    gaps.add(stamp)
+                    continue  # an empty day: the walk goes on, the observation is absent
             records.append((series_id, stamp, _parsed(level, 4)))
 
     frame = pd.DataFrame.from_records(records, columns=["series_id", "obs_date", "value"])
