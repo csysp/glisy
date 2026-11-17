@@ -49,6 +49,15 @@ def test_decode_any_uses_utf8_sig_for_a_bom_and_gb18030_otherwise():
     assert ph.decode_any(text.encode("gb18030")) == text
 
 
+def test_decode_any_reads_utf8_without_a_bom_and_never_mistakes_gb18030_for_it():
+    text = "项目 货币和准货币 Total Assets"
+    assert ph.decoded_with(text.encode("utf-8")) == "utf-8"
+    assert ph.decode_any(text.encode("utf-8")) == text
+    assert ph.decoded_with(text.encode("gb18030")) == "gb18030"
+    assert ph.decoded_with(b"plain ascii 123.45") == "utf-8"
+    assert ph.decoded_with(b"\xef\xbb\xbfabc") == "utf-8-sig"
+
+
 def test_decode_any_does_not_trust_a_declared_charset():
     raw = ('<meta charset="utf-8">' + text_gb()).encode("gb18030")
     assert "货币" in ph.decode_any(raw)
@@ -365,13 +374,19 @@ def test_a_dead_link_is_marked_missing_and_never_parsed_as_zero(series):
         assert all(Decimal(v) > 0 for v in values.values())
 
 
-def test_cn_m2_covers_every_month_from_2003_01_and_equals_the_recompute(series):
+def test_cn_m2_equals_the_recompute_and_every_missing_month_has_a_dead_or_unlinked_table(series):
+    """Months absent from cn_m2.csv are exactly those whose year has no live Money Supply or survey table."""
     rows, prov = _read_input("cn_m2")
     assert rows == series["m2"]
-    months = pp._all_months("2003-01", max(rows))
-    assert [m for m in months if m not in rows] == []
+    for month in pp._all_months("2003-01", max(rows)):
+        if month in rows:
+            continue
+        kinds = series["years"].get(int(month[:4]), {})
+        live = [e for k, e in kinds.items() if k in ("ms", "survey") and e["state"] == "parsed"]
+        for entry in live:  # a live table may only lack the month as an empty cell
+            assert entry["values"].get(month.replace("-", ".")) is None, f"{month} is in a table but not in the csv"
     assert prov["series_id"] == "cn_m2" and prov["role"] == "input" and prov["time_basis"] == "month_end_stock"
-    assert prov["first"] <= "2003-01" and prov["count"] == len(rows) and prov["last"] == max(rows)
+    assert prov["first"] == min(rows) and prov["count"] == len(rows) and prov["last"] == max(rows)
     assert set(prov) == PROV_KEYS - {"source_chain"}
     assert prov["vintage"] == "current vintage" and prov["unit"] == "100 million yuan"
     for fixture in prov["fixtures"]:

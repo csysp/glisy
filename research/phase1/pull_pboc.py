@@ -54,7 +54,7 @@ BIS_FIXTURE = "cbta_cn_full"
 FIRST_MS_YEAR = 2002  # Money Supply tables
 FIRST_BS_YEAR = 2003  # Balance Sheet tables
 CHAIN_START = "2002-12"  # first month of the total-assets series (BIS covers it)
-PARTS = ("tracer", "years", "all")
+PARTS = ("tracer", "years", "all", "recheck")
 PBOC_UNIT = "100 million yuan"
 VINTAGE = "current vintage"
 PBOC_COPYRIGHT_TAG = (
@@ -176,8 +176,7 @@ class Puller:
 # -- parsing helpers --------------------------------------------------------
 
 
-def decoded_with(raw: bytes) -> str:
-    return "utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "gb18030"
+decoded_with = ph.decoded_with
 
 
 def month_key(period: str) -> str:
@@ -350,7 +349,7 @@ def record_table_facts(puller: Puller, name: str, fetched, series, label: str) -
             ),
             fixture=fetched.fixture,
             value_as_published=_quote(fetched.body, value),
-            encoding="utf-8" if encoding == "utf-8-sig" else encoding,
+            encoding="gb18030" if encoding == "gb18030" else "utf-8",
             period=period,
             decoded_with=encoding,
         )
@@ -514,6 +513,42 @@ def part_years(puller: Puller) -> int:
     puller.bis(BIS_FIXTURE, BIS_URL, "csv")
     result = write_inputs()
     print(result)
+    return 0
+
+
+RECHECKS = (("ms_2008", 2008), ("ms_2005", 2005), ("ms_2013", 2013))
+
+
+def part_recheck(puller: Puller) -> int:
+    """Fetch a few dead links (and one live control) once more under new names.
+
+    Why: the Phase 2 research saw HTTP 200 for the 2005 and 2013 Money Supply links that
+    came back 404 in the ``years`` pull. The control (2008, live in the tracer) shows whether
+    the host changed behaviour in between. Each re-fetch is one counted request; the
+    first result stays recorded, nothing is overwritten and no URL is varied.
+    """
+    for name, year in RECHECKS:
+        first = load_recorded("pboc", name)
+        if first is None:
+            print(f"recheck skipped: {name} was never fetched")
+            continue
+        again = puller.pbc(f"recheck_{name}", first.url, "htm")
+        puller.once(
+            "pboc",
+            "fact",
+            f"recheck_{name}_outcome",
+            statement=(
+                f"Re-fetch of {first.url}: first pull HTTP {first.status} ({len(first.body)} bytes) at "
+                f"{first.headers.get('date')}, second pull HTTP {again.status} ({len(again.body)} bytes) "
+                f"at {again.headers.get('date')}"
+            ),
+            fixture=again.fixture,
+            value_as_published=None,
+            first_status=first.status,
+            second_status=again.status,
+            year=year,
+        )
+        print(f"recheck {name}: first {first.status}, second {again.status} ({len(again.body)} bytes)")
     return 0
 
 
@@ -799,6 +834,8 @@ def main(argv=None) -> int:
                     return code
             if args.part in ("years", "all"):
                 return part_years(puller)
+            if args.part == "recheck":
+                return part_recheck(puller)
             return 0
     except ShareExceeded as exc:
         print(f"STOP: request share exceeded ({exc})")

@@ -1,0 +1,33 @@
+{
+  "construction": "PBOC Money Supply tables, one table per year, row 货币和准货币 (M2), values as published; Table per year: 2008=ms, 2015=ms, 2016=ms, 2017=ms, 2018=ms, 2019=ms, 2020=ms, 2021=ms, 2022=ms, 2023=ms, 2024=ms, 2025=ms, 2026=ms",
+  "copyright_tag": "no licence or terms for statistics stated on www.pbc.gov.cn; use per owner K28 and K29",
+  "count": 154,
+  "first": "2008-01",
+  "fixtures": [
+    "tests/fixtures_history/pboc/ms_2008.htm",
+    "tests/fixtures_history/pboc/ms_2015.htm",
+    "tests/fixtures_history/pboc/ms_2016.htm",
+    "tests/fixtures_history/pboc/ms_2017.htm",
+    "tests/fixtures_history/pboc/ms_2018.htm",
+    "tests/fixtures_history/pboc/ms_2019.htm",
+    "tests/fixtures_history/pboc/ms_2020.htm",
+    "tests/fixtures_history/pboc/ms_2021.htm",
+    "tests/fixtures_history/pboc/ms_2022.htm",
+    "tests/fixtures_history/pboc/ms_2023.htm",
+    "tests/fixtures_history/pboc/ms_2024.htm",
+    "tests/fixtures_history/pboc/ms_2025.htm",
+    "tests/fixtures_history/pboc/ms_2026.htm"
+  ],
+  "flags": [],
+  "frequency": "monthly",
+  "input_id": "cn_m2",
+  "last": "2026-10",
+  "missing_values_skipped": 2,
+  "role": "input",
+  "route_url": "https://www.pbc.gov.cn/diaochatongjisi/116219/116319/index.html",
+  "series_id": "cn_m2",
+  "source": "People's Bank of China Money Supply tables (www.pbc.gov.cn)",
+  "time_basis": "month_end_stock",
+  "unit": "100 million yuan",
+  "vintage": "current vintage"
+}

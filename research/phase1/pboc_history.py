@@ -8,7 +8,8 @@ year and listing pages, never from a table body (T-2-09).
 This module extends ``research/phase0/parse_pboc.py`` by import and never edits
 it. It adds what the history needs and Phase 0 did not meet:
 
-* pages saved as UTF-8 with a byte-order mark (the 2003 to 2013 files);
+* pages saved as UTF-8 with a byte-order mark (the 2003 to 2013 files) or without one
+  (the 2017 files, WPS Office export);
 * the ``报表项目`` header cell (2003 monetary survey, 2008 balance sheet);
 * the 2003 M2 label, one bilingual cell with no ``（M2）``;
 * the old path prefix ``/eportal/fileDir/defaultCurSite/resource/cms/`` and the
@@ -51,11 +52,26 @@ _BOM = b"\xef\xbb\xbf"
 _YEAR_ANCHOR_RE = re.compile(r"^(\d{4})年统计数据")
 
 
-def decode_any(raw: bytes) -> str:
-    """UTF-8 with BOM when the bytes start EF BB BF, otherwise gb18030 (never a declared charset)."""
+def decoded_with(raw: bytes) -> str:
+    """The codec ``decode_any`` uses for ``raw``: utf-8-sig, utf-8 or gb18030.
+
+    A BOM means utf-8-sig. Without one, bytes that are strictly valid UTF-8 are UTF-8
+    (the 2017 tables, written by WPS Office, are UTF-8 without a BOM; pure ASCII also
+    lands here and decodes the same either way); everything else is gb18030, the
+    superset of the declared gb2312. The charset a page declares is never trusted.
+    """
     if raw.startswith(_BOM):
-        return raw.decode("utf-8-sig")
-    return raw.decode("gb18030")
+        return "utf-8-sig"
+    try:
+        raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return "gb18030"
+    return "utf-8"
+
+
+def decode_any(raw: bytes) -> str:
+    """Decode a PBOC page: BOM then utf-8-sig, strictly valid UTF-8 then utf-8, else gb18030."""
+    return raw.decode(decoded_with(raw))
 
 
 def parse_table_any(raw: bytes) -> dict:
