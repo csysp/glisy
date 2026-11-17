@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 11419,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "treasury",
+  "fetched_utc": "2026-11-17T13:53:20Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "1190",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 13:53:20 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "ocb_recent",
+  "request_form_keys": [],
+  "sha256": "25a4a49887316c305cb1446ffa1635a89e7672cb52f12c7061816613fbb19005",
+  "status": 200,
+  "url": "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/dts/operating_cash_balance?sort=-record_date&page[size]=20&format=json",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}
