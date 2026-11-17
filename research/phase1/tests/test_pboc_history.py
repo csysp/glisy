@@ -287,3 +287,131 @@ def test_the_tracer_evidence_has_a_cross_check_record():
 def test_bis_times_10_is_exact_decimal():
     assert pp.bis_times_10("5233.655") == "52336.550"
     assert pp.bis_times_10("3534.98") == "35349.80"
+
+
+# -- every year: discovery, dead links, chains (Task 2) ------------------------
+
+INPUTS = ROOT / "research" / "phase1" / "inputs"
+PROV_KEYS = {
+    "series_id", "input_id", "role", "source", "route_url", "fixtures", "unit", "frequency",
+    "time_basis", "first", "last", "count", "missing_values_skipped", "flags", "copyright_tag",
+    "construction", "vintage", "source_chain",
+}
+
+
+def _evidence(family):
+    path = ROOT / "research" / "phase1" / "evidence" / f"{family}.jsonl"
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def _read_input(series_id):
+    raw = (INPUTS / f"{series_id}.csv").read_bytes()
+    assert not raw.startswith(b"\xef\xbb\xbf") and b"\r" not in raw
+    lines = raw.decode("utf-8").split("\n")
+    assert lines[0] == "obs_date,value" and lines[-1] == ""
+    rows = [tuple(x.split(",")) for x in lines[1:-1]]
+    assert all(len(r) == 2 and r[1] != "" for r in rows), f"{series_id}: blank value"
+    assert [r[0] for r in rows] == sorted({r[0] for r in rows}), f"{series_id}: unsorted or repeated dates"
+    prov = json.loads((INPUTS / f"{series_id}.provenance.json").read_text(encoding="utf-8"))
+    return dict(rows), prov
+
+
+@pytest.fixture(scope="module")
+def series():
+    return pp.build_series()
+
+
+def test_every_fixture_url_passes_the_allowlist():
+    for sidecar in sorted(PBOC.glob("*.meta.json")):
+        url = json.loads(sidecar.read_text(encoding="utf-8"))["url"]
+        assert ph.allowed_history_url(url), f"{sidecar.name}: {url} is not an allowed URL"
+    bis_url = json.loads((BIS / "cbta_cn_full.meta.json").read_text(encoding="utf-8"))["url"]
+    assert bis_url == pp.BIS_URL
+
+
+def test_the_request_share_is_within_110():
+    calls = [r for fam in ("pboc", "bis") for r in _evidence(fam) if r["kind"] == "call"]
+    assert len(calls) <= pp.SHARE_LIMIT
+    assert len({(r["family"], r["name"]) for r in calls}) == len(calls), "a page was fetched twice"
+
+
+def test_every_year_from_2002_has_a_year_page_and_a_recorded_outcome_per_table(series):
+    years = pp.fixture_dir("pboc")
+    latest = max(series["years"])
+    assert latest >= 2026
+    notes = {(r["kind"], r["name"]) for r in _evidence("pboc")}
+    for year in range(pp.FIRST_MS_YEAR, latest + 1):
+        assert (years / f"year_{year}.meta.json").is_file(), f"year page {year} not recorded"
+        assert ("fact", f"year_{year}_located") in notes, f"year {year}: located fact missing"
+        entry = series["years"].get(year, {})
+        if year >= pp.FIRST_BS_YEAR:
+            outcome = "bs" in entry or ("not_run", f"bs_{year}_not_linked") in notes
+            assert outcome, f"{year}: Balance Sheet has neither a fixture nor a not-linked record"
+        ms_outcome = "ms" in entry or "survey" in entry or ("not_run", f"ms_{year}_not_linked") in notes
+        assert ms_outcome, f"{year}: Money Supply has neither a fixture nor a not-linked record"
+
+
+def test_a_dead_link_is_marked_missing_and_never_parsed_as_zero(series):
+    evidence = {(r["kind"], r["name"]) for r in _evidence("pboc")}
+    for year, kinds in series["years"].items():
+        for kind, entry in kinds.items():
+            if entry["state"] == "dead":
+                assert ("fact", f"{kind}_{year}_missing") in evidence
+                assert "values" not in entry
+            else:
+                assert 1 <= len(entry["periods"]) <= 12
+                assert all(p.startswith(f"{year}.") for p in entry["periods"]), f"{kind}_{year}: foreign periods"
+    for values in (series["m2"], series["pboc_assets"]):
+        assert all(Decimal(v) > 0 for v in values.values())
+
+
+def test_cn_m2_covers_every_month_from_2003_01_and_equals_the_recompute(series):
+    rows, prov = _read_input("cn_m2")
+    assert rows == series["m2"]
+    months = pp._all_months("2003-01", max(rows))
+    assert [m for m in months if m not in rows] == []
+    assert prov["series_id"] == "cn_m2" and prov["role"] == "input" and prov["time_basis"] == "month_end_stock"
+    assert prov["first"] <= "2003-01" and prov["count"] == len(rows) and prov["last"] == max(rows)
+    assert set(prov) == PROV_KEYS - {"source_chain"}
+    assert prov["vintage"] == "current vintage" and prov["unit"] == "100 million yuan"
+    for fixture in prov["fixtures"]:
+        assert (ROOT / fixture).is_file()
+
+
+def test_cn_pboc_assets_takes_the_pboc_value_else_bis_times_10(series):
+    rows, prov = _read_input("cn_pboc_assets")
+    pboc, bis10 = series["pboc_assets"], {m: pp.bis_times_10(v) for m, v in series["bis"].items()}
+    last_pboc = max(pboc)
+    expected = {}
+    for month in pp._all_months("2002-12", last_pboc):
+        if month in pboc:
+            expected[month] = (pboc[month], "pboc_table")
+        elif month in bis10:
+            expected[month] = (bis10[month], "bis")
+    assert rows == {m: v for m, (v, _s) in expected.items()}
+    assert prov["source_chain"] == {m: s for m, (_v, s) in expected.items()}
+    assert set(prov) == PROV_KEYS and set(prov["source_chain"].values()) <= {"pboc_table", "bis"}
+    bis_months = sorted(m for m, s in prov["source_chain"].items() if s == "bis")
+    assert [f["obs_date"] for f in prov["flags"]] == bis_months
+    assert all(f["flag"] == "bis_backfill" for f in prov["flags"])
+    assert prov["first"] == "2002-12" and prov["last"] == last_pboc and prov["count"] == len(rows)
+
+
+def test_cn_pboc_assets_bis_is_bis_where_bis_covers_else_pboc(series):
+    rows, prov = _read_input("cn_pboc_assets_bis")
+    bis10 = {m: pp.bis_times_10(v) for m, v in series["bis"].items()}
+    bis_last = max(bis10)
+    assert prov["role"] == "variant" and prov["input_id"] == "cn_pboc_assets"
+    for month, value in rows.items():
+        if month <= bis_last and month in bis10:
+            assert value == bis10[month] and prov["source_chain"][month] == "bis"
+        else:
+            assert value == series["pboc_assets"][month] and prov["source_chain"][month] == "pboc_table"
+    assert max(rows) == max(series["pboc_assets"])
+
+
+def test_the_two_chains_agree_to_rounding_where_both_sources_exist(series):
+    common = sorted(set(series["pboc_assets"]) & set(series["bis"]))
+    assert common, "no common month between the PBOC tables and BIS"
+    worst = pp.max_relative_difference(series["pboc_assets"], series["bis"], common)
+    assert worst < Decimal("1e-5"), f"PBOC and BIS x10 differ by {worst}"
