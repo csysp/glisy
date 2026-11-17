@@ -50,8 +50,8 @@
     "security_asvs_level": 1,
     "security_block_on": "high",
     "_auto_chain_active": true,
-    "build_command": "uv run --group research python -m compileall -q research/phase0",
-    "test_command": "uv run --group research pytest research/phase0/tests -q && uv run --group research python -I research/phase0/scrub_check.py"
+    "build_command": "uv run --group research python -m compileall -q research/phase0 research/phase1",
+    "test_command": "uv run --group research pytest -q -m \"not slow\" && uv run --group research python -I research/phase0/scrub_check.py"
   },
   "ship": {
     "pr_body_sections": [

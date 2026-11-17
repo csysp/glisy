@@ -3,7 +3,7 @@
 Usage (from the repository root)::
 
     uv run --group research python -I research/phase0/scrub_check.py [--tokens-only]
-        [--allowlist PATH] [--families NAMES] [PATH ...]
+        [--allowlist PATH] [--families NAMES] [--history-families NAMES] [PATH ...]
 
 Scans raw bytes for three patterns:
 
@@ -30,11 +30,24 @@ fixture BODY (never for a ``.meta.json`` sidecar URL or an evidence field):
 * the main file (``research/phase0/scrub_allowlist.txt``) may name any fixture
   body under ``tests/fixtures/``;
 * a per-family file ``research/phase0/scrub_allowlist.d/<family>.txt`` may name
-  only a fixture body under ``tests/fixtures/<family>/``.
+  only a fixture body under ``tests/fixtures/<family>/``;
+* a brief phase 1 per-family file ``research/phase1/scrub_allowlist.d/<family>.txt``
+  may name only a fixture body under ``tests/fixtures_history/<family>/`` (never a
+  ``.meta.json`` sidecar, never another family's body, K39, T-2-02).
 
 Any other entry is reported as ``BAD-ALLOWLIST <file> line=<n>`` and fails the run.
-With ``--families`` only the named families' files are read, so one plan's gate is
-never decided by another plan's allowlist file.
+With ``--families`` only the named families' files in the first directory are read,
+and with ``--history-families`` only the named families' files in the second, so one
+plan's gate is never decided by another plan's allowlist file. A run with neither
+flag reads every file in both directories.
+
+History roots (brief phase 1, K39)
+----------------------------------
+``--history-families NAMES`` mirrors ``--families`` against ``tests/fixtures_history/``
+and ``research/phase1/evidence/``. A run with no arguments at all also scans
+``tests/fixtures_history``, ``research/phase1/evidence``, ``research/phase1/inputs``,
+``research/phase1/results``, ``research/phase1/notebooks``, ``tests/golden`` and
+``methodology`` (only the ones that exist).
 
 Standard library only; research tooling, not the ``gli`` package (D-08).
 """
@@ -54,11 +67,24 @@ BEARER = b"Bearer "
 
 PATTERNS = ("token32", "api_key_eq", "bearer")
 
-DEFAULT_PATHS = ("tests/fixtures", "research/phase0/evidence")
+DEFAULT_PATHS = (
+    "tests/fixtures",
+    "research/phase0/evidence",
+    "tests/fixtures_history",
+    "research/phase1/evidence",
+    "research/phase1/inputs",
+    "research/phase1/results",
+    "research/phase1/notebooks",
+    "tests/golden",
+    "methodology",
+)
 DEFAULT_ALLOWLIST = "research/phase0/scrub_allowlist.txt"
 ALLOWLIST_DIR = "research/phase0/scrub_allowlist.d"
 FIXTURES = "tests/fixtures"
 EVIDENCE = "research/phase0/evidence"
+HISTORY_FIXTURES = "tests/fixtures_history"
+HISTORY_EVIDENCE = "research/phase1/evidence"
+HISTORY_ALLOWLIST_DIR = "research/phase1/scrub_allowlist.d"
 
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,80}$")
 
@@ -99,10 +125,12 @@ def iter_files(path: Path):
         yield path
 
 
-def read_allowlist(path: Path, owner: str | None):
+def read_allowlist(path: Path, owner: str | None, root: str = FIXTURES):
     """Parse one allowlist file.
 
     ``owner`` is the family the file belongs to, or ``None`` for the main file.
+    ``root`` is the fixture root the file may name bodies under (``tests/fixtures``,
+    or ``tests/fixtures_history`` for a brief phase 1 file).
     Returns ``(entries, bad_lines)``; entries is a set of
     ``(relative path, pattern, sha256)`` for valid lines only.
     """
@@ -110,7 +138,7 @@ def read_allowlist(path: Path, owner: str | None):
     bad: list[int] = []
     if not path.is_file():
         return entries, bad
-    prefix = f"{FIXTURES}/{owner}/" if owner else f"{FIXTURES}/"
+    prefix = f"{root}/{owner}/" if owner else f"{root}/"
     for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -139,11 +167,16 @@ def main(argv=None) -> int:
     parser.add_argument("--tokens-only", action="store_true", help="check only the 32-character token pattern")
     parser.add_argument("--allowlist", help=f"main allowlist file (default {DEFAULT_ALLOWLIST})")
     parser.add_argument("--families", help="comma-separated families to scan instead of the default paths")
+    parser.add_argument(
+        "--history-families",
+        help="comma-separated brief phase 1 history families (tests/fixtures_history and research/phase1/evidence)",
+    )
     parser.add_argument("paths", nargs="*", help="files or directories to scan")
     args = parser.parse_args(argv)
 
     families = [f.strip() for f in (args.families or "").split(",") if f.strip()]
-    for name in families:
+    history_families = [f.strip() for f in (args.history_families or "").split(",") if f.strip()]
+    for name in families + history_families:
         if not _valid_name(name):
             print(f"scrub check: invalid family name {name!r}", file=sys.stderr)
             return 2
@@ -155,16 +188,21 @@ def main(argv=None) -> int:
             print(f"scrub check: path does not exist: {raw}", file=sys.stderr)
             return 2
         targets.append(path)
-    for name in families:
-        found = False
-        for candidate in (Path(FIXTURES) / name, Path(EVIDENCE) / f"{name}.jsonl"):
-            if candidate.exists():
-                targets.append(candidate)
-                found = True
-        if not found:
-            print(f"scrub check: no fixtures or evidence for family: {name}", file=sys.stderr)
-            return 2
-    if not families and not args.paths:
+    for names, fixtures_root, evidence_root in (
+        (families, FIXTURES, EVIDENCE),
+        (history_families, HISTORY_FIXTURES, HISTORY_EVIDENCE),
+    ):
+        for name in names:
+            found = False
+            for candidate in (Path(fixtures_root) / name, Path(evidence_root) / f"{name}.jsonl"):
+                if candidate.exists():
+                    targets.append(candidate)
+                    found = True
+            if not found:
+                print(f"scrub check: no fixtures or evidence for family: {name}", file=sys.stderr)
+                return 2
+    scoped = bool(families or history_families)
+    if not scoped and not args.paths:
         targets = [Path(p) for p in DEFAULT_PATHS if Path(p).exists()]
 
     if args.allowlist:
@@ -177,14 +215,17 @@ def main(argv=None) -> int:
 
     allowed: set[tuple[str, str, str]] = set()
     bad_total = 0
-    allowlists: list[tuple[Path, str | None]] = [(main_path, None)]
-    directory = Path(ALLOWLIST_DIR)
-    if families:
-        allowlists += [(directory / f"{name}.txt", name) for name in families]
-    elif directory.is_dir():
-        allowlists += [(p, p.stem) for p in sorted(directory.glob("*.txt"))]
-    for path, owner in allowlists:
-        entries, bad = read_allowlist(path, owner)
+    allowlists: list[tuple[Path, str | None, str]] = [(main_path, None, FIXTURES)]
+    for directory, root, names in (
+        (Path(ALLOWLIST_DIR), FIXTURES, families),
+        (Path(HISTORY_ALLOWLIST_DIR), HISTORY_FIXTURES, history_families),
+    ):
+        if names:
+            allowlists += [(directory / f"{name}.txt", name, root) for name in names]
+        elif not scoped and directory.is_dir():
+            allowlists += [(p, p.stem, root) for p in sorted(directory.glob("*.txt"))]
+    for path, owner, root in allowlists:
+        entries, bad = read_allowlist(path, owner, root)
         allowed |= entries
         for number in bad:
             print(f"BAD-ALLOWLIST {_relpath(path)} line={number}")
