@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# GSD executor worktrees (scratch, removed after each wave)
+.claude/worktrees/
