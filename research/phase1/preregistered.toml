@@ -1,0 +1,362 @@
+# Pre-registered rules for gate G2 (brief phase 1, notebook prototype).
+#
+# Committed BEFORE any liqindex module, notebook, results file or golden exists
+# (CONTEXT D-14; RESEARCH section 8, pitfall 12). The commit order is tested from
+# git history by research/phase1/tests/test_prereg_order.py (V-13), and the SHA-256
+# of this file's bytes sits beside it in preregistered.toml.sha256. Every later
+# edit to this file must itself precede the first commit that adds any of those
+# files; after that the file is not edited. A change of rule after the first look
+# is not allowed (D-05, D-30): it would be a new pre-registration with the reason
+# recorded in docs/DECISIONS.md, reported at G2 as such.
+#
+# Numbers come from CONTEXT D-10, D-14, D-15, D-18, D-30, D-33 and from
+# 02-RESEARCH.md sections 3.3, 3.4, 4.1, 4.3, 6.1, 6.2, 11.2 and 11.3. The
+# research simulation behind the band rule used one standardisation stage on a
+# stationary null, so its rates are leads, not results; the real-pipeline
+# calibration below is what decides whether the rule is usable.
+#
+# The dollar pillar is the "synthetic dollar index" (D8).
+# Nothing in this file is applied to the frozen index: variants and diagnostics
+# are reported, never adopted (D-05).
+
+[meta]
+title = "Gate G2 pre-registered rules, GLI v1.0 notebook prototype"
+committed_before = "any liqindex module, notebook, results file or golden; D-14"
+vintage = "current vintage"
+print_span = "2014-01 to history_end, the last month in which every frozen input has a complete value; N is reported with every statistic"
+growth_span = "2004-01 to history_end"
+
+[expected_band_shares]
+# Under the standard-normal reading the headline is uniform on 0 to 100, so the
+# expected shares are the band widths (D-15): 16, 15, 38, 15, 16 percent.
+bands = ["Crunch", "Tightening", "Neutral", "Expanding", "Abundant"]
+shares = [0.16, 0.15, 0.38, 0.15, 0.16]
+edges = [16.0, 31.0, 69.0, 84.0]
+edge_rule = "lower-inclusive"
+
+[band_trigger]
+# "Far from 16/15/38/15/16" (D-14a, D-30). RESEARCH 6.1 shows a bare bootstrap
+# interval rule is badly miscalibrated (false-trigger rate 0.33 to 0.73 on a
+# stationary index) and so it is NOT the trigger; the surrogate test is.
+statistic = "tv_distance"
+statistic_definition = "0.5 times the sum over the five bands of the absolute difference between the realised share and the expected share"
+null = "multivariate phase-randomised surrogates of x1, x2, x3 over 2004-02 to history_end (119 + N months), the same uniform phases for all three columns, phase 0 at frequency 0 and at the Nyquist frequency when the length is even"
+pipeline = "the full two-stage pipeline of the frozen methodology on each surrogate"
+surrogates = 2000
+seed = 20261117
+rng = "stdlib random.Random(seed).random(); phases drawn in frequency order, surrogate after surrogate"
+max_count = 99
+rule = "met iff count(tv_star >= tv_obs) <= max_count, i.e. Monte Carlo p = (1 + count) / (1 + surrogates) <= 0.05, i.e. tv_obs exceeds the 95th percentile of the surrogate distances"
+wording_not_met = "not detectably far from 16/15/38/15/16"
+wording_never = "the bands are fine"
+# Twelve years of data carry little power (RESEARCH 6.1: at an AR(1) rho of 0.9
+# a correct index shows a Crunch share anywhere from about 0.03 to 0.33), which
+# is why "not met" is worded as "not detectably far" and never as "fine".
+
+[band_trigger.calibration]
+# A test on fresh stationary data through the REAL pipeline, run in plan 02-09
+# before the first look at real index values (D-30, V-19).
+process = "three independent stationary Gaussian AR(1) columns with unit innovation variance, burn-in 200, innovations from random.Random(seed).gauss(0.0, 1.0)"
+rho = [0.5, 0.9]
+reps = 300
+surrogates_per_rep = 199
+max_count_per_rep = 9
+seed = 20261118
+length = "119 + N, N from the inputs before any index value is computed"
+max_rejection_rate = 0.09
+pipeline = "the real liqindex standardise, composite, second stage and band stages (plan 02-09), never a stand-in"
+# Alternative rule, committed now so nothing is chosen after the first look:
+# a stricter count threshold with the same surrogates. It is used only if the
+# calibration of the main rule fails.
+on_failure = "if the rate at either rho exceeds 0.09, the band trigger uses fallback_max_count; calibration is rerun once at that level (fallback_max_count_per_rep) with the same seeds and both rates are reported; if a rate still exceeds 0.09 the band-trigger verdict is reported as not determinable and only the descriptive intervals are shown"
+fallback_max_count = 49
+fallback_max_count_per_rep = 4
+
+[band_intervals]
+# Descriptive only (D-15). A block bootstrap, not a binomial interval, because
+# about 150 prints are overlapping and autocorrelated: neighbouring months share
+# eleven of twelve monthly changes of the 12-month growth leg, so block length 12.
+method = "moving block bootstrap of the five band indicators over the print months"
+block_length = 12
+resamples = 10000
+seed = 20261119
+blocks = "ceil(N / block_length) overlapping blocks per resample, start uniform on 0 to N - block_length, denominator blocks * block_length"
+interval = "numpy.percentile default method at 2.5 and 97.5"
+sensitivity_block_lengths = [6, 24]
+status = "descriptive only; anti-conservative for five dependent shares; never decides the trigger"
+
+[correlation_trigger]
+# D-14b, D-30. The report's trigger for pillars 1 and 2 correlating above about 0.8.
+statistic = "Pearson r between z1(t) and z2(t), the current-window pillar z at t, over the print months"
+threshold = 0.80
+rule = "met iff r > threshold (strict, point estimate)"
+interval = "moving block bootstrap of month pairs, block 12, 10000 resamples, seed 20261120, percentiles 2.5 and 97.5"
+also_report = ["r(x1, x2) over 2004-01 to history_end with the same interval", "r(z1, z3)", "r(z2, z3)"]
+
+[g2_response]
+# The report's prescribed responses are proposed at G2, never applied (D-05).
+correlation_met = "propose shifting weights toward 35/30/35"
+band_met = "propose replacing band edges with empirical percentiles"
+rule = "propose at G2 and wait for the owner; nothing is adopted in this phase (D-05)"
+
+[variants]
+# D-10. Every variant is a reported alternative; none is adopted (D-05).
+# Variants with their own second stage use their own composite, median and MAD
+# (RESEARCH 4.2): a variant never reuses the frozen run's yardstick.
+compare_on = ["months common with the frozen run", "the variant's own span"]
+metrics = [
+  "N",
+  "first and last print",
+  "band shares",
+  "tv_distance",
+  "r(z1, z2)",
+  "mean absolute headline difference against frozen on common months",
+  "maximum absolute headline difference",
+  "share of common months in a different band",
+]
+rule = "variants are reported, never adopted (D-05)"
+
+[[variants.grid]]
+id = "norm_robust_z"
+family = "normalisation"
+frozen = true
+definition = "median and 1.4826 times MAD over the window, z clipped at 3, normal CDF (frozen)"
+
+[[variants.grid]]
+id = "norm_plain_z"
+family = "normalisation"
+frozen = false
+definition = "window mean and population standard deviation (ddof 0), same clip, same two stages"
+
+[[variants.grid]]
+id = "norm_percentile"
+family = "normalisation"
+frozen = false
+definition = "mid-rank percentile (count(v < x) + 0.5 count(v == x)) / n in place of Phi(z); second stage the same rank on C"
+
+[[variants.grid]]
+id = "window_120"
+family = "window"
+frozen = true
+definition = "120 months ending at t, inclusive of t (frozen)"
+
+[[variants.grid]]
+id = "window_60"
+family = "window"
+frozen = false
+definition = "60 months ending at t; prints exist from 2008-12 at the earliest"
+
+[[variants.grid]]
+id = "window_180"
+family = "window"
+frozen = false
+definition = "180 months ending at t; prints exist from 2018-12 at the earliest, so 2014 to 2018 cannot be covered"
+
+[[variants.grid]]
+id = "window_expanding"
+family = "window"
+frozen = false
+definition = "expanding window from 2004-01 (the first growth month), at least 120 values"
+
+[[variants.grid]]
+id = "growth_blend"
+family = "growth"
+frozen = true
+definition = "legs (weight, annualisation, lag) = (0.5, 2, 6) and (0.5, 1, 12) (frozen)"
+
+[[variants.grid]]
+id = "growth_6m"
+family = "growth"
+frozen = false
+definition = "single leg (1.0, 2, 6)"
+
+[[variants.grid]]
+id = "growth_12m"
+family = "growth"
+frozen = false
+definition = "single leg (1.0, 1, 12)"
+
+[[variants.grid]]
+id = "growth_3m"
+family = "growth"
+frozen = false
+definition = "single leg (1.0, 4, 3)"
+
+[[variants.grid]]
+id = "weights_40_35_25"
+family = "weights"
+frozen = true
+definition = "pillar weights 0.40, 0.35, 0.25 (frozen)"
+
+[[variants.grid]]
+id = "weights_45_35_20"
+family = "weights"
+frozen = false
+definition = "pillar weights 0.45, 0.35, 0.20, same clipped z, separate second stage"
+
+[[variants.grid]]
+id = "weights_equal"
+family = "weights"
+frozen = false
+definition = "equal pillar weights, same clipped z, separate second stage"
+
+[[variants.grid]]
+id = "split_50_50"
+family = "pillar1_split"
+frozen = true
+definition = "x1 = 0.5 g(F) + 0.5 g(R), the US leg and the foreign central bank balance sheets weighted evenly (frozen)"
+
+[[variants.grid]]
+id = "split_dollar_sum"
+family = "pillar1_split"
+frozen = false
+definition = "x1 = g(F + R), growth of the plain dollar sum of the US and foreign balance sheets"
+
+[[variants.grid]]
+id = "split_us_only"
+family = "pillar1_split"
+frozen = false
+definition = "x1 = g(F), the US leg only"
+
+[[variants.grid]]
+id = "clip_3"
+family = "clip"
+frozen = true
+definition = "clip z and Z at plus or minus 3 (frozen)"
+
+[[variants.grid]]
+id = "clip_none"
+family = "clip"
+frozen = false
+definition = "no clipping at either stage"
+
+[[variants.grid]]
+id = "stocks_as_published"
+family = "month_end_stocks"
+frozen = true
+definition = "month-end stocks as published (frozen)"
+
+[[variants.grid]]
+id = "stocks_two_month_mean"
+family = "month_end_stocks"
+frozen = false
+definition = "ea_m2, jp_boj_assets, cn_pboc_assets and cn_m2 use the mean of the current and the previous month-end"
+
+[[variants.grid]]
+id = "jp_m2_m2cds"
+family = "japan_m2_2003"
+frozen = true
+definition = "BOJ M2+CDs published values for 2003-01 to 2003-03, flagged definition_step (frozen, D-26; a working reading, K33 stays open for the owner)"
+
+[[variants.grid]]
+id = "jp_m2_no_splice"
+family = "japan_m2_2003"
+frozen = false
+definition = "definition_step months dropped; first computable print 2014-03; N reported"
+
+[[variants.grid]]
+id = "cn_assets_pboc_else_bis"
+family = "china_assets"
+frozen = true
+definition = "PBOC table value where the PBOC Chinese site has the month, otherwise BIS WS_CBTA converted to the PBOC unit (frozen, D-25)"
+
+[[variants.grid]]
+id = "cn_assets_bis_spliced"
+family = "china_assets"
+frozen = false
+definition = "BIS for every month it covers"
+
+[[variants.grid]]
+id = "dollar_synthetic"
+family = "dollar_pillar"
+frozen = true
+definition = "the synthetic dollar index built from the six-currency weights (frozen)"
+
+[[variants.grid]]
+id = "dollar_fed_broad"
+family = "dollar_pillar"
+frozen = false
+definition = "x3 = -g of the monthly mean of DTWEXBGS, run only if research/phase1/inputs/DTWEXBGS.csv exists, otherwise recorded as not run; compared on its own span from 2017-01"
+
+[[variants.grid]]
+id = "rrp_wednesday_stock"
+family = "on_rrp_rule"
+frozen = true
+definition = "ON RRP as a Wednesday stock from NY Fed overnight operations, monthly mean of Wednesday stocks (frozen, D-24)"
+
+[[variants.grid]]
+id = "rrp_opday_average"
+family = "on_rrp_rule"
+frozen = false
+definition = "monthly mean of operation-day totals, skipping days without operations (the K40 reported variant; K38 working reading)"
+
+[diagnostics]
+# D-18 and D-33. Every one is reported; thresholds are reporting flags, not
+# values applied to the calculation (D-05).
+
+[diagnostics.mad_floor]
+definition = "smallest 1.4826 times MAD per pillar over all windows ending at print months, and the share of windows below flag_threshold"
+flag_threshold = 0.002
+unit = "blended annualised log growth (0.2 percentage points)"
+rule = "a reporting flag, never a floor applied, D-05"
+
+[diagnostics.clip_share]
+definition = "share of print months with |z_i(t)| = 3 per pillar and with |Z(t)| = 3; share of clipped in-window z_i(s) over all windows"
+note = "|Z| = 3 corresponds to scores 0.135 and 99.865, which the displayed headline shows as 0.1 and 99.9"
+
+[diagnostics.effective_weights]
+definition = "per window EW_i = w_i cov(z_i, C) / var(C) over the 120 in-window values, population moments; report mean, minimum and maximum over print months"
+nominal = [0.40, 0.35, 0.25]
+moments = "population (ddof 0)"
+
+[diagnostics.distortion_2020]
+definition = "for each print month from 2020-03, the median and 1.4826 times MAD of each pillar over its window excluding the excluded months; log ratio of scale with and without; headline change when both stages use the excluded-window yardsticks; share of each window occupied by excluded months"
+exclude = ["2020-03", "2022-12"]
+exclude_kind = "inclusive month range"
+first_print_month = "2020-03"
+roll_off = "the roll-off around 2030 is outside the data and reported as not observable"
+
+[diagnostics.china_dominance]
+definition = "contribution of each region to g(M) and each bank to g(R) as level share at t-12 at 2025 FX times its growth; level shares of M and R; the headline with China removed from M and R and every stage recomputed"
+
+[diagnostics.seasonality]
+definition = "per M2 series the six-month leg 2 ln(L_t / L_t-6) over its growth span; R2 = between-month-of-year sum of squares over total sum of squares"
+list_separately = ["China January", "China February"]
+reason = "Chinese New Year timing"
+
+[diagnostics.steps]
+definition = "log changes within two months either side of each date, for the monthly series and the weekly assets series; no adjustment applied"
+euro_area = ["2015-01", "2023-01", "2026-01"]
+euro_area_series = ["ea_m2 monthly", "ea_eurosystem_assets weekly"]
+us_m2 = ["2020-04", "2020-07"]
+us_m2_kind = "inclusive month range (the May 2020 reclassification)"
+china_m2 = ["2011-10", "2018-01"]
+china_m2_note = "2011-10 housing-fund deposits; 2018-01 money-market-fund method (D-33)"
+pboc_assets = ["2017-01", "2021-08"]
+pboc_assets_note = "2017 net basis; August 2021 SDR allocation (D-33)"
+
+[diagnostics.robust_plain_ratio]
+definition = "1.4826 times MAD over population standard deviation, per pillar per window end"
+
+[diagnostics.mode_errors]
+definition = "pseudo-real-time flash on the first Monday of M+1 and nowcasts on each Monday of M against the official print of M, for every M from 2016-01 to history_end where ECB reference rates exist; mean, standard deviation, mean absolute error, 5th, 50th and 95th percentiles of score differences and band agreement share"
+first_month = "2016-01"
+percentiles = [5, 50, 95]
+
+[diagnostics.weight_sensitivity]
+definition = "share of print months flagged weight-sensitive"
+
+[diagnostics.legacy_level_check]
+definition = "D-11: the synthetic dollar index against the legacy transcript's 101.88 and 103.41, attempted only if their dates are determinable from files in this repository; otherwise recorded as not run"
+legacy_levels = [101.88, 103.41]
+
+[diagnostics.sanity_episodes]
+definition = "sign and size of each pillar signal and z in each episode; no returns data"
+episodes = ["2020-03..2021-12", "2022-01..2023-12", "2025-01..history_end"]
+
+[diagnostics.five_wednesday_effect]
+definition = "standard deviation of month-to-month log changes of F in four-Wednesday months against five-Wednesday months (RESEARCH A5)"
+
+[diagnostics.japan_m2_step]
+definition = "the 2003-04 BOJ definition ratio, its effect on g(M) at 2004-01 to 2004-03, and that effect divided by the pillar-2 1.4826 times MAD of the first print windows (RESEARCH A4)"
+months = ["2004-01", "2004-02", "2004-03"]
