@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 95322,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:04:15Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 15:04:15 GMT",
+    "last-modified": "Tue, 17 Nov 2026 15:04:15 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "ice_product_page",
+  "request_form_keys": [],
+  "sha256": "c1e53b20ca8acb110ea4029eccc479c2969651bb6157bfd73a343f40e1502b84",
+  "status": 200,
+  "url": "https://www.ice.com/products/1216",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

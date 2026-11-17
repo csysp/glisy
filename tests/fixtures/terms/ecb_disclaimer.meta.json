@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 107792,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:02:30Z",
+  "headers": {
+    "cache-control": "max-age=60",
+    "content-encoding": "gzip",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 15:02:30 GMT",
+    "etag": "\"myra-11552760\""
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "ecb_disclaimer",
+  "request_form_keys": [],
+  "sha256": "b9afe92cd8fba56196547cf0a49aef8579c636c903e8349ed94770d6c5282a98",
+  "status": 200,
+  "url": "https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

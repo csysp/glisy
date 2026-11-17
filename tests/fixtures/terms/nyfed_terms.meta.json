@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 143917,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:04:00Z",
+  "headers": {
+    "cache-control": "no-cache, no-store",
+    "content-encoding": "gzip",
+    "content-length": "30406",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 15:04:00 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "nyfed_terms",
+  "request_form_keys": [],
+  "sha256": "99386cb1f69ef899f6b52f27bc70b134d3d6b2a3f3d65530f1c44028fa3bf41e",
+  "status": 200,
+  "url": "https://www.newyorkfed.org/privacy/termsofuse",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

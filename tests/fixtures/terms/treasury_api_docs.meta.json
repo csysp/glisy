@@ -1,0 +1,27 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 553604,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:02:50Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache",
+    "content-encoding": "gzip",
+    "content-length": "111324",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 15:02:49 GMT",
+    "etag": "W/\"6afb9e88-87284\"",
+    "last-modified": "Tue, 17 Nov 2026 00:23:36 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "treasury_api_docs",
+  "request_form_keys": [],
+  "sha256": "2d4de71427214593b3313811684e8e00438f02d33977c2b346a622b1865894fe",
+  "status": 200,
+  "url": "https://fiscaldata.treasury.gov/api-documentation/",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

@@ -171,6 +171,50 @@ def quote_with(text: str, anchor: str, *, elide: bool = False) -> str:
     raise LookupError(f"anchor not found in page text: {anchor!r}")
 
 
+_SENTENCE_START = re.compile(r"(?<=[a-z0-9)\"']\.)\s+(?=[A-Z\"])")
+
+
+def quote_span(text: str, anchor: str, *, begin: str | None = None, elide: bool = False) -> str:
+    """Sentence containing ``anchor`` taken from the whole whitespace-collapsed text.
+
+    For pages whose text is hard-wrapped (a block per line) or holds abbreviations such as
+    "U.S." that ``sentences`` would split. ``begin`` names the text the quote starts at
+    when a heading runs into the sentence.
+    """
+    flat = normalise(text)
+    idx = flat.lower().find(normalise(anchor).lower())
+    if idx < 0:
+        raise LookupError(f"anchor not found in page text: {anchor!r}")
+    starts = [0] + [m.end() for m in _SENTENCE_START.finditer(flat)]
+    start = max(x for x in starts if x <= idx)
+    later = [x for x in starts if x > idx]
+    end = min(later) if later else len(flat)
+    out = flat[start:end].strip()
+    if begin:
+        b = out.lower().find(normalise(begin).lower())
+        if b < 0:
+            raise LookupError(f"begin marker not found before anchor: {begin!r}")
+        out = out[b:]
+    return elide_trademarks(out) if elide else out
+
+
+def quote_between(text: str, begin: str, end: str, *, elide: bool = False) -> str:
+    """Verbatim passage of the collapsed text from ``begin`` to the end of ``end``.
+
+    For hard-wrapped PDF text where a sentence runs over lines and page numbers.
+    """
+    flat = normalise(text)
+    low = flat.lower()
+    i = low.find(normalise(begin).lower())
+    if i < 0:
+        raise LookupError(f"begin not found in page text: {begin!r}")
+    j = low.find(normalise(end).lower(), i)
+    if j < 0:
+        raise LookupError(f"end not found after begin: {end!r}")
+    out = flat[i : j + len(normalise(end))]
+    return elide_trademarks(out) if elide else out
+
+
 def find_quotes(text: str, anchors: list[str], *, elide: bool = False) -> list[str]:
     out: list[str] = []
     for anchor in anchors:
@@ -236,6 +280,50 @@ def get_page(rec: recorder.Recorder, name: str, url: str, ext: str = "html", hop
             current = nxt
             continue
         return result
+    return result
+
+
+def _fetch_from_disk(rec: recorder.Recorder, label: str):
+    """Rebuild a ``Fetch`` from a stored sidecar and fixture; ``None`` if not stored."""
+    import json
+
+    directory = rec.fixtures_root / rec.family
+    sidecar = directory / f"{label}.meta.json"
+    if not sidecar.exists():
+        return None
+    meta = json.loads(sidecar.read_text(encoding="utf-8"))
+    fixture = directory / f"{label}.{meta['ext']}"
+    body = fixture.read_bytes() if fixture.exists() else b""
+    return recorder.Fetch(
+        name=label,
+        status=meta["status"],
+        body=body,
+        headers=meta["headers"],
+        fixture=fixture.as_posix() if fixture.exists() else None,
+        sidecar=sidecar.as_posix(),
+        sha256=meta["sha256"],
+        url=meta["url"],
+    )
+
+
+def get_page_cached(rec: recorder.Recorder, name: str, url: str, ext: str = "html"):
+    """Like ``get_page`` but reuses an already stored fixture chain instead of fetching again.
+
+    Re-running the probe therefore never repeats a request (politeness; ICE is limited to
+    one request per page) and the quotes are always rebuilt from the stored bytes.
+    """
+    from urllib.parse import urljoin
+
+    result = _fetch_from_disk(rec, name)
+    if result is None:
+        return get_page(rec, name, url, ext)
+    hop = 0
+    while result.status in (301, 302, 303, 307, 308) and result.headers.get("location"):
+        hop += 1
+        nxt = _fetch_from_disk(rec, f"{name}_hop{hop}")
+        if nxt is None:
+            return result
+        result = nxt
     return result
 
 
@@ -319,7 +407,7 @@ K14_DB = "incorporated in any other database"
 
 def part_tracer() -> int:
     with recorder.Recorder("terms") as rec:
-        page = get_page(rec, "fred_legal", FRED_LEGAL_URL)
+        page = get_page_cached(rec, "fred_legal", FRED_LEGAL_URL)
         if page.status != 200:
             print(f"SELF-CHECK FAILED: fred_legal status {page.status}")
             return 1
@@ -372,6 +460,20 @@ FRED_REPO_BASIS = (
 )
 
 
+# The "stop" flag was correct when raised and is kept; the owner then decided (relayed by the
+# orchestrator; to be entered in docs/DECISIONS.md by plan 01-10, not by this plan).
+FRED_OWNER_DECISION = {
+    "decision": "accepted risk, same as K14; keep FRED and ALFRED as designed",
+    "decided": "2026-11-17",
+    "covers": [
+        "FRED Services prohibition (p): store, cache or archive FRED content",
+        "FRED API prohibition (l): storing, caching or archiving via the FRED API",
+    ],
+    "relayed_by": "orchestrator",
+    "decisions_md_entry": "plan 01-10",
+}
+
+
 def quote_with_basis(anchor: str, quotes: dict) -> str:
     """The recorded quote that contains ``anchor`` (basis of a private_repo_fixtures verdict)."""
     for group in quotes.values():
@@ -393,6 +495,7 @@ def record_fred(rec, page, quotes) -> None:
         private_repo_fixtures=FRED_REPO_BASIS[1],
         private_repo_basis=quote_with_basis(FRED_REPO_BASIS[0], quotes),
         flag="stop",
+        owner_decision=FRED_OWNER_DECISION,
         note=(
             "K14 (raise_at_g1, not a stop, D-20): owner accepted the AI-development clause and "
             "the 'incorporated in any other database or compilation' clause. NEW, not covered by "
@@ -419,8 +522,465 @@ def self_check_tracer() -> int:
     return 0
 
 
+# -- part: terms ------------------------------------------------------------------
+#
+# One entry per publisher. ``quotes`` maps a category to (page name, anchor) pairs; the quote
+# stored is the whole sentence around the anchor on that page (``span`` pages use
+# ``quote_span``). Anchors were chosen after reading the stored fixtures; a page that changes
+# makes ``quote_with`` raise instead of recording text that is not on the page.
+
+FRED_API_PAGES = [
+    ("fred_api_terms", "https://fred.stlouisfed.org/docs/api/terms_of_use.html", "html"),
+    ("fred_api_errors", "https://fred.stlouisfed.org/docs/api/fred/errors.html", "html"),
+    ("fred_legal", FRED_LEGAL_URL, "html"),
+]
+
+PUBLISHERS: list[dict] = [
+    {
+        "key": "fred_api",
+        "publisher": "FRED API (Federal Reserve Bank of St. Louis)",
+        "pages": FRED_API_PAGES,
+        "quotes": {
+            "private_use": [
+                ("fred_api_terms", "Before using data series owned by third parties for anything other than your own personal use"),
+            ],
+            "automated_access": [
+                ("fred_api_errors", ("429 Too Many Requests", "429 error code.")),
+                ("fred_api_errors", "Our API has rate limiting"),
+                ("fred_api_terms", ("Use an unreasonable amount of bandwidth", "web services.")),
+            ],
+            "caching": [
+                ("fred_legal", "Use the FRED API in connection with storing, caching, or archiving"),
+            ],
+            "redistribution": [
+                ("fred_api_terms", "Remove, obscure, or alter any proprietary rights notices"),
+                ("fred_api_terms", ('Place the following notice prominently on your application', 'Bank of St. Louis."')),
+            ],
+            "other": [
+                ("fred_api_terms", "Attempt to cloak or conceal your identity or your application's identity"),
+                ("fred_api_terms", ("Your FRED API implementation must use this key", "an invalid key.")),
+            ],
+        },
+        "private_repo_fixtures": "appears forbidden",
+        "private_repo_anchor": ("fred_legal", "Use the FRED API in connection with storing, caching, or archiving"),
+        "flag": "stop",
+        "extra": {"owner_decision": FRED_OWNER_DECISION},
+        "note": (
+            "The older API terms page (docs/api/terms_of_use.html) carries no storing/caching or "
+            "AI-development clause; the current legal page does (API prohibitions (k) and (l)). "
+            "Same finding and same owner decision as the fred record; the rate limit is 120 "
+            "requests per minute (errors page). The API key must be kept out of repo, image and logs."
+        ),
+    },
+    {
+        "key": "ecb",
+        "publisher": "European Central Bank (website and Data Portal API)",
+        "pages": [
+            ("ecb_disclaimer", "https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html", "html"),
+            ("ecb_api_help", "https://data.ecb.europa.eu/help/api/data", "html"),
+        ],
+        "quotes": {
+            "private_use": [
+                ("ecb_disclaimer", "users of this website may make free use of the information obtained directly from it"),
+            ],
+            "automated_access": [
+                ("ecb_api_help", "All the data stored in the ECB Data Portal can be retrieved using the query string below"),
+            ],
+            "caching": [
+                ("ecb_api_help", "Developers who update their local databases with data stored in the ECB Data Portal"),
+            ],
+            "redistribution": [
+                ("ecb_disclaimer", "When such information is distributed or reproduced, it must appear accurately"),
+                ("ecb_disclaimer", "If the information is modified by the user"),
+                ("ecb_disclaimer", "Where the information is incorporated in documents that are sold"),
+            ],
+            "other": [],
+        },
+        "private_repo_fixtures": "permitted",
+        "private_repo_anchor": ("ecb_disclaimer", "users of this website may make free use of the information obtained directly from it"),
+        "flag": "none",
+        "note": (
+            "Free use with conditions: cite the ECB as source; state modifications explicitly "
+            "(growth rates are named as an example, so any index built on ECB levels must say it is "
+            "modified). The API help page anticipates local databases. The ECB site discloses that "
+            "some content may be drafted with AI tools; not a use restriction."
+        ),
+    },
+    {
+        "key": "boj",
+        "publisher": "Bank of Japan (Time-Series Data Search and its API)",
+        "pages": [
+            ("boj_notice", "https://www.stat-search.boj.or.jp/info/notice_en.html", "html"),
+            ("boj_api_notice", "https://www.stat-search.boj.or.jp/info/api_notice_en.pdf", "pdf"),
+        ],
+        "quotes": {
+            "private_use": [
+                ("boj_notice", "The information included in this site may be copied or reproduced with the exceptions below"),
+            ],
+            "automated_access": [
+                ("boj_api_notice", ("Excessive access frequency", "operation of the API")),
+                ("boj_api_notice", ("The Bank may limit access", "load status of the API.")),
+            ],
+            "caching": [],
+            "redistribution": [
+                ("boj_notice", "When copying or reproducing, the source, the Bank of Japan, should be explicitly credited"),
+                ("boj_notice", "(1) The copying or reproduction of the content for commercial purposes"),
+                ("boj_api_notice", ('"This service uses the API provided by', 'does not guarantee the content of the service."')),
+            ],
+            "other": [
+                ("boj_api_notice", ("If a user releases a service which uses the API", "provided below.")),
+                ("boj_api_notice", ("In releasing any service which uses the API", "use of the API.")),
+                ("boj_api_notice", ("The Bank reserves the right to suspend the API", "without prior notice.")),
+                ("boj_notice", "The contents of the site may not be altered or erased without the prior permission"),
+            ],
+        },
+        "private_repo_fixtures": "permitted",
+        "private_repo_anchor": ("boj_notice", "The information included in this site may be copied or reproduced with the exceptions below"),
+        "flag": "raise_at_g1",
+        "note": (
+            "Credit and notify rule: the API notice asks that 'a user releases a service which uses "
+            "the API' notify the Research and Statistics Department by e-mail (subject line given) "
+            "and display the quoted credit line. 'Release' is not defined. On the wording, a private "
+            "service for one owner that is not released to others sits outside the literal trigger; "
+            "the owner may still choose to credit and notify. Listed at G1 as a low-priority "
+            "question, not a stop. Commercial copying is excluded from the free reuse rule."
+        ),
+    },
+    {
+        "key": "bis",
+        "publisher": "Bank for International Settlements (Data Portal and website)",
+        "pages": [
+            ("bis_legal", "https://data.bis.org/help/legal", "html"),
+            ("bis_terms", "https://www.bis.org/terms_conditions.htm", "html"),
+        ],
+        "quotes": {
+            "private_use": [
+                ("bis_legal", "The use of the statistics is unrestricted, provided that"),
+                ("bis_terms", "Users may download, display, print out, photocopy or redistribute any BIS Material for non-commercial purposes"),
+            ],
+            "automated_access": [],
+            "caching": [],
+            "redistribution": [
+                ("bis_legal", "if the statistics are reproduced, the BIS must be cited"),
+                ("bis_legal", "if the statistics will be used in a commercial publication or product"),
+                ("bis_terms", "Users may use the statistics published in the BIS Data Portal in accordance with the terms"),
+            ],
+            "other": [
+                ("bis_legal", "your use of the statistics must not be potentially misleading"),
+                ("bis_legal", "nothing in these statistics shall be construed as containing any investment recommendation"),
+            ],
+        },
+        "private_repo_fixtures": "permitted",
+        "private_repo_anchor": ("bis_legal", "The use of the statistics is unrestricted, provided that"),
+        "flag": "none",
+        "note": (
+            "www.bis.org was reachable in this run (the plan text expected 'not reviewed: host not "
+            "allowed'); https://www.bis.org/terms_conditions.htm answered 301 to "
+            "https://www.bis.org/about/terms-conditions, which is the stored final page "
+            "(fixture bis_terms_hop1)."
+        ),
+    },
+    {
+        "key": "treasury",
+        "publisher": "U.S. Department of the Treasury, Bureau of the Fiscal Service (Fiscal Data)",
+        "pages": [
+            ("treasury_home", "https://fiscaldata.treasury.gov/", "html"),
+            ("treasury_api_docs", "https://fiscaldata.treasury.gov/api-documentation/", "html"),
+        ],
+        "quotes": {
+            "private_use": [
+                ("treasury_api_docs", "The data is offered free, without restriction"),
+            ],
+            "automated_access": [
+                ("treasury_api_docs", "Our API is open, meaning that it does not require a user account"),
+                ("treasury_api_docs", "To begin using our API, you can type the GET, R, or Python request below"),
+            ],
+            "caching": [],
+            "redistribution": [
+                ("treasury_api_docs", "The data is offered free, without restriction"),
+            ],
+            "other": [],
+        },
+        "private_repo_fixtures": "permitted",
+        "private_repo_anchor": ("treasury_api_docs", "The data is offered free, without restriction"),
+        "flag": "none",
+        "note": (
+            "The 'License and Authorization' section of the API documentation page grants free "
+            "use including redistribution, commercial or not. No attribution requirement or rate "
+            "limit is stated on the pages read. The footer links to a Privacy Policy on "
+            "fiscal.treasury.gov, a host outside the allowed list, not followed."
+        ),
+    },
+    {
+        "key": "nyfed",
+        "publisher": "Federal Reserve Bank of New York (website, Markets Data APIs)",
+        "pages": [
+            ("nyfed_home", "https://www.newyorkfed.org/", "html"),
+            ("nyfed_terms", "https://www.newyorkfed.org/privacy/termsofuse", "html"),
+            ("nyfed_op_policies", "https://www.newyorkfed.org/markets/op_policies", "html"),
+        ],
+        "quotes": {
+            "private_use": [
+                ("nyfed_terms", "grants you a non-exclusive license, subject to the Terms, to use, copy, and distribute Content for your personal or business purposes"),
+            ],
+            "automated_access": [
+                ("nyfed_terms", "Access the Content, manually or through an automated process or device"),
+            ],
+            "caching": [
+                ("nyfed_terms", "Download, store, and use Content in any format or media"),
+            ],
+            "redistribution": [
+                ("nyfed_terms", "When you copy or distribute any Content, you must include any copyright notice"),
+                ("nyfed_terms", "If you distribute the Content, you must make the Content available with the same permissions"),
+                ("nyfed_terms", "If you use or distribute reference rate data or related information posted to the website"),
+            ],
+            "other": [
+                ("nyfed_terms", "You must not state or imply that the New York Fed endorses your use"),
+                ("nyfed_terms", "You must avoid using or accessing the Website in a manner that has or could have the effect of disabling"),
+            ],
+        },
+        "private_repo_fixtures": "permitted",
+        "private_repo_anchor": ("nyfed_terms", "Download, store, and use Content in any format or media"),
+        "flag": "none",
+        "note": (
+            "Terms of Use are permissive (automated access and storing are listed as permitted). "
+            "Conditions: keep source identifiers, no implied endorsement, redistribution on the same "
+            "terms, and a notice and disclaimer for reference-rate data. Whether the reverse repo "
+            "operations series counts as 'reference rate data' is not stated. The Statements and "
+            "Operating Policies page (nyfed_op_policies) was read and has nothing on reuse."
+        ),
+    },
+    {
+        "key": "fed_board",
+        "publisher": "Board of Governors of the Federal Reserve System",
+        "pages": [
+            ("fed_disclaimer", "https://www.federalreserve.gov/disclaimer.htm", "html"),
+        ],
+        "quotes": {
+            "private_use": [
+                ("fed_disclaimer", "Unless otherwise indicated, information on Board's website is in the public domain"),
+            ],
+            "automated_access": [],
+            "caching": [
+                ("fed_disclaimer", "Unless otherwise indicated, information on Board's website is in the public domain"),
+            ],
+            "redistribution": [
+                ("fed_disclaimer", "Please cite to the Board as the source of the information"),
+                ("fed_disclaimer", "permission to copy and distribute such photo, graphic, or material must be obtained from the non-Board source"),
+            ],
+            "other": [],
+        },
+        "private_repo_fixtures": "permitted",
+        "private_repo_anchor": ("fed_disclaimer", "Unless otherwise indicated, information on Board's website is in the public domain"),
+        "flag": "none",
+        "note": "Public domain unless otherwise indicated; citation requested. Nothing on automated access.",
+    },
+    {
+        "key": "ice",
+        "publisher": "Intercontinental Exchange (ICE Futures U.S.): website terms and product page",
+        "pages": [
+            ("ice_product_page", "https://www.ice.com/products/1216", "html"),
+            ("ice_website_terms", "https://www.ice.com/privacy-security-center/terms-of-use", "html"),
+        ],
+        "span_pages": {"ice_product_page"},
+        "elide": True,
+        "quotes": {
+            "private_use": [
+                ("ice_website_terms", "we hereby grant you a limited license to access and use this Website"),
+            ],
+            "automated_access": [
+                ("ice_website_terms", "The foregoing license does not include use of any data mining, robots"),
+                ("ice_website_terms", "spiders, robots, avatars, agents, tools or other devices or mechanisms to navigate"),
+            ],
+            "caching": [
+                ("ice_website_terms", "systematic retrieval to create collections, compilations, databases or directories"),
+            ],
+            "redistribution": [
+                ("ice_product_page", "is strictly prohibited without the express written consent of ICE Futures U.S."),
+                ("ice_product_page", "is the exclusive property of ICE Futures U.S., Inc."),
+            ],
+            "other": [
+                ("ice_website_terms", "unless ICE, its applicable affiliate, and/or the applicable Third Party Provider give you prior written permission"),
+                ("ice_product_page", "are trademarks and service marks of ICE Futures U.S., Inc."),
+            ],
+        },
+        "begin": {
+            "is the exclusive property of ICE Futures U.S., Inc.": "The U.S. Dollar Index, together with all rights",
+            "is strictly prohibited without the express written consent of ICE Futures U.S.": "Any use whatsoever of the U.S. Dollar Index",
+            "are trademarks and service marks of ICE Futures U.S., Inc.": "The designations",
+        },
+        "private_repo_fixtures": "appears forbidden",
+        "private_repo_anchor": ("ice_website_terms", "systematic retrieval to create collections, compilations, databases or directories"),
+        "flag": "raise_at_g1",
+        "note": (
+            "Known ICE claims (RESEARCH terms table), listed at G1, not decided here: (1) the product "
+            "page claims the dollar index formulation, components, weightings and methods of "
+            "calculation as the exclusive property of ICE Futures U.S. and prohibits 'any use "
+            "whatsoever' of them without written consent; (2) the website licence is personal and "
+            "non-commercial and excludes data mining, robots and similar extraction, and bars "
+            "spiders, robots and other tools. ALSO FLAGGED FOR THE OWNER: the Permissible Use clause "
+            "bars collecting, copying, downloading or compiling site content into collections or "
+            "databases without prior written permission, which appears to reach stored copies of "
+            "ICE pages, including the ICE fixtures kept in this repository (these two pages and the "
+            "rulebook PDF recorded earlier). Two requests were made to www.ice.com in this plan, one "
+            "per page, no retry, no other ICE request."
+        ),
+    },
+]
+
+
+def _page_for(rec, name, url, ext, cache: dict):
+    if name not in cache:
+        cache[name] = get_page_cached(rec, name, url, ext)
+    return cache[name]
+
+
+def build_publisher_record(rec: recorder.Recorder, spec: dict) -> dict:
+    pages: dict[str, recorder.Fetch] = {}
+    texts: dict[str, str] = {}
+    refs: list[dict] = []
+    for name, url, ext in spec["pages"]:
+        result = _page_for(rec, name, url, ext, pages)
+        if result.status != 200:
+            raise RuntimeError(f"{spec['key']}: {name} answered {result.status}")
+        texts[name] = page_text(result.body, result.headers.get("content-type", ""))
+        refs.append(page_ref(result))
+    elide = bool(spec.get("elide"))
+    span_pages = spec.get("span_pages", set())
+    begins = spec.get("begin", {})
+
+    def one(name: str, anchor) -> str:
+        if isinstance(anchor, tuple):
+            return quote_between(texts[name], anchor[0], anchor[1], elide=elide)
+        if name in span_pages:
+            return quote_span(texts[name], anchor, begin=begins.get(anchor), elide=elide)
+        return quote_with(texts[name], anchor, elide=elide)
+
+    quotes: dict[str, list[str]] = {}
+    for category, items in spec["quotes"].items():
+        out: list[str] = []
+        for name, anchor in items:
+            quote = one(name, anchor)
+            if quote not in out:
+                out.append(quote)
+        quotes[category] = out
+    basis = one(*spec["private_repo_anchor"])
+    extra = dict(spec.get("extra", {}))
+    if elide:
+        extra["elided_trademark"] = True
+    return _terms_record(
+        rec,
+        spec["key"],
+        publisher=spec["publisher"],
+        pages=refs,
+        quotes=quotes,
+        status="reviewed",
+        private_repo_fixtures=spec["private_repo_fixtures"],
+        private_repo_basis=basis,
+        flag=spec["flag"],
+        note=spec["note"],
+        **extra,
+    )
+
+
+def record_pboc(rec: recorder.Recorder) -> dict:
+    """Open question 5: search the home pages and footers before concluding."""
+    cache: dict = {}
+    home = _page_for(rec, "pbc_home", "https://www.pbc.gov.cn/", "html", cache)
+    en_home = _page_for(rec, "pbc_en_home", "https://www.pbc.gov.cn/en/3688006/index.html", "html", cache)
+    legal = _page_for(rec, "pbc_terms_1", "https://www.pbc.gov.cn/rmyh/109345/index.html", "html", cache)
+    for result in (home, en_home, legal):
+        if result.status != 200:
+            raise RuntimeError(f"pboc page answered {result.status}: {result.url}")
+    legal_text = page_text(legal.body, legal.headers.get("content-type", ""))
+    en_text = page_text(en_home.body, en_home.headers.get("content-type", ""))
+    quotes = {
+        "private_use": [],
+        "automated_access": [],
+        "caching": [],
+        "redistribution": [
+            quote_with(legal_text, "版权均属中国人民银行所有"),
+        ],
+        "other": [
+            quote_with(legal_text, "其它商业性网站不得链接本网"),
+            quote_with(legal_text, "英文版仅供参考"),
+            quote_with(en_text, "The English translation may only be used as a reference"),
+        ],
+    }
+    footer_links = [
+        {"text": t, "href": h}
+        for t, h in links_of(home.body)
+        if "法律声明" in t or "网站地图" in t or "English" in t
+    ]
+    return _terms_record(
+        rec,
+        "pboc",
+        publisher="People's Bank of China (www.pbc.gov.cn)",
+        pages=[page_ref(home), page_ref(en_home), page_ref(legal)],
+        quotes=quotes,
+        status="reviewed",
+        private_repo_fixtures="not addressed",
+        private_repo_basis=NOT_ADDRESSED,
+        flag="raise_at_g1",
+        note=(
+            "A legal notice exists (the Chinese home page footer link 法律声明 opens a pop-up page, "
+            "/rmyh/109345/index.html) but it covers only copyright ownership, a credit line for "
+            "media and sites the PBOC has permitted, a bar on commercial sites linking, and "
+            "trademarks. It says nothing on private non-commercial use, automated access or "
+            "caching. The English home page footer carries no terms, only a note that the English "
+            "text is a reference translation. Question for G1: use official statistics without an "
+            "explicit licence?"
+        ),
+        searched_pages=[page_ref(home), page_ref(en_home), page_ref(legal)],
+        search_terms=["版权", "声明", "免责", "使用条款", "网站声明", "Copyright", "Terms", "Disclaimer", "Legal"],
+        footer_links_found=footer_links,
+        not_followed=[
+            {"source": "footer iframe", "url": "https://www.chinamoney.com.cn/chinese/bklprchrtspbc/", "reason": "host not on the allowed list; a rates widget, not a terms page"},
+            {"source": "footer iframe", "url": "https://yield.chinabond.com.cn/cbweb-pbc-web/pbc/showIndex?locale=cn_ZH", "reason": "host not on the allowed list; a yield-curve widget, not a terms page"},
+        ],
+    )
+
+
+def record_dbnomics(rec: recorder.Recorder) -> dict:
+    return _terms_record(
+        rec,
+        "dbnomics",
+        publisher="DBnomics (api.db.nomics.world), fallback only",
+        pages=[],
+        quotes={},
+        status="not reviewed",
+        private_repo_fixtures="not addressed",
+        private_repo_basis=NOT_ADDRESSED,
+        flag="none",
+        note=(
+            "Not reviewed: DBnomics is a fallback only, and its provider block points to the "
+            "publisher's own terms (the ECB terms for the ECB mirror). The licence of the DBnomics "
+            "service itself was not found on the allowed hosts."
+        ),
+    )
+
+
 def part_terms() -> int:
-    raise NotImplementedError
+    """Build every publisher record from the stored fixtures; fetch only what is missing.
+
+    ICE pages were requested once each with ``max_attempts=1`` and are never refetched: the
+    cached chain is always used, so re-running this part makes no ICE request.
+    """
+    with recorder.Recorder("terms") as rec:
+        for spec in PUBLISHERS:
+            if spec["key"] == "ice":
+                continue
+            build_publisher_record(rec, spec)
+            print(f"terms: recorded {spec['key']}")
+        record_pboc(rec)
+        print("terms: recorded pboc")
+        record_dbnomics(rec)
+        print("terms: recorded dbnomics")
+    with recorder.Recorder("terms", max_attempts=1) as ice_rec:
+        ice = next(s for s in PUBLISHERS if s["key"] == "ice")
+        build_publisher_record(ice_rec, ice)
+        print("terms: recorded ice")
+    return 0
 
 
 def part_validation() -> int:

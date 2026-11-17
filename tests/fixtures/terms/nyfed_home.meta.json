@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 110140,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:02:50Z",
+  "headers": {
+    "cache-control": "no-cache, no-store",
+    "content-encoding": "gzip",
+    "content-length": "20174",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 15:02:50 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "nyfed_home",
+  "request_form_keys": [],
+  "sha256": "6ab6f310c09878d58d1105208e2c48b8c69e19e30193ec7a2792feed1efba063",
+  "status": 200,
+  "url": "https://www.newyorkfed.org/",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

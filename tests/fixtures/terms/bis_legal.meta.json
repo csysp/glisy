@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 348250,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:02:36Z",
+  "headers": {
+    "cache-control": "public, s-maxage=300, stale-while-revalidate=300, private",
+    "content-encoding": "gzip",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 15:02:35 GMT",
+    "etag": "\"uu79vi0cgx7gdj\""
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "bis_legal",
+  "request_form_keys": [],
+  "sha256": "a7c09b1c978bee3e147644e6a69de9e3193ce4820df1e97c266a9b8faf1520f5",
+  "status": 200,
+  "url": "https://data.bis.org/help/legal",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}
