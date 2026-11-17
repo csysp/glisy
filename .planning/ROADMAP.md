@@ -36,15 +36,24 @@ Requirement mapping follows the phase where each requirement is delivered and ve
 **Plans**: 10 plans in 5 waves
 
 Plans:
+**Wave 1**
 - [ ] 01-01-PLAN.md — Foundation: pinned clients, redacting recorder with httpx/httpx2 parity, scrub check, integrity tests, one tracer call (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 01-02-PLAN.md — FRED and ALFRED: 14 series, route evidence, vintage lists, unit-switch evidence, backfill count (wave 2)
 - [ ] 01-03-PLAN.md — ECB: Eurosystem assets, euro area M2, reference FX, break windows, revision behaviour, release calendar (wave 2)
 - [ ] 01-04-PLAN.md — BOJ: codes discovered through getMetadata, Japan M2 start, ten-day accounts, failure shapes, release timing (wave 2)
 - [ ] 01-05-PLAN.md — PBOC and China: tables found from index pages and parsed by label, BIS backfill and cross-check, akshare upstream, China verdict (wave 2)
 - [ ] 01-06-PLAN.md — Fallbacks: Treasury, NY Fed, Fed direct and DDP, DBnomics, ICE rulebook constant, PyPI versions (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-07-PLAN.md — Draft series catalog for the twelve inputs with bands, lags and cross-checks (wave 3)
 - [ ] 01-08-PLAN.md — Terms of use for every source and validation-target candidates without price data (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 01-09-PLAN.md — docs/SOURCES.md exit-test document with generated call log and doc-lint (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 01-10-PLAN.md — docs/DECISIONS.md rows, phase gate, and the G1 owner stop (wave 5)
 **UI hint**: no
 **Notes**:
