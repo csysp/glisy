@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 101429,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "ecb",
+  "fetched_utc": "2026-11-17T14:15:28Z",
+  "headers": {
+    "cache-control": "max-age=60",
+    "content-encoding": "gzip",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 14:15:28 GMT",
+    "etag": "\"myra-637c09d0\""
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "calendar_mfm",
+  "request_form_keys": [],
+  "sha256": "ae11510d36483a3e7e7c62be12daa5214e07fce1e2d6d09e684fbf3e5b87d1aa",
+  "status": 200,
+  "url": "https://www.ecb.europa.eu/press/calendars/statscal/mfm/html/stprmp.en.html",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

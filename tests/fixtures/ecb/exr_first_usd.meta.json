@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 533,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "ecb",
+  "fetched_utc": "2026-11-17T14:09:01Z",
+  "headers": {
+    "cache-control": "max-age=30",
+    "content-disposition": "attachment;filename=data.csv",
+    "content-encoding": "gzip",
+    "content-type": "text/csv",
+    "date": "Tue, 17 Nov 2026 14:09:01 GMT",
+    "last-modified": "Mon, 16 Nov 2026 14:57:07 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "exr_first_usd",
+  "request_form_keys": [],
+  "sha256": "7883dd667419f68f8f9a186a3321bffe1478a2a222a44d46494c13cdc8f7dbc9",
+  "status": 200,
+  "url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?firstNObservations=1&format=csvdata",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

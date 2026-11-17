@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 23720,
+  "client": "httpx 0.28.1",
+  "ext": "xml",
+  "family": "ecb",
+  "fetched_utc": "2026-11-17T14:09:40Z",
+  "headers": {
+    "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
+    "content-disposition": "attachment;filename=data.xml",
+    "content-encoding": "gzip",
+    "content-type": "application/vnd.sdmx.structure+xml;version=2.1",
+    "date": "Tue, 17 Nov 2026 14:09:40 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "datastructure_ecb_ilm1",
+  "request_form_keys": [],
+  "sha256": "991b8b6d7476e0bfc1ecfc8751a871f62cd068b94df42e70c5ef6dc32a569e3f",
+  "status": 200,
+  "url": "https://data-api.ecb.europa.eu/service/datastructure/ECB/ECB_ILM1",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}
