@@ -1,7 +1,7 @@
 {
   "catalog_status": "draft",
   "purpose": "Draft input to brief phase 1's methodology file; not the methodology file (D-15)",
-  "generated_utc": "2026-11-17T15:04:31Z",
+  "generated_utc": "2026-11-17T15:04:39Z",
   "twelve_input_reading": "The report's series table has eleven rows; they are read as twelve inputs: three US-leg inputs (Fed total assets, TGA, ON RRP), three foreign central-bank balance sheets (Eurosystem, Bank of Japan, PBOC), four M2 series (US, euro area, Japan, China), one FX block of seven H.10 rates, and the synthetic dollar index constants as the twelfth (the dollar pillar is computed, not downloaded).",
   "plausibility_band_rule": "Provisional. In units as published: min = 0.5 x the smallest value seen in the entry's recorded windows; max = 2.0 x the largest; max_abs_dlog_step = the larger of 0.05 and 3 x the largest absolute log change between consecutive non-missing observations inside one recorded window (windows are not joined). Near-zero branch, applied to ON RRP only (its recorded values include one below 1% of its largest): min = 0, max = 2 x the larger of the largest recorded value and the report's cited historical peak (2,370 USD billions, report section 'GLI v1.0 scores growth'), max_abs_dlog_step = null because log change is undefined near zero. The mechanical 1% trigger also fires for WDTGAL (first value 6595 against a latest 912134); the near-zero branch is not applied to it because the peak is quoted in billions and the series is not a near-zero series. Windows are the FRED v2 first and recent windows, ALFRED and fredgraph samples, and the other recorded fixtures listed in each basis. basis = 'provisional: bounded windows recorded in brief phase 0; refine in brief phase 1 with full history'.",
   "inputs": [
@@ -1033,5 +1033,243 @@
       ]
     }
   ],
-  "cross_checks": []
+  "cross_checks": [
+    {
+      "id": "ecb_ilm_vs_fred_ecbassetsw",
+      "a": {
+        "source": "ECB ILM.W.U2.C.T000000.Z5.Z01",
+        "fixture": "tests/fixtures/ecb/ilm_recent.csv",
+        "date": "2026-11-06",
+        "value_as_published": "5913173",
+        "unit": "EUR millions",
+        "factor": 1
+      },
+      "b": {
+        "source": "FRED ECBASSETSW",
+        "fixture": "tests/fixtures/fred/v2_rel271_ecbassetsw_recent.json",
+        "date": "2026-11-06",
+        "value_as_published": "5913173",
+        "unit": "Millions of Euros",
+        "factor": 1
+      },
+      "scale_note": "both EUR millions; ECB ISO week 2026-W45 mapped to Friday 2026-11-06",
+      "a_scaled": 5913173.0,
+      "b_scaled": 5913173.0,
+      "diff": 0.0,
+      "tolerance": 0.5,
+      "match": true,
+      "informative_only": false
+    },
+    {
+      "id": "boj_vs_fred_jpnassets",
+      "a": {
+        "source": "BOJ BS01 MABJMTA",
+        "fixture": "tests/fixtures/boj/data_bs01_total_assets_recent.json",
+        "date": "2026-10",
+        "value_as_published": "6261882",
+        "unit": "100 million yen",
+        "factor": 1
+      },
+      "b": {
+        "source": "FRED JPNASSETS",
+        "fixture": "tests/fixtures/fred/v2_rel266_jpnassets_recent.json",
+        "date": "2026-10",
+        "value_as_published": "6261882",
+        "unit": "100 Million Yen",
+        "factor": 1
+      },
+      "scale_note": "both 100 million yen; latest common month 2026-10",
+      "a_scaled": 6261882.0,
+      "b_scaled": 6261882.0,
+      "diff": 0.0,
+      "tolerance": 0.5,
+      "match": true,
+      "informative_only": false
+    },
+    {
+      "id": "treasury_vs_fred_wdtgal",
+      "a": {
+        "source": "Treasury operating_cash_balance, TGA Opening Balance (open_today_bal)",
+        "fixture": "tests/fixtures/treasury/ocb_holiday_window.json",
+        "date": "2026-11-12",
+        "value_as_published": "912134",
+        "unit": "USD millions ($1,000,000 format)",
+        "factor": 1
+      },
+      "b": {
+        "source": "FRED WDTGAL",
+        "fixture": "tests/fixtures/fred/v2_rel20_wdtgal_recent.json",
+        "date": "2026-11-11",
+        "value_as_published": "912134",
+        "unit": "Millions of U.S. Dollars",
+        "factor": 1
+      },
+      "scale_note": "both USD millions; Treasury opening balance on the next business day (2026-11-12) against the Wednesday level 2026-11-11",
+      "a_scaled": 912134.0,
+      "b_scaled": 912134.0,
+      "diff": 0.0,
+      "tolerance": 0.5,
+      "match": true,
+      "informative_only": false,
+      "note": "Wednesday 2026-11-11 is Veterans Day: no Treasury record exists that day (present=False), so the Wednesday level equals the previous business day's close, which equals the next business day's opening"
+    },
+    {
+      "id": "nyfed_vs_fred_rrpontsyd",
+      "a": {
+        "source": "NY Fed reverse repo totalAmtAccepted",
+        "fixture": "tests/fixtures/nyfed/rrp_last2.json",
+        "date": "2026-11-16",
+        "value_as_published": "182000000",
+        "unit": "US dollars",
+        "factor": 1e-09
+      },
+      "b": {
+        "source": "FRED RRPONTSYD",
+        "fixture": "tests/fixtures/fred/v2_rel379_rrpontsyd_recent.json",
+        "date": "2026-11-16",
+        "value_as_published": "0.182",
+        "unit": "Billions of US Dollars",
+        "factor": 1
+      },
+      "scale_note": "NY Fed whole US dollars divided by 1e9 to billions",
+      "a_scaled": 0.182,
+      "b_scaled": 0.182,
+      "diff": 0.0,
+      "tolerance": 0.0005,
+      "match": true,
+      "informative_only": false
+    },
+    {
+      "id": "pboc_vs_bis_total_assets",
+      "a": {
+        "source": "PBOC Balance Sheet of Monetary Authority, Total Assets",
+        "fixture": "tests/fixtures/pboc/cn_2026_balance_sheet.htm",
+        "date": "2026-06",
+        "value_as_published": "494334.98",
+        "unit": "100 million yuan",
+        "factor": 0.1
+      },
+      "b": {
+        "source": "BIS WS_CBTA M.CN.B.XDC.CNY.N",
+        "fixture": "tests/fixtures/bis/cbta_cn_recent.csv",
+        "date": "2026-06",
+        "value_as_published": "49433.5",
+        "unit": "CNY billions (UNIT_MULT 9)",
+        "factor": 1
+      },
+      "scale_note": "PBOC 100 million yuan divided by 10 to CNY billions (record copied from plan 01-05: pboc_vs_bis_total_assets)",
+      "a_scaled": 49433.498,
+      "b_scaled": 49433.5,
+      "diff": 0.002,
+      "tolerance": 0.05,
+      "match": true,
+      "informative_only": false,
+      "note": "tolerance 0.05 = half of one unit of the last printed BIS decimal; differences over the 7 common months {\"2025.12\": 0.034, \"2026.01\": 0.001, \"2026.02\": 0.001, \"2026.03\": 0.001, \"2026.04\": 0.0, \"2026.05\": 0.002, \"2026.06\": 0.002}"
+    },
+    {
+      "id": "dbnomics_vs_ecb_m2",
+      "a": {
+        "source": "DBnomics ECB/BSI mirror",
+        "fixture": "tests/fixtures/dbnomics/ecb_m2_mirror.json",
+        "date": "2026-09",
+        "value_as_published": "16505676.056411391",
+        "unit": "EUR millions",
+        "factor": 1
+      },
+      "b": {
+        "source": "ECB BSI.M.U2.N.V.M20.X.1.U2.2300.Z01.E",
+        "fixture": "tests/fixtures/ecb/bsi_m2_recent.csv",
+        "date": "2026-09",
+        "value_as_published": "16505676.056411391",
+        "unit": "EUR millions",
+        "factor": 1
+      },
+      "scale_note": "both EUR millions; latest common month 2026-09",
+      "a_scaled": 16505676.056411391,
+      "b_scaled": 16505676.056411391,
+      "diff": 0.0,
+      "tolerance": 0.01,
+      "match": true,
+      "informative_only": false
+    },
+    {
+      "id": "fed_h41_vs_walcl",
+      "a": {
+        "source": "Federal Reserve H.4.1 table 5, Total assets",
+        "fixture": "tests/fixtures/fed/h41_current.htm",
+        "date": "2026-11-11",
+        "value_as_published": "6,758,867",
+        "unit": "Millions of dollars",
+        "factor": 1
+      },
+      "b": {
+        "source": "FRED WALCL",
+        "fixture": "tests/fixtures/fred/v2_rel20_walcl_recent.json",
+        "date": "2026-11-11",
+        "value_as_published": "6758867",
+        "unit": "Millions of U.S. Dollars",
+        "factor": 1
+      },
+      "scale_note": "both USD millions (thousands separators removed); Wednesday 2026-11-11",
+      "a_scaled": 6758867.0,
+      "b_scaled": 6758867.0,
+      "diff": 0.0,
+      "tolerance": 0.5,
+      "match": true,
+      "informative_only": false
+    },
+    {
+      "id": "fed_h6_vs_m2ns",
+      "a": {
+        "source": "Federal Reserve H.6 table 1, M2 not seasonally adjusted",
+        "fixture": "tests/fixtures/fed/h6_current_default.htm",
+        "date": "2026-09",
+        "value_as_published": "23,339.6",
+        "unit": "Billions of dollars",
+        "factor": 1
+      },
+      "b": {
+        "source": "FRED M2NS",
+        "fixture": "tests/fixtures/fred/v2_rel21_m2ns_recent.json",
+        "date": "2026-09",
+        "value_as_published": "23339.6",
+        "unit": "Billions of Dollars",
+        "factor": 1
+      },
+      "scale_note": "both USD billions (thousands separators removed); month 2026-09",
+      "a_scaled": 23339.6,
+      "b_scaled": 23339.6,
+      "diff": 0.0,
+      "tolerance": 0.05,
+      "match": true,
+      "informative_only": false
+    },
+    {
+      "id": "ecb_exr_vs_fred_dexuseu",
+      "a": {
+        "source": "ECB EXR.D.USD.EUR.SP00.A (ECB reference rate, 2.15 pm C.E.T.)",
+        "fixture": "tests/fixtures/ecb/exr_recent.csv",
+        "date": "2026-11-13",
+        "value_as_published": "1.1052",
+        "unit": "USD per EUR",
+        "factor": 1
+      },
+      "b": {
+        "source": "FRED DEXUSEU (H.10)",
+        "fixture": "tests/fixtures/fred/v2_rel17_dexuseu_recent_more2.json",
+        "date": "2026-11-13",
+        "value_as_published": "1.1034",
+        "unit": "U.S. Dollars to One Euro",
+        "factor": 1
+      },
+      "scale_note": "both USD per EUR; common date 2026-11-13",
+      "a_scaled": 1.1052,
+      "b_scaled": 1.1034,
+      "diff": 0.0018,
+      "tolerance": 0.0,
+      "match": null,
+      "informative_only": true,
+      "note": "informative only: different fixing times (ECB 2.15 pm C.E.T. as printed in the CSV; the H.10 time is not stated in the recorded H.10 page); the difference is recorded, no match is claimed"
+    }
+  ]
 }
