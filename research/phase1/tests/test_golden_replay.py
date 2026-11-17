@@ -115,3 +115,85 @@ def test_build_synthetic_is_deterministic_and_the_inputs_are_what_the_generator_
     assert one[0].read_bytes() == two[0].read_bytes()
     assert one[1].read_bytes() == two[1].read_bytes()
     assert one[0].read_text(encoding="utf-8").split("\n", 1)[0] == "series_id,obs_date,value"
+
+
+# -- the edge tier (signal level) ------------------------------------------------------
+
+
+def _case(repo_root, case_id):
+    import json
+
+    path = repo_root / goldens.TIERS_DIR / "synthetic" / "cases" / f"{case_id}.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_the_committed_edge_cases_replay_from_the_methodology_file(params):
+    assert goldens.replay("edges", params=params) == []
+    assert goldens.replay("all", params=params) == []
+
+
+@pytest.mark.parametrize("case_id", goldens.EDGE_CASES)
+def test_the_oracle_reproduces_every_window_of_each_edge_case(repo_root, params, case_id):
+    """The committed expected values (written by the formula) equal the oracle's on every window."""
+    import plain_oracle
+
+    case = _case(repo_root, case_id)
+    assert set(case) == {"case_id", "kind", "window", "weights", "x", "expected"}
+    assert case["case_id"] == case_id and case["kind"] == "signals" and case["weights"] == "base"
+    assert case["window"] == params["normalisation"]["window"] == 120 and len(case["x"]) == 125
+    names = params["bands"]["names"]
+    want = case["expected"]
+    assert len(want["score"]) == 6
+    for n in range(6):
+        theirs = plain_oracle.score_from_signals([tuple(r) for r in case["x"][n : n + 120]], params)
+        assert compare.close(want["score"][n], theirs["score"])
+        assert compare.close(want["Z"][n], theirs["Z"])
+        assert names[want["band_index"][n]] == theirs["band"]
+        assert want["mad_zero_C"][n] is theirs["mad_zeroC"]
+        for i in range(3):
+            assert compare.close(want["z_t"][n][i], theirs[f"z{i + 1}"])
+            assert want["mad_zero"][n][i] is theirs[f"mad_zero{i + 1}"]
+
+
+def test_edge_mad_zero_pins_the_rule_z_is_zero_and_the_flag_is_set(repo_root):
+    case = _case(repo_root, "edge-mad-zero")
+    want = case["expected"]
+    assert {row[2] for row in case["x"][5:]} == {0.01}  # constant over the last 120 rows
+    assert len({row[2] for row in case["x"][:5]}) == 5 and 0.01 not in {row[2] for row in case["x"][:5]}
+    assert all(z[2] == 0.0 for z in want["z_t"])  # z3 = 0 in every window
+    assert all(flags == [False, False, True] for flags in want["mad_zero"])  # only pillar 3 is flagged
+    assert not any(want["mad_zero_C"])  # the composite itself has a spread
+    assert all(0.0 < s < 100.0 for s in want["score"])
+
+
+def test_edge_clip_pins_the_rule_z_is_clipped_and_the_composite_uses_the_clipped_z(repo_root, params):
+    import copy
+    import statistics
+
+    case = _case(repo_root, "edge-clip")
+    want = case["expected"]
+    x1 = [row[0] for row in case["x"][5:]]  # the last window
+    med = statistics.median(x1)
+    mad = statistics.median([abs(v - med) for v in x1])
+    raw = (x1[-1] - med) / (params["normalisation"]["mad_scale"] * mad)
+    assert raw > 3.5  # the outlier is far outside the clip ...
+    assert want["z_t"][-1][0] == 3.0  # ... and z1 at that month is exactly the clip
+    assert all(abs(z[0]) < 3.0 for z in want["z_t"][:-1])  # no other window is clipped
+    # without the clip the composite, Z and score would differ: the composite is built from clipped z
+    loose = copy.deepcopy(params)
+    loose["normalisation"]["clip"] = 1e9
+    unclipped = pipeline.score_from_signals(case["x"], loose)
+    assert not compare.close(float(unclipped["score"][-1]), want["score"][-1], rel=1e-3)
+
+
+def test_a_damaged_edge_case_makes_the_edge_replay_report_it(tier_copy, params):
+    import json
+
+    path = tier_copy / "synthetic" / "cases" / "edge-clip.json"
+    case = json.loads(path.read_text(encoding="utf-8"))
+    case["expected"]["score"][5] += 1e-6
+    path.write_text(goldens.dump_json(case), encoding="utf-8", newline="")
+    problems = goldens.replay("edges", params=params, tiers_dir=tier_copy)
+    assert len(problems) == 1 and problems[0].startswith("edge-clip.json.expected.score[5]: ")
+    path.unlink()
+    assert any("only one of committed and regenerated" in p for p in goldens.replay("edges", params=params, tiers_dir=tier_copy))
