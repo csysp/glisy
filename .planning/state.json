@@ -11,7 +11,7 @@
     {
       "number": "2",
       "name": "Notebook prototype (brief phase 1)",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "3",
@@ -36,8 +36,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (plan phase 2)",
-    "reason": "Phase 2 of 6 — needs a plan"
+    "label": "Advance to the next step",
+    "reason": "Phase 2 of 6 · executing"
   },
-  "updated_at": "2026-11-17T17:27:47.895Z"
+  "updated_at": "2026-11-17T20:27:41.304Z"
 }
