@@ -16,5 +16,8 @@ research = [
 package = false
 
 [tool.pytest.ini_options]
-testpaths = ["research/phase0/tests"]
-pythonpath = ["research/phase0"]
+testpaths = ["research/phase0/tests", "research/phase1/tests"]
+pythonpath = ["research/phase0", "research/phase1", "tests/oracle"]
+markers = [
+    "slow: long-running checks (notebook re-execution, trigger calibration); excluded by -m 'not slow'",
+]
