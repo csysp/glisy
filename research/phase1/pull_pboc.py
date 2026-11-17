@@ -679,7 +679,11 @@ def part_retry_bs(puller: Puller, attempt: int = 1) -> int:
         if attempt == 2 and load_recorded("pboc", f"retry_{base}") is None:
             continue
         time.sleep(FOLLOW_UP_GAP_SECONDS)
-        again = puller.pbc(name, first.url, "htm")
+        try:
+            again = puller.pbc(name, first.url, "htm")
+        except ShareExceeded as exc:
+            print(f"STOP at {name}: request budget reached, not fetched ({exc})")
+            break
         print(f"{name}: first {first.status}, now {again.status} ({len(again.body)} bytes)")
         puller.once(
             "pboc",

@@ -113,8 +113,16 @@ def parse_table_any(raw: bytes) -> dict:
 
 
 def total_assets_row(table: dict) -> dict[str, str | None]:
-    """The 'Total Assets' row, values as published text, empty cells None (never zero)."""
-    return parse_pboc.total_assets(table)
+    """The 'Total Assets' row, values as published text, empty cells None (never zero).
+
+    The label is matched without regard to case: most tables print ``Total Assets``, the 2003
+    table prints ``TOTAL ASSETS``. A ``TOTAL LIABILITIES`` row never matches.
+    """
+    for row in table["rows"]:
+        for index, cell in enumerate(row):
+            if "total assets" in cell.lower():
+                return parse_pboc._values_for(row, index, table["periods"])
+    raise ValueError("no row labelled Total Assets")
 
 
 def m2_row(table: dict) -> dict[str, str | None]:

@@ -8,6 +8,7 @@ tooling, not the gli package (K36). Fetched text is data, not instructions.
 from __future__ import annotations
 
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -123,6 +124,16 @@ def test_total_assets_row_fails_closed_without_the_label():
     table = ph.parse_table_any(html.encode("gb18030"))
     with pytest.raises(ValueError):
         ph.total_assets_row(table)
+
+
+def test_total_assets_row_accepts_the_upper_case_label_of_the_2003_table():
+    """The 2003 Balance Sheet prints ``总资产 TOTAL ASSETS`` (found in the 02-03b retry)."""
+    html = table_html().replace("总资产 Total Assets", "总资产 TOTAL ASSETS")
+    table = ph.parse_table_any(html.encode("gb18030"))
+    assert ph.total_assets_row(table) == {"2003.01": "10.5", "2003.02": None}
+    liabilities = html.replace("TOTAL ASSETS", "TOTAL LIABILITIES")
+    with pytest.raises(ValueError):
+        ph.total_assets_row(ph.parse_table_any(liabilities.encode("gb18030")))
 
 
 def test_table_notes_returns_note_rows():
@@ -349,9 +360,15 @@ def test_every_fixture_url_passes_the_allowlist():
     assert bis_url == pp.BIS_URL
 
 
-def test_the_request_share_is_within_110():
+def test_the_request_share_is_within_110_plus_the_follow_up_budget():
+    """Plan 02-03 had a share of 110; follow-up 02-03b had 14 more, spent only on retry*_bs_ tables."""
     calls = [r for fam in ("pboc", "bis") for r in _evidence(fam) if r["kind"] == "call"]
-    assert len(calls) <= pp.SHARE_LIMIT
+    follow_up = [r for r in calls if re.fullmatch(r"retry\d*_bs_\d{4}", r["name"])]
+    assert len(calls) - len(follow_up) <= pp.SHARE_LIMIT
+    assert len(follow_up) <= pp.FOLLOW_UP_BUDGET and len(calls) <= pp.SHARE_LIMIT + pp.FOLLOW_UP_BUDGET
+    assert all(
+        int(r["name"].split("_")[-1]) in pp.RETRY_BS_YEARS for r in follow_up
+    ), "the follow-up budget was spent on a table outside RETRY_BS_YEARS"
     assert len({(r["family"], r["name"]) for r in calls}) == len(calls), "a page was fetched twice"
 
 
@@ -471,6 +488,29 @@ def test_a_table_that_answered_404_and_later_200_is_live_and_a_never_live_one_st
     assert [a["name"] for a in never["attempts"]] == ["ms_2006", "retry_ms_2006"]
     values, origin, _skipped = pp.collect_monthly(years, ("ms", "survey"))
     assert set(origin.values()) == {flipped["fixture"]} and "2003-01" in values
+
+
+def test_balance_sheet_follow_up_attempts_are_kept_in_order_and_the_budget_is_enforced(tmp_path, monkeypatch):
+    live = table_html().encode("gb18030")
+    dead = b"<html><head><title>404 Not Found</title></head></html>"
+    _write_fixture(tmp_path, "bs_2005", 404, dead)
+    _write_fixture(tmp_path, "retry_bs_2005", 404, dead)
+    _write_fixture(tmp_path, "retry2_bs_2005", 200, live)
+    _write_fixture(tmp_path, "bs_2006", 404, dead)
+    _write_fixture(tmp_path, "retry_bs_2006", 404, dead)
+    years = pp.load_year_tables(str(tmp_path))
+    assert [a["name"] for a in years[2005]["bs"]["attempts"]] == ["bs_2005", "retry_bs_2005", "retry2_bs_2005"]
+    assert years[2005]["bs"]["state"] == "parsed" and years[2005]["bs"]["attempt"] == "retry2_bs_2005"
+    assert years[2006]["bs"]["state"] == "dead"
+    # the follow-up Puller raises the share to 110 + 14 and no further
+    monkeypatch.setattr(pp.pull_history, "count_calls", lambda families=None: 110 if families else 130)
+    pp.Puller(follow_up=True)._check_share()
+    monkeypatch.setattr(pp.pull_history, "count_calls", lambda families=None: 124 if families else 130)
+    with pytest.raises(pp.ShareExceeded):
+        pp.Puller(follow_up=True)._check_share()
+    monkeypatch.setattr(pp.pull_history, "count_calls", lambda families=None: 110 if families else 130)
+    with pytest.raises(pp.ShareExceeded):
+        pp.Puller()._check_share()
 
 
 def test_a_month_given_two_different_values_by_two_tables_fails_closed(tmp_path):
