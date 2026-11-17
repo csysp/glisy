@@ -203,7 +203,8 @@ def test_k35_is_a_finding_not_a_decision(text):
     _, below = _split(text)
     rows = {row_id: cells for row_id, cells in _rows(below)}
     ids = [row_id for row_id, _ in _rows(below)]
-    assert ids[-1] == "K35" and ids[-2] == "K34"
+    # K35 follows K34; later phases append rows (K36 onwards) after it.
+    assert "K35" in ids and ids[ids.index("K35") - 1] == "K34"
     decision = rows["K35"][1]
     assert decision.startswith("**Finding, not a decision")
     assert "Open (owner, G1)" not in decision and "Decided" not in decision
