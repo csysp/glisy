@@ -187,3 +187,181 @@ def test_key_free_csv_facts_match_their_fixtures():
     assert cn["date"] and cn["value_as_published"]
     last_good = [r for r in fixture_bytes(cn["fixture"]).decode("utf-8").strip().splitlines()[1:] if r.split(",")[1] not in (".", "")][-1]
     assert last_good.split(",")[0] == cn["date"]
+
+
+# --------------------------------------------------------------------------
+# Task 3: ALFRED vintage lists, sample vintages, unit switch, traps, bulk POST
+# --------------------------------------------------------------------------
+
+import re
+from urllib.parse import parse_qs, urlsplit
+
+ALFRED_DIR = ROOT / "tests" / "fixtures" / "alfred"
+TRAP_NAMES = {"vintage_before_first_walcl", "vintage_multi_id_trap", "vintage_comma_list"}
+
+
+def sidecar(family, name):
+    return json.loads((ROOT / "tests" / "fixtures" / family / f"{name}.meta.json").read_text(encoding="utf-8"))
+
+
+def csv_rows(path):
+    lines = fixture_bytes(path).decode("utf-8-sig").splitlines()
+    return lines[0].split(","), [line.split(",") for line in lines[1:] if line.strip()]
+
+
+def option_dates(downloaddata_path):
+    """Vintage option dates of the downloaddata form, parsed with a regex of its own."""
+    html = fixture_bytes(downloaddata_path).decode("utf-8")
+    block = re.search(r'<select id="form_selected_vintage_dates".*?</select>', html, flags=re.S)
+    assert block, f"no vintage select in {downloaddata_path}"
+    return re.findall(r'<option value="(\d{4}-\d{2}-\d{2})"', block.group(0))
+
+
+@pytest.mark.parametrize("series", SERIES_14)
+def test_vintage_facts_match_the_downloaddata_fixture(series):
+    record = fact("alfred", f"{series.lower()}_vintages")
+    dates = option_dates(record["fixture"])
+    assert dates, series
+    assert record["vintage_count"] == len(dates)
+    assert record["earliest_vintage"] == min(dates)
+    assert record["latest_vintage"] == max(dates)
+    html = fixture_bytes(record["fixture"]).decode("utf-8")
+    assert re.search(r'name="form\[obs_start_date\]"[^>]*value="%s"' % record["obs_start"], html)
+    assert re.search(r'name="form\[obs_end_date\]"[^>]*value="%s"' % record["obs_end"], html)
+
+
+def test_every_series_has_a_downloaddata_fixture():
+    assert len(list(ALFRED_DIR.glob("downloaddata_*.meta.json"))) >= 14
+
+
+def test_sample_vintage_headers_carry_the_requested_vintage():
+    samples = sorted(
+        p.name[: -len(".meta.json")]
+        for p in ALFRED_DIR.glob("vintage_*.meta.json")
+        if p.name[: -len(".meta.json")] not in TRAP_NAMES
+    )
+    assert len(samples) >= 12
+    for name in samples:
+        meta = sidecar("alfred", name)
+        assert meta["status"] == 200, name
+        requested = parse_qs(urlsplit(meta["url"]).query)["vintage_date"]
+        assert len(requested) == 1 and "," not in requested[0], name
+        header, rows = csv_rows(f"tests/fixtures/alfred/{name}.csv")
+        assert len(header) == 2, f"{name}: one value column expected"
+        assert header[1].endswith("_" + requested[0].replace("-", "")), f"{name}: {header}"
+        assert rows, name
+        # nothing newer than the vintage can be known on the vintage date
+        assert rows[-1][0] <= requested[0], f"{name}: last row {rows[-1][0]} after vintage {requested[0]}"
+
+
+def _number(text):
+    return float(text.replace(",", ""))
+
+
+def _recomputed_ratio(old_name, new_name):
+    _h, old_rows = csv_rows(f"tests/fixtures/alfred/{old_name}.csv")
+    _h, new_rows = csv_rows(f"tests/fixtures/alfred/{new_name}.csv")
+    old = {r[0]: r[1] for r in old_rows if r[1] not in (".", "")}
+    new = {r[0]: r[1] for r in new_rows if r[1] not in (".", "")}
+    common = max(set(old) & set(new))
+    return common, old[common], new[common], _number(new[common]) / _number(old[common])
+
+
+def test_wtregen_unit_switch_is_recomputed_from_the_fixtures():
+    record = fact("alfred", "wtregen_unit_switch")
+    common, old, new, ratio = _recomputed_ratio("vintage_wtregen_20251105", "vintage_wtregen_20251204")
+    assert (record["common_date"], record["older_value"], record["newer_value"]) == (common, old, new)
+    assert record["ratio"] == pytest.approx(ratio)
+    assert record["switch_observed"] is (500 < ratio < 2000)
+
+
+def test_wdtgal_unit_check_is_recomputed_from_the_fixtures():
+    record = fact("alfred", "wdtgal_unit_check")
+    common, old, new, ratio = _recomputed_ratio("vintage_wdtgal_20251016", "vintage_wdtgal_20251204")
+    assert (record["common_date"], record["older_value"], record["newer_value"]) == (common, old, new)
+    assert record["ratio"] == pytest.approx(ratio)
+    assert record["switch_observed"] is (500 < ratio < 2000)
+
+
+def test_vintage_before_the_first_one_is_a_404():
+    assert sidecar("alfred", "vintage_before_first_walcl")["status"] == 404
+    record = fact("alfred", "vintage_before_first_walcl_shape")
+    assert record["status"] == 404
+    assert record["bytes"] == sidecar("alfred", "vintage_before_first_walcl")["bytes"]
+
+
+def test_multi_id_and_comma_traps_match_their_fixtures():
+    header, rows = csv_rows("tests/fixtures/alfred/vintage_multi_id_trap.csv")
+    record = fact("alfred", "vintage_multi_id_trap_shape")
+    assert record["header"] == header
+    suffixes = [h.rsplit("_", 1)[1] for h in header[1:]]
+    assert record["suffixes"] == suffixes
+    assert record["suffix_honours_vintage"] == [s == "20200109" for s in suffixes]
+    honoured = rows[0][0] >= "2019-12-01" and rows[-1][0] <= "2020-01-31"
+    assert record["cosd_coed_honoured"] is honoured
+    header, _rows = csv_rows("tests/fixtures/alfred/vintage_comma_list.csv")
+    comma = fact("alfred", "vintage_comma_list_shape")
+    assert comma["applied"] == header[1].rsplit("_", 1)[1]
+
+
+def test_alfred_routes_exist():
+    graph = route("alfred", "alfredgraph_csv")
+    post = route("alfred", "alfred_downloaddata_post")
+    for record in (graph, post):
+        assert isinstance(record["serves_vintages"], bool)
+        assert record["limits"] and record["verdict"]
+        for path in record["evidence_fixtures"]:
+            assert (ROOT / path).is_file(), path
+
+
+def test_bulk_post_outcome_is_recomputed_from_the_zip():
+    import io
+    import zipfile
+
+    record = fact("alfred", "downloaddata_post_walcl_shape")
+    meta = sidecar("alfred", "downloaddata_post_walcl")
+    assert meta["method"] == "POST" and meta["request_form_keys"] == record["request_form_keys"]
+    assert "form[selected_vintage_dates][]" in meta["request_form_keys"]
+    body = fixture_bytes(record["fixture"])
+    suffixes = set()
+    if body[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            for member in archive.namelist():
+                if member.endswith(".csv"):
+                    first = archive.read(member).decode("utf-8").splitlines()[0]
+                    suffixes |= {c.rsplit("_", 1)[1] for c in first.split(",")[1:] if "_" in c}
+    wanted = {"20200109", "20200116", "20200123"}
+    assert record["holds_requested_vintages"] is wanted.issubset(suffixes)
+    assert route("alfred", "alfred_downloaddata_post")["serves_vintages"] is wanted.issubset(suffixes)
+    assert len(list(ALFRED_DIR.glob("downloaddata_post_*.meta.json"))) == 1, "exactly one POST fixture"
+    calls = [k for k in evidence("alfred") if k[1] == "call" and k[2].startswith("downloaddata_post")]
+    assert len(calls) == 1
+
+
+def test_full_backfill_request_count_equals_the_recomputed_sums():
+    record = fact("alfred", "full_backfill_request_count")
+    counts = {s: len(option_dates(f"tests/fixtures/alfred/downloaddata_{s.lower()}.html")) for s in SERIES_14}
+    pillar = ("WALCL", "WDTGAL", "RRPONTSYD", "M2NS")
+    assert record["us_pillar_requests"] == sum(counts[s] for s in pillar)
+    assert record["all_14_requests"] == sum(counts.values())
+    assert record["run_in_this_phase"] is False
+
+
+def test_fred_and_alfred_request_volume_stays_within_the_cap():
+    """D-10, D-20: at most 120 requests; parity repeats and retried attempts count too."""
+    total = 0
+    for family in ("fred", "alfred"):
+        records = evidence(family)
+        calls = [rec for (_f, kind, _n), rec in records.items() if kind == "call"]
+        parity = [1 for (_f, kind, _n) in records if kind == "parity"]
+        total += sum(rec.get("attempts", 1) for rec in calls) + len(parity)
+    assert total <= 120, total
+
+
+def test_no_key_reaches_a_sidecar_or_an_evidence_file():
+    for family in ("fred", "alfred"):
+        for path in sorted((ROOT / "tests" / "fixtures" / family).glob("*.meta.json")):
+            text = path.read_text(encoding="utf-8").lower()
+            assert "api_key=" not in text and "authorization" not in text and "bearer " not in text, path.name
+        text = (EVIDENCE / f"{family}.jsonl").read_text(encoding="utf-8").lower()
+        assert "api_key=" not in text and "bearer " not in text, family

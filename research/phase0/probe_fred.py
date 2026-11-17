@@ -821,8 +821,477 @@ def part_v2() -> int:
     return 0
 
 
-def part_alfred() -> int:  # filled in by the next task
-    raise NotImplementedError
+# --------------------------------------------------------------------------
+# Part alfred (family alfred, host alfred.stlouisfed.org, key-free)
+# --------------------------------------------------------------------------
+
+ALL_14 = tuple(row[0] for row in V2_SERIES)
+
+
+class DownloadForm(HTMLParser):
+    """The ALFRED downloaddata form (the one named "form"): vintage select, observation
+    range, hidden fields, the selects' options and the default of each."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.vintages = []
+        self.obs_start = None
+        self.obs_end = None
+        self.hidden_names = []
+        self.field_names = []
+        self.options = {}  # select name -> [(value, selected)]
+        self.action = None
+        self.method = None
+        self.found = False
+        self._inside = False
+        self._select = None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "form":
+            if a.get("name") == "form" and not self.found:
+                self.found = self._inside = True
+                self.action = a.get("action")
+                self.method = (a.get("method") or "get").lower()
+            return
+        if not self._inside:
+            return
+        if tag == "select":
+            self._select = a.get("name")
+            self.field_names.append(self._select)
+            self.options[self._select] = []
+        elif tag == "option" and self._select is not None:
+            if a.get("value") is not None:
+                self.options[self._select].append((a["value"], "selected" in a))
+                if self._select == "form[selected_vintage_dates][]":
+                    self.vintages.append(a["value"])
+        elif tag in ("input", "button", "textarea"):
+            name = a.get("name")
+            if name:
+                self.field_names.append(name)
+            if name == "form[obs_start_date]":
+                self.obs_start = a.get("value")
+            elif name == "form[obs_end_date]":
+                self.obs_end = a.get("value")
+            if (a.get("type") or "").lower() == "hidden" and name:
+                self.hidden_names.append(name)
+
+    def handle_endtag(self, tag):
+        if tag == "select":
+            self._select = None
+        elif tag == "form" and self._inside:
+            self._inside = False
+
+    def default_of(self, select_name):
+        for value, selected in self.options.get(select_name, []):
+            if selected:
+                return value
+        return None
+
+
+def parse_download_form(body: bytes) -> DownloadForm:
+    parser = DownloadForm()
+    parser.feed(body.decode("utf-8", "replace"))
+    return parser
+
+
+def step_vintage_lists(rec) -> None:
+    """Vintage list and observation range per series from the downloaddata form."""
+    for series in ALL_14:
+        low = series.lower()
+        res = get(rec, f"downloaddata_{low}", ALFRED_DOWNLOAD_URL, "html", params={"seid": series})
+        form = parse_download_form(res.body)
+        if not form.vintages:
+            put_fact(
+                rec,
+                f"{low}_vintages",
+                statement=f"The downloaddata page for {series} has no vintage select (id form_selected_vintage_dates)",
+                fixture=res.fixture,
+                series=series,
+                status=res.status,
+                vintage_count=0,
+            )
+            continue
+        ordered = sorted(form.vintages)
+        put_fact(
+            rec,
+            f"{low}_vintages",
+            statement=(
+                f"Vintage dates offered by the ALFRED downloaddata form for {series}: count, earliest, "
+                "latest and the observation range on the form"
+            ),
+            fixture=res.fixture,
+            value_as_published=ordered[0],
+            series=series,
+            vintage_count=len(form.vintages),
+            earliest_vintage=ordered[0],
+            latest_vintage=ordered[-1],
+            obs_start=form.obs_start,
+            obs_end=form.obs_end,
+            form_method=form.method,
+        )
+
+
+_SUFFIX = re.compile(r"_(\d{8})$")
+
+
+def vintage_get(rec, name, series_ids, vintage_date, cosd, coed, *, parity=False):
+    """One alfredgraph.csv request; exactly the parameters Pattern 3 documents."""
+    return get(
+        rec,
+        name,
+        ALFREDGRAPH_URL,
+        "csv",
+        params={"id": series_ids, "cosd": cosd, "coed": coed, "vintage_date": vintage_date},
+        parity=parity,
+    )
+
+
+def csv_view(body: bytes) -> dict:
+    """Header, suffix of each value column, rows, last row (as published)."""
+    header, rows = _csv_rows(body)
+    suffixes = [(_SUFFIX.search(col).group(1) if _SUFFIX.search(col) else None) for col in header[1:]]
+    return {"header": header, "suffixes": suffixes, "rows": rows, "last": rows[-1] if rows else None}
+
+
+def _compact(day: str) -> str:
+    return day.replace("-", "")
+
+
+def step_vintage_samples(rec) -> None:
+    """Sample vintages through alfredgraph.csv: one id and one vintage per request."""
+    walcl = vintage_get(rec, "vintage_walcl_20200109", "WALCL", "2020-01-09", "2019-12-01", "2020-01-31", parity=True)
+    view = csv_view(walcl.body)
+    put_fact(
+        rec,
+        "vintage_walcl_20200109_shape",
+        statement=(
+            "alfredgraph.csv, WALCL, vintage_date=2020-01-09: second header column, whether its suffix "
+            "equals the requested vintage, and the last row as published"
+        ),
+        fixture=walcl.fixture,
+        value_as_published=view["last"][1] if view["last"] else None,
+        date=view["last"][0] if view["last"] else None,
+        header=view["header"],
+        requested_vintage="2020-01-09",
+        suffix=view["suffixes"][0] if view["suffixes"] else None,
+        suffix_matches=bool(view["suffixes"]) and view["suffixes"][0] == "20200109",
+        status=walcl.status,
+    )
+    for series in ("WALCL", "WDTGAL", "WTREGEN", "RRPONTSYD", "M2NS", "DEXUSEU"):
+        low = series.lower()
+        earliest = recorder.load_evidence("alfred")[("alfred", "fact", f"{low}_vintages")]["earliest_vintage"]
+        span = 365 if series == "M2NS" else 90
+        cosd = (dt.date.fromisoformat(earliest) - dt.timedelta(days=span)).isoformat()
+        name = f"vintage_{low}_earliest"
+        res = vintage_get(rec, name, series, earliest, cosd, earliest)
+        view = csv_view(res.body)
+        put_fact(
+            rec,
+            f"{name}_shape",
+            statement=(
+                f"alfredgraph.csv, {series}, earliest vintage {earliest}: second header column, whether "
+                "its suffix equals the requested vintage, and the last row as published"
+            ),
+            fixture=res.fixture,
+            value_as_published=view["last"][1] if view["last"] else None,
+            date=view["last"][0] if view["last"] else None,
+            header=view["header"],
+            requested_vintage=earliest,
+            suffix=view["suffixes"][0] if view["suffixes"] else None,
+            suffix_matches=bool(view["suffixes"]) and view["suffixes"][0] == _compact(earliest),
+            status=res.status,
+            series=series,
+        )
+
+
+def _last_common(old_rows, new_rows):
+    """Latest date with a value in both row lists; returns (date, old value, new value)."""
+    old = {r[0]: r[1] for r in old_rows if len(r) > 1 and r[1] not in (".", "")}
+    new = {r[0]: r[1] for r in new_rows if len(r) > 1 and r[1] not in (".", "")}
+    common = sorted(set(old) & set(new))
+    return (common[-1], old[common[-1]], new[common[-1]]) if common else (None, None, None)
+
+
+def step_unit_switch(rec) -> None:
+    """WTREGEN and WDTGAL across the 2025 vintages (D-07): report whatever the data show."""
+    views = {}
+    plan = (
+        ("wtregen", "WTREGEN", ("20251016", "20251105", "20251204")),
+        ("wdtgal", "WDTGAL", ("20251016", "20251204")),
+    )
+    for low, series, days in plan:
+        for day in days:
+            iso = f"{day[:4]}-{day[4:6]}-{day[6:]}"
+            res = vintage_get(rec, f"vintage_{low}_{day}", series, iso, "2025-09-01", "2025-12-01")
+            views[(low, day)] = (res, csv_view(res.body))
+    for low, series, old_day, new_day, name in (
+        ("wtregen", "WTREGEN", "20251105", "20251204", "wtregen_unit_switch"),
+        ("wdtgal", "WDTGAL", "20251016", "20251204", "wdtgal_unit_check"),
+    ):
+        old_res, old_view = views[(low, old_day)]
+        new_res, new_view = views[(low, new_day)]
+        date, old_value, new_value = _last_common(old_view["rows"], new_view["rows"])
+        ratio = float(new_value.replace(",", "")) / float(old_value.replace(",", "")) if date else None
+        put_fact(
+            rec,
+            name,
+            statement=(
+                f"{series}: value at the latest observation date present in both the {old_day} and "
+                f"{new_day} vintages; ratio is the newer vintage's value divided by the older one's"
+            ),
+            fixture=new_res.fixture,
+            compared_fixture=old_res.fixture,
+            series=series,
+            older_vintage=old_day,
+            newer_vintage=new_day,
+            common_date=date,
+            older_value=old_value,
+            newer_value=new_value,
+            ratio=ratio,
+            switch_observed=bool(ratio is not None and 500 < ratio < 2000),
+        )
+
+
+def step_traps(rec) -> None:
+    """Traps and failure shapes of alfredgraph.csv."""
+    before = vintage_get(rec, "vintage_before_first_walcl", "WALCL", "2010-03-01", "2009-12-01", "2010-03-01")
+    put_fact(
+        rec,
+        "vintage_before_first_walcl_shape",
+        statement="alfredgraph.csv for WALCL with a vintage_date earlier than its first vintage",
+        fixture=before.fixture,
+        status=before.status,
+        bytes=len(before.body),
+        content_type=before.headers.get("content-type"),
+    )
+    multi = vintage_get(rec, "vintage_multi_id_trap", "WALCL,WDTGAL", "2020-01-09", "2019-12-01", "2020-01-31")
+    view = csv_view(multi.body)
+    dates = [r[0] for r in view["rows"]]
+    put_fact(
+        rec,
+        "vintage_multi_id_trap_shape",
+        statement=(
+            "alfredgraph.csv with id=WALCL,WDTGAL and one vintage_date: whether each column's suffix "
+            "honours the requested vintage and whether cosd and coed were honoured"
+        ),
+        fixture=multi.fixture,
+        header=view["header"],
+        suffixes=view["suffixes"],
+        requested_vintage="20200109",
+        suffix_honours_vintage=[x == "20200109" for x in view["suffixes"]],
+        first_row_date=dates[0] if dates else None,
+        last_row_date=dates[-1] if dates else None,
+        cosd_coed_honoured=bool(dates) and dates[0] >= "2019-12-01" and dates[-1] <= "2020-01-31",
+        status=multi.status,
+    )
+    comma = vintage_get(rec, "vintage_comma_list", "WALCL", "2020-01-09,2020-01-16", "2019-12-01", "2020-01-31")
+    view = csv_view(comma.body)
+    put_fact(
+        rec,
+        "vintage_comma_list_shape",
+        statement="alfredgraph.csv with vintage_date=2020-01-09,2020-01-16: which vintage the header names",
+        fixture=comma.fixture,
+        header=view["header"],
+        requested=["20200109", "20200116"],
+        applied=view["suffixes"][0] if view["suffixes"] else None,
+        status=comma.status,
+    )
+
+
+def inspect_bulk_response(body: bytes) -> dict:
+    """What a downloaddata POST response holds: zip members and the value-column suffixes."""
+    import io
+    import zipfile
+
+    info = {"is_zip": body[:2] == b"PK", "members": [], "columns": [], "suffixes": []}
+    if info["is_zip"]:
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            info["members"] = archive.namelist()
+            for member in info["members"]:
+                if member.lower().endswith((".csv", ".txt")):
+                    text = archive.read(member).decode("utf-8", "replace")
+                    first = text.splitlines()[0] if text.strip() else ""
+                    info["columns"] += first.split(",")
+    else:
+        first = body.decode("utf-8", "replace").splitlines()[0] if body else ""
+        info["columns"] = first.split(",")
+    info["suffixes"] = sorted({m.group(1) for c in info["columns"] if (m := _SUFFIX.search(c.strip()))})
+    return info
+
+
+def step_bulk_post(rec) -> None:
+    """One bounded POST of the downloaddata form (D-05 evidence). Never repeated."""
+    page = get(rec, "downloaddata_walcl", ALFRED_DOWNLOAD_URL, "html", params={"seid": "WALCL"})
+    form = parse_download_form(page.body)
+    put_fact(
+        rec,
+        "downloaddata_form_walcl",
+        statement=(
+            "Fields of the ALFRED downloaddata form for WALCL (names and select options only); the form "
+            "has no action attribute, so it posts to the same URL"
+        ),
+        fixture=page.fixture,
+        method=form.method,
+        action=form.action,
+        field_names=form.field_names,
+        hidden_field_names=form.hidden_names,
+        file_type_options=form.options.get("form[file_type]"),
+        file_format_options=form.options.get("form[file_format]"),
+        units_default=form.default_of("form[units]"),
+        file_type_default=form.default_of("form[file_type]"),
+        file_format_default=form.default_of("form[file_format]"),
+    )
+    wanted = ["2020-01-09", "2020-01-16", "2020-01-23"]
+    missing = [d for d in wanted if d not in form.vintages]
+    stored = recorder.load_evidence("alfred")
+    if ("alfred", "call", "downloaddata_post_walcl") in stored:
+        return  # exactly one POST: never repeated, whatever the outcome
+    if missing:
+        rec.record("not_run", "downloaddata_post_walcl", reason=f"requested vintages not offered by the form: {missing}")
+        return
+    data = {name: "" for name in form.hidden_names}  # none expected; the form has no hidden fields
+    data["form[units]"] = form.default_of("form[units]") or "lin"
+    data["form[obs_start_date]"] = "2019-12-01"
+    data["form[obs_end_date]"] = "2020-01-31"
+    data["form[selected_vintage_dates][]"] = wanted
+    data["form[file_type]"] = form.default_of("form[file_type]") or "2"
+    data["form[file_format]"] = "csv"
+    data["form[download_data]"] = ""
+    url = f"{ALFRED_DOWNLOAD_URL}?seid=WALCL"
+    res = rec.fetch("downloaddata_post_walcl", url, "zip", method="POST", data=data)
+    record_post_shape(rec, res, wanted, list(data.keys()))
+
+
+def record_post_shape(rec, res, wanted, form_keys) -> None:
+    info = inspect_bulk_response(res.body)
+    holds = all(_compact(d) in info["suffixes"] for d in wanted)
+    put_fact(
+        rec,
+        "downloaddata_post_walcl_shape",
+        statement=(
+            "One POST of the downloaddata form for WALCL with three vintages (2020-01-09, 2020-01-16, "
+            "2020-01-23), observations 2019-12-01 to 2020-01-31, file type 2 (all observations by "
+            "vintage date), file format csv (zipped): status, content type and the value-column "
+            "suffixes found in the response"
+        ),
+        fixture=res.fixture,
+        status=res.status,
+        content_type=res.headers.get("content-type"),
+        content_disposition=res.headers.get("content-disposition"),
+        bytes=len(res.body),
+        is_zip=info["is_zip"],
+        members=info["members"],
+        columns=info["columns"],
+        suffixes_found=info["suffixes"],
+        requested=[_compact(d) for d in wanted],
+        holds_requested_vintages=holds,
+        request_form_keys=form_keys,
+    )
+
+
+def step_routes_and_counts(rec) -> None:
+    facts = recorder.load_evidence("alfred")
+
+    def f(name):
+        return facts[("alfred", "fact", name)]
+
+    sample_names = ["vintage_walcl_20200109_shape"] + [
+        f"vintage_{s}_earliest_shape" for s in ("walcl", "wdtgal", "wtregen", "rrpontsyd", "m2ns", "dexuseu")
+    ]
+    suffix_ok = all(f(n)["suffix_matches"] for n in sample_names)
+    sample_fixtures = [f(n)["fixture"] for n in sample_names]
+    comma = f("vintage_comma_list_shape")
+    multi = f("vintage_multi_id_trap_shape")
+    before = f("vintage_before_first_walcl_shape")
+    put_route(
+        rec,
+        "route_alfredgraph_csv",
+        route_id="alfredgraph_csv",
+        serves_current=True,
+        serves_vintages=suffix_ok,
+        evidence_fixtures=sample_fixtures,
+        limits=(
+            "Key-free GET, one id and one vintage_date per request; the second header column ends with "
+            "_<YYYYMMDD> of the vintage actually served and must be checked against the request. "
+            f"Comma list of vintages: header names {comma['applied']} (one vintage per request). "
+            f"Multi-id request: suffixes {multi['suffixes']}, cosd/coed honoured: {multi['cosd_coed_honoured']}. "
+            f"A vintage before the first one answers {before['status']} with {before['bytes']} body bytes. "
+            "No key-free rate limit is documented; the recorder pauses 2 s per host."
+        ),
+        verdict=(
+            "Route for point-in-time vintages from this container, one GET per series and vintage date."
+            if suffix_ok
+            else "A sample suffix did not match its requested vintage: do not rely on this route."
+        ),
+    )
+    post = facts.get(("alfred", "fact", "downloaddata_post_walcl_shape"))
+    if post is None:
+        put_route(
+            rec,
+            "route_alfred_downloaddata_post",
+            route_id="alfred_downloaddata_post",
+            serves_current=False,
+            serves_vintages=False,
+            evidence_fixtures=[],
+            limits="The bounded POST was not run (see the not_run record).",
+            verdict="Outcome unknown; not exercised.",
+        )
+    else:
+        put_route(
+            rec,
+            "route_alfred_downloaddata_post",
+            route_id="alfred_downloaddata_post",
+            serves_current=True,
+            serves_vintages=post["holds_requested_vintages"],
+            evidence_fixtures=[post["fixture"], "tests/fixtures/alfred/downloaddata_walcl.html"],
+            limits=(
+                "One bounded POST (not repeated): status "
+                f"{post['status']}, content type {post['content_type']}, zip: {post['is_zip']}, "
+                f"vintage suffixes in the response {post['suffixes_found']} for requested {post['requested']}."
+            ),
+            verdict=(
+                "Serves several vintages in one request; candidate for a bulk backfill."
+                if post["holds_requested_vintages"]
+                else "Did not return the requested vintages in this attempt; do not rely on it."
+            ),
+        )
+    pillar = ("WALCL", "WDTGAL", "RRPONTSYD", "M2NS")
+    counts = {s.lower(): f(f"{s.lower()}_vintages")["vintage_count"] for s in ALL_14}
+    put_fact(
+        rec,
+        "full_backfill_request_count",
+        statement=(
+            "Number of single-vintage GET requests a full vintage backfill through alfredgraph.csv "
+            "would need (sum of the vintage counts on the downloaddata forms); NOT run in this phase"
+        ),
+        us_pillar_series=list(pillar),
+        us_pillar_requests=sum(counts[s.lower()] for s in pillar),
+        all_14_requests=sum(counts.values()),
+        per_series=counts,
+        run_in_this_phase=False,
+    )
+
+
+def count_requests() -> dict:
+    total = {}
+    for family in ("fred", "alfred"):
+        path = Path("research/phase0/evidence") / f"{family}.jsonl"
+        total[family] = sum(1 for line in path.open(encoding="utf-8") if '"kind": "call"' in line) if path.exists() else 0
+    total["total_call_records"] = sum(total.values())
+    return total
+
+
+def part_alfred() -> int:
+    with recorder.Recorder("alfred") as rec:
+        step_vintage_lists(rec)
+        step_vintage_samples(rec)
+        step_unit_switch(rec)
+        step_traps(rec)
+        step_bulk_post(rec)
+        step_routes_and_counts(rec)
+    print("call records:", count_requests())
+    return 0
 
 
 if __name__ == "__main__":

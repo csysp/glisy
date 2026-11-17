@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 95518,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "alfred",
+  "fetched_utc": "2026-11-17T14:01:24Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "13966",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 14:01:24 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "downloaddata_wdtgal",
+  "request_form_keys": [],
+  "sha256": "6a05c83adcd4ff77284af78e0cf76d2c3a129c347b62c6f9d50b20a6e6b6e058",
+  "status": 200,
+  "url": "https://alfred.stlouisfed.org/series/downloaddata?seid=WDTGAL",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

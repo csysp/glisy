@@ -1,0 +1,32 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 940,
+  "client": "httpx 0.28.1",
+  "ext": "zip",
+  "family": "alfred",
+  "fetched_utc": "2026-11-17T14:10:47Z",
+  "headers": {
+    "content-disposition": "attachment; filename=\"WALCL_2.zip\"",
+    "content-length": "940",
+    "content-type": "application/zip",
+    "date": "Tue, 17 Nov 2026 14:10:47 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "POST",
+  "name": "downloaddata_post_walcl",
+  "request_form_keys": [
+    "form[units]",
+    "form[obs_start_date]",
+    "form[obs_end_date]",
+    "form[selected_vintage_dates][]",
+    "form[file_type]",
+    "form[file_format]",
+    "form[download_data]"
+  ],
+  "sha256": "2bab09787804b93b026e06db162028dcf5a78e3e64212015d1f5ff27f76428bd",
+  "status": 200,
+  "url": "https://alfred.stlouisfed.org/series/downloaddata?seid=WALCL",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

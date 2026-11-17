@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 105864,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "alfred",
+  "fetched_utc": "2026-11-17T14:01:37Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "14835",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 14:01:37 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "downloaddata_wtregen",
+  "request_form_keys": [],
+  "sha256": "ba065335a10dc45217f67720fe472dc96a4e222b7790503ca47df6c6c5198362",
+  "status": 200,
+  "url": "https://alfred.stlouisfed.org/series/downloaddata?seid=WTREGEN",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

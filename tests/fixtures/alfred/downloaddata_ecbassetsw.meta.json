@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 59621,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "alfred",
+  "fetched_utc": "2026-11-17T14:04:16Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "10684",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 14:04:16 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "downloaddata_ecbassetsw",
+  "request_form_keys": [],
+  "sha256": "30eb586e0fcaf35ef6b87b8c3c066af89e97db888a675ac42d5b3fe919d39a91",
+  "status": 200,
+  "url": "https://alfred.stlouisfed.org/series/downloaddata?seid=ECBASSETSW",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

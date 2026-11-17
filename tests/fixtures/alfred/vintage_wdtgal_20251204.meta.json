@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 267,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "alfred",
+  "fetched_utc": "2026-11-17T14:09:32Z",
+  "headers": {
+    "cache-control": "public, max-age=600",
+    "content-disposition": "attachment; filename=\"WDTGAL_20251204.csv\"",
+    "content-length": "267",
+    "content-type": "application/csv",
+    "date": "Tue, 17 Nov 2026 14:09:32 GMT",
+    "last-modified": "Thu, 04 Dec 2025 21:33:26 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "vintage_wdtgal_20251204",
+  "request_form_keys": [],
+  "sha256": "cd65926739715cce7a613b08d9c6cdb7b93c2033533710599f7a3914d6be3ee3",
+  "status": 200,
+  "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=WDTGAL&cosd=2025-09-01&coed=2025-12-01&vintage_date=2025-12-04",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

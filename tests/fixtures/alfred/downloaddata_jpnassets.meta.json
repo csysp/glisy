@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 45101,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "alfred",
+  "fetched_utc": "2026-11-17T14:04:23Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "9204",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 14:04:23 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "downloaddata_jpnassets",
+  "request_form_keys": [],
+  "sha256": "c4cf2b9820868e49835e23476d9713d735b546a0fdaa3f36fb8518e9be400cfc",
+  "status": 200,
+  "url": "https://alfred.stlouisfed.org/series/downloaddata?seid=JPNASSETS",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

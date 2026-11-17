@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 0,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "alfred",
+  "fetched_utc": "2026-11-17T14:09:38Z",
+  "headers": {
+    "content-length": "0",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 14:09:38 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "vintage_before_first_walcl",
+  "request_form_keys": [],
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "status": 404,
+  "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=WALCL&cosd=2009-12-01&coed=2010-03-01&vintage_date=2010-03-01",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

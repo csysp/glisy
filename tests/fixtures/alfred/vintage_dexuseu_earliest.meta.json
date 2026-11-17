@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 1144,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "alfred",
+  "fetched_utc": "2026-11-17T14:07:50Z",
+  "headers": {
+    "cache-control": "public, max-age=600",
+    "content-disposition": "attachment; filename=\"DEXUSEU_20140318.csv\"",
+    "content-length": "1144",
+    "content-type": "application/csv",
+    "date": "Tue, 17 Nov 2026 14:07:50 GMT",
+    "last-modified": "Wed, 24 Sep 2025 14:43:11 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "vintage_dexuseu_earliest",
+  "request_form_keys": [],
+  "sha256": "d7257094824eca7d87ea8699b2aeaad9af38c5a46d8c6a71a226f64d10ca69c6",
+  "status": 200,
+  "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=DEXUSEU&cosd=2013-12-18&coed=2014-03-18&vintage_date=2014-03-18",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

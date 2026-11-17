@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 265,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "alfred",
+  "fetched_utc": "2026-11-17T14:07:12Z",
+  "headers": {
+    "cache-control": "public, max-age=600",
+    "content-disposition": "attachment; filename=\"WTREGEN_20081218.csv\"",
+    "content-length": "265",
+    "content-type": "application/csv",
+    "date": "Tue, 17 Nov 2026 14:07:12 GMT",
+    "last-modified": "Wed, 24 Sep 2025 14:43:11 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "vintage_wtregen_earliest",
+  "request_form_keys": [],
+  "sha256": "f423f73e50de4f4c90660be9c4601ff566d898f507c3666747daf409111899b9",
+  "status": 200,
+  "url": "https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=WTREGEN&cosd=2008-09-19&coed=2008-12-18&vintage_date=2008-12-18",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}
