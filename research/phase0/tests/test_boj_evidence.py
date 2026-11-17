@@ -6,6 +6,7 @@ the bytes under ``tests/fixtures/boj`` with the same helpers the probe uses.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import os
 import shutil
@@ -21,6 +22,11 @@ from probe_boj import (
     discover_m2,
     find_code_by_name,
     has_cjk,
+    lag_record,
+    page_anchors,
+    page_text,
+    read_schedule_xlsx,
+    schedule_entries,
     json_series,
     last_non_null,
     parse_boj_csv,
@@ -274,3 +280,105 @@ def test_default_language_is_japanese_shift_jis(fixtures, evidence):
 def test_at_least_three_boj_calls_have_parity_records(evidence):
     parities = {name for (_fam, kind, name) in evidence if kind == "parity"}
     assert len(parities) >= 3, sorted(parities)
+
+
+# -- part calendar: launch notice, release schedule, observed lags -------------------
+
+
+def test_launch_date_text_occurs_in_the_notice_fixture(fixtures, evidence):
+    fact = _fact(evidence, "boj_api_launch")
+    text = page_text((fixtures / "notice_launch.html").read_bytes())
+    assert fact["found"] is True
+    assert fact["value_as_published"] == "February 18, 2026"
+    assert fact["value_as_published"] in text
+    assert "API" in fact["notice_title"]
+
+
+def test_release_lag_last_updates_equal_the_data_fixtures(fixtures, evidence):
+    lags = _fact(evidence, "boj_release_lags")
+    ta_series = json_series(
+        parse_boj_json((fixtures / "data_bs01_total_assets_recent.json").read_bytes())
+    )[0]
+    assert lags["total_assets"]["last_update"] == ta_series["last_update"]
+    assert lags["total_assets"]["survey_date"] == last_non_null(ta_series["dates"], ta_series["values"])[0]
+    _pre, m2_rows = parse_boj_csv((fixtures / "data_md02_m2_recent.csv").read_bytes())
+    assert {r["LAST_UPDATE"] for r in m2_rows} == {lags["m2"]["last_update"]}
+    assert lags["m2"]["survey_date"] == m2_rows[-1]["SURVEY_DATES"]
+    _pre, meta_rows = parse_boj_csv((fixtures / "metadata_md02.csv").read_bytes())
+    m2_meta = next(r for r in meta_rows if r["SERIES_CODE"] == lags["m2"]["series"])
+    assert m2_meta["LAST_UPDATE"] == lags["m2"]["last_update"]
+
+
+def test_release_lag_day_counts_are_recomputed_from_the_dates(evidence):
+    lags = _fact(evidence, "boj_release_lags")
+    today = dt.date.fromisoformat(lags["today_utc"])
+    for key in ("total_assets", "m2"):
+        entry = lags[key]
+        again = lag_record(entry["survey_date"], entry["last_update"], today)
+        for field in (
+            "month_end",
+            "days_month_end_to_last_update",
+            "days_last_update_to_today",
+        ):
+            assert entry[field] == again[field], (key, field)
+    assert lags["total_assets"]["days_month_end_to_last_update"] == 5
+    assert lags["m2"]["days_month_end_to_last_update"] == 11
+
+
+def test_month_end_handles_december_and_february():
+    assert lag_record("202512", "20260105", dt.date(2026, 1, 6))["month_end"] == "2025-12-31"
+    assert lag_record("202402", "20240305", dt.date(2024, 3, 6))["month_end"] == "2024-02-29"
+
+
+def test_release_schedule_dates_match_the_spreadsheet_fixture(fixtures, evidence):
+    fact = _fact(evidence, "boj_release_schedule")
+    assert fact["found"] is True
+    sched = read_schedule_xlsx((fixtures / "boj_release_schedule_2.xlsx").read_bytes())
+    assert sched["issued"] == fact["issued"]
+    assert sched["period"] == fact["period"] == "From July 2026 to June 2027"
+    assert "Time-Series Data Search" in sched["star_legend"]
+    m2 = {e["month"]: e for e in schedule_entries(sched, "Money Stock (Preliminary Figures)", star=True)}
+    assert m2["November"]["release_dates"] == ["2026-11-11"]
+    assert m2["December"]["release_dates"] == ["2026-12-09"]
+    assert [e["release_dates"] for e in fact["money_stock_preliminary"]] == [["2026-11-11"], ["2026-12-09"]]
+    others = {e["month"]: e for e in schedule_entries(sched, "Bank of Japan Accounts / Others", star=True)}
+    assert others["November"]["release_dates"] == ["2026-11-05"]
+    assert others["December"]["release_dates"] == ["2026-12-03"]
+    assert [e["release_dates"] for e in fact["boj_accounts_others"]] == [["2026-11-05"], ["2026-12-03"]]
+
+
+def test_scheduled_october_release_dates_equal_the_observed_last_update(evidence):
+    lags = _fact(evidence, "boj_release_lags")
+    schedule = _fact(evidence, "boj_release_schedule")
+    november = lambda key: schedule[key][0]["release_dates"][0].replace("-", "")  # noqa: E731
+    assert november("money_stock_preliminary") == lags["m2"]["last_update"]
+    assert november("boj_accounts_others") == lags["total_assets"]["last_update"]
+    assert schedule["money_stock_preliminary"][0]["reference"] == ["(For Oct.)"]
+
+
+def test_ten_day_accounts_are_scheduled_but_not_marked_for_the_data_search(fixtures, evidence):
+    fact = _fact(evidence, "boj_ten_day_release_schedule")
+    sched = read_schedule_xlsx((fixtures / "boj_release_schedule_2.xlsx").read_bytes())
+    entries = schedule_entries(sched, "Bank of Japan Accounts (Every Ten Days)", star=None)
+    november = next(e for e in entries if e["month"] == "November")
+    assert len(november["release_dates"]) == 3
+    assert fact["star_marked"] is False
+    assert [r["star"] for r in sched["rows"] if r["name"].startswith("Bank of Japan Accounts (Every")] == ["", "", ""]
+    assert _fact(evidence, "ten_day_accounts_exposed")["exposed"] is False
+
+
+def test_schedule_pages_followed_are_at_most_three_and_on_the_boj_site(evidence):
+    route = evidence[(FAMILY, "route", "boj_release_schedule_pages")]
+    assert 1 <= len(route["pages"]) <= 3
+    for page in route["pages"]:
+        assert page["url"].startswith("https://www.boj.or.jp/")
+        assert page["status"] == 200
+
+
+def test_page_anchors_resolve_relative_links_without_fragments():
+    html = b'<a href="/en/x/index.htm#p02">Schedule for Releases</a><a href="y.xlsx">Sheet</a>'
+    links = page_anchors(html, "https://www.boj.or.jp/en/statistics/outline/index.htm")
+    assert links == [
+        ("Schedule for Releases", "https://www.boj.or.jp/en/x/index.htm"),
+        ("Sheet", "https://www.boj.or.jp/en/statistics/outline/y.xlsx"),
+    ]

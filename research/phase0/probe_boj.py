@@ -21,14 +21,18 @@ from __future__ import annotations
 
 import argparse
 import csv
+import datetime as dt
 import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urldefrag, urljoin, urlsplit
 
 # Scripts run with ``python -I``, which drops the script directory from sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -729,6 +733,387 @@ def self_check_data() -> int:
     return 0
 
 
+# -- part calendar ----------------------------------------------------------------
+
+NOTICE_URL = "https://www.boj.or.jp/en/statistics/outline/notice_2026/not260218a.htm"
+INDEX_URL = "https://www.boj.or.jp/en/statistics/index.htm"
+BOJ_SITE_HOST = "www.boj.or.jp"
+
+
+class _Anchors(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links: list[tuple[str, str]] = []
+        self._href: str | None = None
+        self._text: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self._href = dict(attrs).get("href")
+            self._text = []
+
+    def handle_data(self, data):
+        if self._href is not None:
+            self._text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self._href is not None:
+            self.links.append((" ".join("".join(self._text).split()), self._href))
+            self._href = None
+
+
+def page_anchors(body: bytes, base_url: str) -> list[tuple[str, str]]:
+    """``(anchor text, absolute URL)`` for every link of an HTML page, in page order."""
+    parser = _Anchors()
+    parser.feed(body.decode("utf-8", errors="replace"))
+    return [(text, urldefrag(urljoin(base_url, href))[0]) for text, href in parser.links if href]
+
+
+def page_text(body: bytes) -> str:
+    """Visible text of an HTML page with scripts and styles dropped, whitespace collapsed."""
+
+    class _Text(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.parts: list[str] = []
+            self._skip = 0
+
+        def handle_starttag(self, tag, attrs):
+            if tag in ("script", "style"):
+                self._skip += 1
+
+        def handle_endtag(self, tag):
+            if tag in ("script", "style") and self._skip:
+                self._skip -= 1
+
+        def handle_data(self, data):
+            if not self._skip:
+                self.parts.append(data)
+
+    parser = _Text()
+    parser.feed(body.decode("utf-8", errors="replace"))
+    return " ".join(" ".join(parser.parts).split())
+
+
+SCHEDULE_WORDS = re.compile(r"release schedule|release calendar|calendar|schedule", re.I)
+SUBJECT_WORDS = re.compile(r"money stock|bank of japan accounts|monetary base|statistic", re.I)
+
+
+def schedule_links(anchors, seen=()):
+    """Anchors on www.boj.or.jp whose text names a release schedule or calendar."""
+    out = []
+    for text, url in anchors:
+        parts = urlsplit(url)
+        if parts.hostname != BOJ_SITE_HOST or url in seen or url in {u for _t, u in out}:
+            continue
+        if SCHEDULE_WORDS.search(text):
+            out.append((text, url))
+    return out
+
+
+def part_calendar() -> int:
+    today = dt.datetime.now(dt.timezone.utc).date()
+    with recorder.Recorder(FAMILY) as rec:
+        notice = _fetch(rec, "notice_launch", NOTICE_URL, "html")
+        _need_ok(notice, "launch notice")
+        notice_text = page_text(notice.body)
+        launch = re.search(r"February\s+18,\s+2026", notice_text)
+        rec.fact(
+            "boj_api_launch",
+            statement=(
+                "Launch date of the BOJ time-series data search API as printed in the "
+                "BOJ notice"
+            ),
+            fixture=notice.fixture,
+            value_as_published=launch.group(0) if launch else None,
+            found=bool(launch),
+            notice_title=notice_text.split(" : ", 1)[0],
+            context=(
+                notice_text[max(0, launch.start() - 160) : launch.end() + 160] if launch else None
+            ),
+        )
+
+        index = _fetch(rec, "boj_statistics_index", INDEX_URL, "html")
+        _need_ok(index, "BOJ statistics index")
+        pages = []  # (name, url, anchor text, fetch)
+        queue = schedule_links(page_anchors(index.body, INDEX_URL))
+        seen = {INDEX_URL}
+        tried = []
+        while queue and len(pages) < 3:
+            text, url = queue.pop(0)
+            if url in seen:
+                continue
+            seen.add(url)
+            name = f"boj_release_schedule_{len(pages) + 1}"
+            suffix = urlsplit(url).path.rsplit(".", 1)[-1].lower()
+            ext = suffix if suffix in ("xlsx", "pdf") else "html"
+            result = _fetch(rec, name, url, ext)
+            tried.append({"name": name, "url": recorder.canonical_url(url), "anchor": text, "status": result.status})
+            pages.append((name, url, text, result))
+            if result.status == 200 and ext == "html":
+                queue += [
+                    (t, u)
+                    for t, u in schedule_links(page_anchors(result.body, url), seen)
+                    if SUBJECT_WORDS.search(t)
+                ]
+        rec.record(
+            "route",
+            "boj_release_schedule_pages",
+            statement="Pages followed from the BOJ statistics index to find release schedules",
+            pages=tried,
+        )
+        schedule = next(
+            (p for p in pages if p[3].status == 200 and p[3].fixture.endswith(".xlsx")), None
+        )
+        if schedule is None:
+            rec.fact(
+                "boj_release_schedule",
+                statement=(
+                    "No release schedule spreadsheet was found within three links of the "
+                    "BOJ statistics index"
+                ),
+                found=False,
+                pages_tried=tried,
+            )
+        else:
+            _schedule_facts(rec, schedule, today)
+        _lag_fact(rec, today)
+    return self_check_calendar()
+
+
+# -- release schedule spreadsheet ----------------------------------------------------
+
+_XML = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+_EXCEL_EPOCH = dt.date(1899, 12, 30)
+
+
+def read_schedule_xlsx(raw: bytes) -> dict:
+    """Read the BOJ "Schedule for Releases of Statistical Data" workbook with the stdlib.
+
+    Returns ``{"issued", "title", "period", "star_legend", "months", "rows"}``.
+    ``months`` maps a column letter to its header text (``"November"``); every row of
+    the ``Statistical Data`` sheet is ``{"row", "name", "star", "col_d", "cells"}``
+    where numeric cells are Excel date serials converted to ISO dates and text cells
+    (``"(For Oct.)"``) stay text.
+    """
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    zf = zipfile.ZipFile(io.BytesIO(raw))
+    shared = ET.fromstring(zf.read("xl/sharedStrings.xml"))
+    strings = [
+        "".join(t.text or "" for t in si.iter(_XML + "t")) for si in shared.findall(_XML + "si")
+    ]
+
+    def cells_of(sheet: str):
+        root = ET.fromstring(zf.read(f"xl/worksheets/{sheet}.xml"))
+        for row in root.iter(_XML + "row"):
+            number = int(row.get("r"))
+            cells = {}
+            for c in row.findall(_XML + "c"):
+                v = c.find(_XML + "v")
+                if v is None:
+                    continue
+                column = "".join(ch for ch in c.get("r") if ch.isalpha())
+                if c.get("t") == "s":
+                    cells[column] = " ".join(strings[int(v.text)].split())
+                else:
+                    cells[column] = ("serial", int(float(v.text)))
+            yield number, cells
+
+    first = dict(cells_of("sheet1"))
+    sheet = dict(cells_of("sheet2"))
+    months = {
+        col: val for col, val in sheet.get(2, {}).items() if col >= "E" and isinstance(val, str)
+    }
+    rows = []
+    name = ""
+    for number in sorted(sheet):
+        if number < 3:
+            continue
+        raw_cells = sheet[number]
+        if "B" in raw_cells and isinstance(raw_cells["B"], str):
+            name = raw_cells["B"]
+        converted = {}
+        for col, val in raw_cells.items():
+            if col < "E":
+                continue
+            if isinstance(val, tuple):
+                val = (_EXCEL_EPOCH + dt.timedelta(days=val[1])).isoformat()
+            converted[col] = val
+        if not converted:
+            continue
+        rows.append(
+            {
+                "row": number,
+                "name": name,
+                "star": raw_cells.get("C", ""),
+                "col_d": raw_cells.get("D", ""),
+                "cells": converted,
+            }
+        )
+    legend = next(
+        (v for v in (first.get(9, {}).get("C"),) if isinstance(v, str)),
+        None,
+    )
+    return {
+        "issued": first.get(1, {}).get("B"),
+        "title": first.get(4, {}).get("A"),
+        "period": first.get(5, {}).get("A"),
+        "star_legend": legend,
+        "months": months,
+        "rows": rows,
+    }
+
+
+def schedule_entries(schedule: dict, name_prefix: str, *, star: bool | None) -> list[dict]:
+    """Per month: the ``(For X)`` reference label and the release date(s) for one release.
+
+    ``star`` selects the rows marked ``*`` (made available on the BOJ Time-Series
+    Data Search), the unmarked ones, or both (``None``). Dates for a release that
+    has several per month (every ten days) are collected in order.
+    """
+    selected = [
+        r
+        for r in schedule["rows"]
+        if r["name"].startswith(name_prefix)
+        and (star is None or (r["star"] == "*") == star)
+    ]
+    out = []
+    for col, month in schedule["months"].items():
+        labels, dates = [], []
+        for r in selected:
+            val = r["cells"].get(col)
+            if val is None:
+                continue
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", val):
+                dates.append(val)
+            else:
+                labels.append(val)
+        out.append(
+            {
+                "column": col,
+                "month": month,
+                "reference": labels,
+                "release_dates": dates,
+                "release_time": selected[0]["col_d"] if selected else None,
+            }
+        )
+    return out
+
+
+def _schedule_facts(rec, schedule_page, today) -> None:
+    name, url, anchor, fetched = schedule_page
+    sched = read_schedule_xlsx(fetched.body)
+    wanted = ("November", "December")
+
+    def pick(entries):
+        return [e for e in entries if e["month"].split()[0] in wanted]
+
+    m2 = pick(schedule_entries(sched, "Money Stock (Preliminary Figures)", star=True))
+    accounts = pick(schedule_entries(sched, "Bank of Japan Accounts / Others", star=True))
+    art33 = pick(schedule_entries(sched, "Bank of Japan Accounts / Loans Pursuant to Article 33", star=True))
+    art38 = pick(schedule_entries(sched, "Bank of Japan Accounts / Loans Pursuant to Article 38", star=True))
+    rec.fact(
+        "boj_release_schedule",
+        statement=(
+            "Release dates in the BOJ 'Schedule for Releases of Statistical Data' for "
+            "Money Stock (Preliminary Figures) and the monthly Bank of Japan Accounts "
+            "rows marked * (on the BOJ Time-Series Data Search at around 8:50 a.m. JST "
+            "on the release day), for the November and December 2026 columns. Dates "
+            "are Excel serials converted to ISO dates"
+        ),
+        fixture=fetched.fixture,
+        found=True,
+        source_page=recorder.canonical_url(url),
+        followed_from_anchor=anchor,
+        issued=sched["issued"],
+        title=sched["title"],
+        period=sched["period"],
+        star_legend=sched["star_legend"],
+        money_stock_preliminary=m2,
+        boj_accounts_others=accounts,
+        boj_accounts_loans_art33=art33,
+        boj_accounts_loans_art38=art38,
+    )
+    ten_day = pick(schedule_entries(sched, "Bank of Japan Accounts (Every Ten Days)", star=None))
+    ten_day_rows = [
+        r for r in sched["rows"] if r["name"].startswith("Bank of Japan Accounts (Every Ten Days)")
+    ]
+    rec.fact(
+        "boj_ten_day_release_schedule",
+        statement=(
+            "The schedule lists 'Bank of Japan Accounts (Every Ten Days)' with three "
+            "release dates a month and without the * mark, so it is not among the "
+            "statistics made available on the BOJ Time-Series Data Search"
+        ),
+        fixture=fetched.fixture,
+        star_marked=any(r["star"] == "*" for r in ten_day_rows),
+        row_numbers=[r["row"] for r in ten_day_rows],
+        november_december=ten_day,
+    )
+
+
+def _month_end(survey_date: str) -> dt.date:
+    year, month = int(survey_date[:4]), int(survey_date[4:6])
+    nxt = dt.date(year + (month == 12), month % 12 + 1, 1)
+    return nxt - dt.timedelta(days=1)
+
+
+def _parse_yyyymmdd(text: str) -> dt.date:
+    return dt.date(int(text[:4]), int(text[4:6]), int(text[6:8]))
+
+
+def lag_record(survey_date: str, last_update: str, today: dt.date) -> dict:
+    """Days from month end to LAST_UPDATE and from LAST_UPDATE to ``today`` (UTC)."""
+    end = _month_end(survey_date)
+    updated = _parse_yyyymmdd(last_update)
+    return {
+        "survey_date": survey_date,
+        "month_end": end.isoformat(),
+        "last_update": last_update,
+        "days_month_end_to_last_update": (updated - end).days,
+        "days_last_update_to_today": (today - updated).days,
+    }
+
+
+def _lag_fact(rec, today) -> None:
+    facts = recorder.load_evidence(FAMILY)
+    ta = facts[(FAMILY, "fact", "boj_total_assets_latest")]
+    m2 = facts[(FAMILY, "fact", "boj_m2_latest")]
+    lags = {
+        "total_assets": lag_record(ta["survey_date"], ta["last_update"], today)
+        | {"series": ta["series"], "fixture": ta["fixture"]},
+        "m2": lag_record(m2["survey_date"], m2["last_update"], today)
+        | {"series": m2["series"], "fixture": m2["fixture"]},
+    }
+    rec.fact(
+        "boj_release_lags",
+        statement=(
+            "Observed release lag of both BOJ inputs: the latest SURVEY_DATE, the series "
+            "LAST_UPDATE printed in the data fixture, the days from month end to "
+            "LAST_UPDATE and from LAST_UPDATE to the client's UTC date. The BOJ 'DATE' "
+            "field is JST and is not used; lags use LAST_UPDATE and the UTC clock"
+        ),
+        fixture=None,
+        today_utc=today.isoformat(),
+        **lags,
+    )
+
+
+def self_check_calendar() -> int:
+    evidence = recorder.load_evidence(FAMILY)
+    for name in ("boj_api_launch", "boj_release_schedule", "boj_release_lags"):
+        if (FAMILY, "fact", name) not in evidence:
+            print(f"SELF-CHECK FAILED: no fact {name}")
+            return 1
+    if not evidence[(FAMILY, "fact", "boj_release_schedule")].get("found"):
+        print("SELF-CHECK FAILED: no release schedule found")
+        return 1
+    print("SELF-CHECK OK")
+    return 0
+
+
 def self_check_tracer() -> int:
     evidence = recorder.load_evidence(FAMILY)
     for kind, name in (
@@ -772,6 +1157,8 @@ def main(argv=None) -> int:
         status = part_tracer() or status
     if args.part in ("data", "all"):
         status = part_data() or status
+    if args.part in ("calendar", "all"):
+        status = part_calendar() or status
     if args.part == "manual":
         status = part_manual() or status
     return status
