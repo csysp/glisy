@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import csv
 import json
-import shutil
 from pathlib import Path
 
 import plain_oracle
@@ -122,10 +121,6 @@ def test_expected_json_gives_every_column_a_value_and_a_derivation(expected, com
     for column, entry in print_one.items():
         assert set(entry) == {"value", "derivation"}, column
         assert isinstance(entry["derivation"], str) and len(entry["derivation"]) > 10, column
-    # the shortest-form requirement of the file: sorted keys, two-space indent, trailing newline
-    for months in (expected["months"], expected.get("support_months", {})):
-        for month in months:
-            assert month.startswith("2020-")
 
 
 def test_the_oracle_reproduces_the_first_print_month_value_by_value(expected, computed):
@@ -144,3 +139,87 @@ def test_the_first_print_month_shows_a_clipped_z_a_mad_zero_window_and_an_even_m
     assert "(second + third) / 2" in month["med1"]["derivation"]  # window of 4: mean of the two middle values
     assert month["official"]["value"] is True
     assert month["display"]["value"] == "82.0" and month["band"]["value"] == "Expanding"
+
+
+# -- all four print months (task 2) ----------------------------------------------------
+
+
+def test_expected_json_covers_the_four_print_months_with_every_column(expected, computed):
+    assert sorted(expected["months"]) == PRINT_MONTHS
+    for month in PRINT_MONTHS:
+        entries = expected["months"][month]
+        assert set(entries) == set(STAGE_ONE + STAGE_TWO), month
+        assert set(entries) == set(computed[month]), month
+        for column, entry in entries.items():
+            assert set(entry) == {"value", "derivation"}, (month, column)
+            assert len(entry["derivation"]) > 10, (month, column)
+        # both weight variants carry their own second stage, and weight_sensitive is a flag
+        for suffix in ("w45_35_20", "equal"):
+            assert isinstance(entries[f"C_{suffix}"]["value"], float)
+            assert entries[f"band_{suffix}"]["value"] in ("Crunch", "Tightening", "Neutral", "Expanding", "Abundant")
+        assert isinstance(entries["weight_sensitive"]["value"], bool)
+    sensitive = [expected["months"][m]["weight_sensitive"]["value"] for m in PRINT_MONTHS]
+    assert True in sensitive and False in sensitive  # both outcomes are pinned
+
+
+def test_the_oracle_reproduces_all_four_print_months_and_the_support_months(expected, computed):
+    assert sorted(expected["support_months"]) == ["2020-01", "2020-02", "2020-03", "2020-04", "2020-05"]
+    problems = []
+    for month in PRINT_MONTHS:
+        problems += compare_month(month, computed[month], expected["months"][month])
+    for month, want in expected["support_months"].items():
+        problems += compare_month(month, computed[month], want)
+    assert problems == []
+
+
+def test_the_hand_tier_pins_a_clip_a_mad_zero_window_and_an_even_median(expected):
+    months = expected["months"]
+    clipped = [
+        (m, c)
+        for m in PRINT_MONTHS
+        for c in ("z1", "z2", "z3", "Z", "Z_w45_35_20", "Z_equal")
+        if abs(months[m][c]["value"]) == 3.0
+    ]
+    assert ("2020-06", "z2") in clipped
+    # a flagged MAD-zero window: the synthetic dollar index is constant up to 2020-06
+    assert months["2020-06"]["mad_zero3"]["value"] is True
+    assert months["2020-06"]["z3"]["value"] == 0.0
+    assert months["2020-06"]["mad3"]["value"] == 0.0
+    # every window holds 4 values, so every median is the mean of the two middle values
+    for month in PRINT_MONTHS:
+        for column in ("med1", "med2", "med3"):
+            assert "median of 4 values = (second + third) / 2" in months[month][column]["derivation"], (month, column)
+        assert "median of 4 values = (" in months[month]["medC"]["derivation"]
+    # the mean of five Wednesdays is in the tier (2020-07 and 2020-09 have five)
+    assert "/ 5" in months["2020-07"]["agg.toy_us_cb"]["derivation"]
+
+
+def test_a_changed_input_changes_the_oracle_output_and_fails_the_comparison(hand, params, expected, tmp_path):
+    """Non-vacuity: the comparison has teeth, and the aggregation and dollar-index rules are exercised."""
+    original = (hand / "inputs.csv").read_text(encoding="utf-8")
+    cases = {
+        "a Wednesday value": ("toy_us_cb,2020-06-10,105.0", "toy_us_cb,2020-06-10,105.5", "agg.toy_us_cb"),
+        "a native monthly value": ("toy_us_m2,2020-05,205.0", "toy_us_m2,2020-05,205.5", "agg.toy_us_m2"),
+        "a rate on a complete day": ("toy_fx_jpy,2020-07-02,26.265625", "toy_fx_jpy,2020-07-02,27.265625", "D"),
+    }
+    all_months = {**expected["support_months"], **expected["months"]}
+    for label, (old, new, column) in cases.items():
+        assert old in original, label
+        copy = tmp_path / "inputs.csv"
+        copy.write_text(original.replace(old, new), encoding="utf-8")
+        changed = plain_oracle.compute(plain_oracle.read_long_csv(copy), params, end=END)
+        month = old.split(",")[1][:7]
+        assert changed[month][column] != all_months[month][column]["value"], label
+        problems = []
+        for m in PRINT_MONTHS:
+            problems += compare_month(m, changed[m], expected["months"][m])
+        assert problems, f"changing {label} did not fail the comparison"
+    # a day with only one of the two rates must not feed the index: deleting those rows changes nothing
+    orphans = ("toy_fx_eur,2020-03-09,2.0", "toy_fx_jpy,2020-03-10,80.0")
+    lines = [ln for ln in original.splitlines() if ln not in orphans]
+    assert len(lines) == len(original.splitlines()) - 2
+    copy = tmp_path / "inputs_no_orphans.csv"
+    copy.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    again = plain_oracle.compute(plain_oracle.read_long_csv(copy), params, end=END)
+    for m in PRINT_MONTHS:
+        assert compare_month(m, again[m], expected["months"][m]) == []
