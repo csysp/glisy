@@ -1,0 +1,38 @@
+{
+  "construction": "MAM1NAM2M2MO as published from 2003-04; 2003-01 to 2003-03 (where the BOJ prints null) are the M2+CDs values as published, the D-26 frozen default, a working reading that stays open at G2 (K33)",
+  "copyright_tag": "no copyright tag on the response; BOJ terms require the credit line and notification (docs/SOURCES.md, Terms of use, BOJ; K29)",
+  "count": 286,
+  "first": "2003-01",
+  "fixtures": [
+    "tests/fixtures_history/boj/md02_m2_full.csv",
+    "tests/fixtures_history/boj/md02_m2cds_2003q1.csv"
+  ],
+  "flags": [
+    {
+      "flag": "definition_step",
+      "note": "BOJ M2+CDs (MAMS3ANM2C) published value; no growth-rate link, no derived value",
+      "obs_date": "2003-01"
+    },
+    {
+      "flag": "definition_step",
+      "note": "BOJ M2+CDs (MAMS3ANM2C) published value; no growth-rate link, no derived value",
+      "obs_date": "2003-02"
+    },
+    {
+      "flag": "definition_step",
+      "note": "BOJ M2+CDs (MAMS3ANM2C) published value; no growth-rate link, no derived value",
+      "obs_date": "2003-03"
+    }
+  ],
+  "frequency": "monthly",
+  "input_id": "jp_m2",
+  "last": "2026-10",
+  "missing_values_skipped": 1,
+  "role": "input",
+  "route_url": "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=csv&lang=en&db=MD02&code=MAM1NAM2M2MO&startDate=200301&endDate=202611",
+  "series_id": "jp_m2",
+  "source": "Bank of Japan, Time-Series Data Search (MD02, MAM1NAM2M2MO; MAMS3ANM2C for 2003-01 to 2003-03)",
+  "time_basis": "monthly_average",
+  "unit": "100 million yen",
+  "vintage": "current vintage"
+}

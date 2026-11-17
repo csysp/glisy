@@ -1,0 +1,21 @@
+{
+  "construction": "ISO week TIME_PERIOD mapped to that week's Friday with date.fromisocalendar(year, week, 5); values as published",
+  "copyright_tag": "no copyright tag on the response; ECB terms allow free use if the ECB is cited and modification is stated (docs/SOURCES.md, Terms of use, ECB)",
+  "count": 1298,
+  "first": "2002-01-04",
+  "fixtures": [
+    "tests/fixtures_history/ecb/ilm_eurosystem_assets_full.csv"
+  ],
+  "flags": [],
+  "frequency": "weekly",
+  "input_id": "ea_eurosystem_assets",
+  "last": "2026-11-13",
+  "missing_values_skipped": 0,
+  "role": "input",
+  "route_url": "https://data-api.ecb.europa.eu/service/data/ILM/W.U2.C.T000000.Z5.Z01?startPeriod=2002-W01&format=csvdata",
+  "series_id": "ea_eurosystem_assets",
+  "source": "European Central Bank, Data Portal, ILM dataset (Eurosystem weekly financial statement)",
+  "time_basis": "weekly_friday_position",
+  "unit": "EUR millions (UNIT=EUR, UNIT_MULT=6)",
+  "vintage": "current vintage"
+}

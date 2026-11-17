@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 257429,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T20:44:34Z",
+  "headers": {
+    "cache-control": "public, max-age=153",
+    "content-disposition": "attachment; filename=\"DEXJPUS.csv\"",
+    "content-length": "257429",
+    "content-type": "application/csv",
+    "date": "Tue, 17 Nov 2026 20:44:34 GMT",
+    "last-modified": "Mon, 16 Nov 2026 21:16:38 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fredgraph_dexjpus",
+  "request_form_keys": [],
+  "sha256": "9f3224276655f420fb4086bc5d07b0eb85e418ed71a3a8def31a846029aac9c8",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXJPUS",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

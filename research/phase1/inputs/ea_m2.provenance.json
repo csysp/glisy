@@ -1,0 +1,27 @@
+{
+  "construction": "values as published (month-end stock); no fill",
+  "copyright_tag": "no copyright tag on the response; ECB terms allow free use if the ECB is cited and modification is stated (docs/SOURCES.md, Terms of use, ECB)",
+  "count": 297,
+  "first": "2002-01",
+  "fixtures": [
+    "tests/fixtures_history/ecb/bsi_m2_full.csv"
+  ],
+  "flags": [
+    {
+      "flag": "provisional",
+      "note": "ECB OBS_STATUS=P (provisional)",
+      "obs_date": "2026-09"
+    }
+  ],
+  "frequency": "monthly",
+  "input_id": "ea_m2",
+  "last": "2026-09",
+  "missing_values_skipped": 0,
+  "role": "input",
+  "route_url": "https://data-api.ecb.europa.eu/service/data/BSI/M.U2.N.V.M20.X.1.U2.2300.Z01.E?startPeriod=2002-01&format=csvdata",
+  "series_id": "ea_m2",
+  "source": "European Central Bank, Data Portal, BSI dataset (monetary aggregate M2, euro area changing composition)",
+  "time_basis": "month_end_stock",
+  "unit": "EUR millions (UNIT=EUR, UNIT_MULT=6)",
+  "vintage": "current vintage"
+}

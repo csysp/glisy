@@ -1,0 +1,21 @@
+{
+  "construction": "ECB reference rate, SEK per 1 EUR, 2.15 pm C.E.T.; values as published; used by the flash and nowcast modes (D-17)",
+  "copyright_tag": "no copyright tag on the response; ECB terms allow free use if the ECB is cited and modification is stated (docs/SOURCES.md, Terms of use, ECB)",
+  "count": 3316,
+  "first": "2013-12-02",
+  "fixtures": [
+    "tests/fixtures_history/ecb/exr_reference_rates_2013_onward.csv"
+  ],
+  "flags": [],
+  "frequency": "daily",
+  "input_id": "fx_rates",
+  "last": "2026-11-17",
+  "missing_values_skipped": 0,
+  "role": "mode_fx",
+  "route_url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY+GBP+CAD+SEK+CHF.EUR.SP00.A?startPeriod=2013-12-01&format=csvdata&detail=dataonly",
+  "series_id": "ECB_EXR_SEK",
+  "source": "European Central Bank, Data Portal, EXR dataset (euro foreign exchange reference rates)",
+  "time_basis": "daily",
+  "unit": "currency units per 1 EUR",
+  "vintage": "current vintage"
+}

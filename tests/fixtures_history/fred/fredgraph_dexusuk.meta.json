@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 258979,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T20:44:36Z",
+  "headers": {
+    "cache-control": "public, max-age=235",
+    "content-disposition": "attachment; filename=\"DEXUSUK.csv\"",
+    "content-length": "258979",
+    "content-type": "application/csv",
+    "date": "Tue, 17 Nov 2026 20:44:36 GMT",
+    "last-modified": "Mon, 16 Nov 2026 21:16:52 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fredgraph_dexusuk",
+  "request_form_keys": [],
+  "sha256": "0efd5a632de362a0f9ede9de86f36534290b538850efa1b4646682085e7ae831",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXUSUK",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

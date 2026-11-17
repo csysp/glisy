@@ -1,0 +1,21 @@
+{
+  "construction": "values as published in fredgraph.csv, current vintage; no fill",
+  "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexuseu_recent.json)",
+  "count": 6988,
+  "first": "1999-01-04",
+  "fixtures": [
+    "tests/fixtures_history/fred/fredgraph_dexuseu.csv"
+  ],
+  "flags": [],
+  "frequency": "daily",
+  "input_id": "fx_rates",
+  "last": "2026-11-13",
+  "missing_values_skipped": 282,
+  "role": "input",
+  "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=DEXUSEU",
+  "series_id": "DEXUSEU",
+  "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.10)",
+  "time_basis": "daily",
+  "unit": "U.S. Dollars to One Euro",
+  "vintage": "current vintage"
+}

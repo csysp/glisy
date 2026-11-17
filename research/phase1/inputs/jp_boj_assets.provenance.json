@@ -1,0 +1,21 @@
+{
+  "construction": "values as published (month-end stock), from 2002-12; no fill",
+  "copyright_tag": "no copyright tag on the response; BOJ terms require the credit line and notification (docs/SOURCES.md, Terms of use, BOJ; K29)",
+  "count": 287,
+  "first": "2002-12",
+  "fixtures": [
+    "tests/fixtures_history/boj/bs01_mabjmta_full.csv"
+  ],
+  "flags": [],
+  "frequency": "monthly",
+  "input_id": "jp_boj_assets",
+  "last": "2026-10",
+  "missing_values_skipped": 1,
+  "role": "input",
+  "route_url": "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=csv&lang=en&db=BS01&code=MABJMTA&startDate=200212&endDate=202611",
+  "series_id": "jp_boj_assets",
+  "source": "Bank of Japan, Time-Series Data Search (BS01, MABJMTA)",
+  "time_basis": "month_end_stock",
+  "unit": "100 million yen",
+  "vintage": "current vintage"
+}

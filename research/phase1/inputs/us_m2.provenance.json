@@ -1,0 +1,21 @@
+{
+  "construction": "values as published in fredgraph.csv, current vintage; no fill",
+  "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel21_m2ns_recent.json)",
+  "count": 813,
+  "first": "1959-01",
+  "fixtures": [
+    "tests/fixtures_history/fred/fredgraph_m2ns.csv"
+  ],
+  "flags": [],
+  "frequency": "monthly",
+  "input_id": "us_m2",
+  "last": "2026-09",
+  "missing_values_skipped": 0,
+  "role": "input",
+  "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=M2NS",
+  "series_id": "us_m2",
+  "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.6)",
+  "time_basis": "monthly_average",
+  "unit": "Billions of Dollars",
+  "vintage": "current vintage"
+}

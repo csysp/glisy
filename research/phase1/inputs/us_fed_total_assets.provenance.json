@@ -1,0 +1,21 @@
+{
+  "construction": "values as published in fredgraph.csv, current vintage; no fill",
+  "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel20_walcl_recent.json)",
+  "count": 1248,
+  "first": "2002-12-18",
+  "fixtures": [
+    "tests/fixtures_history/fred/fredgraph_walcl.csv"
+  ],
+  "flags": [],
+  "frequency": "weekly",
+  "input_id": "us_fed_total_assets",
+  "last": "2026-11-11",
+  "missing_values_skipped": 0,
+  "role": "input",
+  "route_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=WALCL",
+  "series_id": "us_fed_total_assets",
+  "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.4.1)",
+  "time_basis": "wednesday_level",
+  "unit": "Millions of U.S. Dollars",
+  "vintage": "current vintage"
+}

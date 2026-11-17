@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 21633,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T20:44:28Z",
+  "headers": {
+    "cache-control": "public, max-age=274",
+    "content-disposition": "attachment; filename=\"WDTGAL.csv\"",
+    "content-length": "21633",
+    "content-type": "application/csv",
+    "date": "Tue, 17 Nov 2026 20:44:28 GMT",
+    "last-modified": "Thu, 12 Nov 2026 21:33:42 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fredgraph_wdtgal",
+  "request_form_keys": [],
+  "sha256": "6ca89135d093ca30b3b9db1fe787a4e0f65e14493cf6d34490535f6478f13dc7",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=WDTGAL",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}
