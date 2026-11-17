@@ -5,15 +5,15 @@ current_phase: 01
 current_phase_name: Source smoke tests (brief phase 0)
 status: executing
 stopped_at: Phase 1 context gathered
-last_updated: "2026-11-17T14:54:12.564Z"
+last_updated: "2026-11-17T15:15:49.110Z"
 last_activity: 2026-11-17
-last_activity_desc: Phase 01 execution started
-state_head: 21655282e153eea20a753919f8ac6be66966bc06
+last_activity_desc: Phase 01 execution resumed (wave continue)
+state_head: c09068eabe171ea3d4667ce5cc8c3f9cb257248b
 progress:
   total_phases: 6
   completed_phases: 0
   total_plans: 10
-  completed_plans: 6
+  completed_plans: 8
 ---
 
 # Project State
@@ -28,11 +28,11 @@ See: .planning/PROJECT.md (updated 2026-11-16)
 ## Current Position
 
 Phase: 01 (Source smoke tests (brief phase 0)) — EXECUTING
-Plan: 7 of 10
+Plan: 8 of 10 done (01-01 to 01-08); next 01-09 (wave 4), then 01-10 (wave 5, owner gate G1)
 Status: Executing Phase 01
-Last activity: 2026-11-17 — Phase 01 execution started
+Last activity: 2026-11-17 — wave 3 merged (01-07, 01-08); owner accepted FRED storing-clause risk; ICE fixtures flagged for G1
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [████████░░] 80%
 
 ## Performance Metrics
 
