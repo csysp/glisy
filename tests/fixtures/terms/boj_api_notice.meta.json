@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 109822,
+  "client": "httpx 0.28.1",
+  "ext": "pdf",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:02:33Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache, no-store",
+    "content-length": "109822",
+    "content-type": "application/pdf",
+    "date": "Tue, 17 Nov 2026 15:02:33 GMT",
+    "last-modified": "Tue, 17 Feb 2026 00:46:12 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "boj_api_notice",
+  "request_form_keys": [],
+  "sha256": "7773abb22c8a863038a0926001253e4b2cc4cb3a56db234772b64bad8c8b5fd6",
+  "status": 200,
+  "url": "https://www.stat-search.boj.or.jp/info/api_notice_en.pdf",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

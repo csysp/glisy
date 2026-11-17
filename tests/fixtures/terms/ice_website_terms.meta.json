@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 568274,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:04:16Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 15:04:16 GMT",
+    "last-modified": "Fri, 13 Nov 2026 14:54:13 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "ice_website_terms",
+  "request_form_keys": [],
+  "sha256": "17ee0cc193eb27faaba01d2f0a0de6f32a9105e14c12eb73176a8f4fc366f28a",
+  "status": 200,
+  "url": "https://www.ice.com/privacy-security-center/terms-of-use",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

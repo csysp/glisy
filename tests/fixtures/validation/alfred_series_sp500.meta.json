@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": true,
+  "bytes": 0,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "validation",
+  "fetched_utc": "2026-11-17T15:13:18Z",
+  "headers": {
+    "content-length": "0",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 15:13:18 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "alfred_series_sp500",
+  "request_form_keys": [],
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "status": 404,
+  "url": "https://alfred.stlouisfed.org/series?seid=SP500",
+  "wire_content_encoding": null,
+  "withheld_reason": "D-02: page shows index values; metadata extracted in memory only"
+}

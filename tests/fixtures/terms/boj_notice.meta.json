@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 9286,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:02:34Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache, no-store",
+    "content-encoding": "gzip",
+    "content-length": "2970",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 15:02:34 GMT",
+    "last-modified": "Fri, 13 Feb 2026 08:41:36 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "boj_notice",
+  "request_form_keys": [],
+  "sha256": "bbc5cd68e3e38b84e4817fe46a211f6ab2065877215426ea17e9a513de7c45ae",
+  "status": 200,
+  "url": "https://www.stat-search.boj.or.jp/info/notice_en.html",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

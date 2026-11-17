@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": true,
+  "bytes": 80514,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "validation",
+  "fetched_utc": "2026-11-17T15:12:54Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "16099",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 15:12:54 GMT",
+    "last-modified": "Tue, 17 Nov 2026 01:11:55 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fred_page_sp500",
+  "request_form_keys": [],
+  "sha256": "bc8ab4c59ca01600fec392872bc4b1f755553b1a6a0fdac4307ed16ec527ccf4",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/series/SP500",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": "D-02: page shows index values; metadata extracted in memory only"
+}

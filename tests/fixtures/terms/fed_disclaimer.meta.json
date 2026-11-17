@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 85306,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:02:39Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 15:02:39 GMT",
+    "last-modified": "Thu, 26 Feb 2026 21:38:50 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fed_disclaimer",
+  "request_form_keys": [],
+  "sha256": "e4175bbec5f5c45955b97dad697db08381e22ae5616485b7abe36df9750a5dfc",
+  "status": 200,
+  "url": "https://www.federalreserve.gov/disclaimer.htm",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

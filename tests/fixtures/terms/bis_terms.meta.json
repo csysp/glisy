@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 290,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:02:39Z",
+  "headers": {
+    "cache-control": "public, max-age=60",
+    "content-length": "290",
+    "content-type": "text/html; charset=iso-8859-1",
+    "date": "Tue, 17 Nov 2026 14:46:04 GMT",
+    "location": "https://www.bis.org/about/terms-conditions"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "bis_terms",
+  "request_form_keys": [],
+  "sha256": "2a1817479db0bd42cd5b93d94229aceccfdd1ecbc2e0d37d2c05f5ce93a9097d",
+  "status": 301,
+  "url": "https://www.bis.org/terms_conditions.htm",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

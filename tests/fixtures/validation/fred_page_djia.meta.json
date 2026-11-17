@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": true,
+  "bytes": 78882,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "validation",
+  "fetched_utc": "2026-11-17T15:12:59Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "15627",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 15:12:59 GMT",
+    "last-modified": "Mon, 16 Nov 2026 23:03:55 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fred_page_djia",
+  "request_form_keys": [],
+  "sha256": "1a25ab0c3b0692682285990d5ead1cfc8663e2dece7e8221adc448ae80d7b036",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/series/DJIA",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": "D-02: page shows index values; metadata extracted in memory only"
+}

@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 72093,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:02:32Z",
+  "headers": {
+    "cache-control": "must-revalidate, no-cache, private",
+    "content-encoding": "gzip",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 15:02:32 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "ecb_api_help",
+  "request_form_keys": [],
+  "sha256": "5f567c12356b0192129c6cec947dcbc93bf85d655ef77ebd2dd8c9acc7b1ae4c",
+  "status": 200,
+  "url": "https://data.ecb.europa.eu/help/api/data",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

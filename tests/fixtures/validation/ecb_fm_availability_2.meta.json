@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 197,
+  "client": "httpx 0.28.1",
+  "ext": "xml",
+  "family": "validation",
+  "fetched_utc": "2026-11-17T15:12:21Z",
+  "headers": {
+    "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
+    "content-disposition": "inline;filename=f.txt",
+    "content-type": "application/problem+json",
+    "date": "Tue, 17 Nov 2026 15:12:21 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "ecb_fm_availability_2",
+  "request_form_keys": [],
+  "sha256": "e0f3811a9df1e2ed5b74a54227258fb4cea86e08eea9315dd5e4d0821aebbcd5",
+  "status": 404,
+  "url": "https://data-api.ecb.europa.eu/service/availableconstraint/FM/M.U2.EUR.DS.EI.DJES50I.HSTA",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

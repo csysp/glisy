@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 197,
+  "client": "httpx 0.28.1",
+  "ext": "xml",
+  "family": "validation",
+  "fetched_utc": "2026-11-17T15:12:19Z",
+  "headers": {
+    "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
+    "content-disposition": "inline;filename=f.txt",
+    "content-type": "application/problem+json",
+    "date": "Tue, 17 Nov 2026 15:12:19 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "ecb_fm_availability_1",
+  "request_form_keys": [],
+  "sha256": "7f88cbbc94cd0e7c84d1eedbbaddb16846fd89b3f89ba95bffc91ea617a29fbe",
+  "status": 404,
+  "url": "https://data-api.ecb.europa.eu/service/availableconstraint/FM/M.US.USD.DS.EI.S_PCOMP.HSTA",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

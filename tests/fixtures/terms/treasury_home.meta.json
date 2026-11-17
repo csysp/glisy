@@ -1,0 +1,27 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 613532,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:02:48Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache",
+    "content-encoding": "gzip",
+    "content-length": "117759",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 15:02:48 GMT",
+    "etag": "W/\"6afb9e88-95c9c\"",
+    "last-modified": "Tue, 17 Nov 2026 00:23:36 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "treasury_home",
+  "request_form_keys": [],
+  "sha256": "6977ce0cbab65fbd827fce1d3d8eafd1cdecbfcf9394e03435ed153b21a0e610",
+  "status": 200,
+  "url": "https://fiscaldata.treasury.gov/",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

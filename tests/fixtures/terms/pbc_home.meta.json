@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 140526,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T15:02:47Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 15:02:47 GMT",
+    "etag": "W/\"6afc10d3-224ee\"",
+    "last-modified": "Tue, 17 Nov 2026 08:31:15 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "pbc_home",
+  "request_form_keys": [],
+  "sha256": "63657df2f9f89cdc532da5f8cb597f5fe6923cf402e193f16bc09d0fa97b767e",
+  "status": 200,
+  "url": "https://www.pbc.gov.cn/",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}
