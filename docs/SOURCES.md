@@ -33,6 +33,8 @@ Plain-language result of brief phase 0, written last. Nothing in it rests on rea
 
 Listed as accepted, not as decisions: **K14** (FRED AI clause and "other database" clause, accepted 2026-11-16) and the owner decision of 2026-11-17 to accept the same risk for the FRED storing and caching clauses (Services prohibition (p), API prohibition (l)). The Terms of use section quotes all the clauses involved. The `docs/DECISIONS.md` entry for the second one is made in plan 01-10.
 
+**Owner's answer at G1 (2026-11-17), recorded in `docs/DECISIONS.md` K25, K28, K29, K33 and K34.** Approved with deferrals. Item 2 (Japan M2) is answered: the owner named FRED series `MYAGM2JPM189S`; that series ends in 2017-02 (section "Japan M2 on FRED"), so how it combines with BOJ `MAM1NAM2M2MO` is not decided and is carried into item 11 (K33), which the owner asked to look at more deeply. Item 4 (PBOC terms) and items 6 to 8 (BOJ, ECB and NY Fed notice duties) are answered by the owner's decision to treat PBOC like any other API under non-commercial use and to always comply fully with each publisher's free-use policy. Items 1, 3, 5, 9, 10 and 12 were not answered individually; the owner said they can be pushed to Phase 2, so they stay open.
+
 ## How to read this document
 
 - **Evidence rule (brief section 10, D-03).** A row is `confirmed` only when a stored fixture shows it. Reasoning is never evidence. A row with no fixture behind it is not confirmed.

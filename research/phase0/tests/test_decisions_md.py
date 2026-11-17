@@ -134,3 +134,30 @@ def test_no_forbidden_dollar_index_name(text):
     lowered = re.sub(r"https?://\S+", "", text).lower()
     for word in FORBIDDEN:
         assert word.lower() not in lowered, "docs/DECISIONS.md contains a forbidden dollar-index name"
+
+
+def test_g1_answer_is_recorded_and_deferred_rows_stay_open(text):
+    """The owner's G1 answer (2026-11-17): K25, K28, K29 decided, K33 open, the rest deferred."""
+    _, below = _split(text)
+    rows = {row_id: cells for row_id, cells in _rows(below)}
+    for row_id in ("K25", "K28", "K29"):
+        decision = rows[row_id][1]
+        assert decision.startswith("**Decided (owner, G1, 2026-11-17)"), row_id
+        assert "Open (owner, G1)" not in decision, row_id
+    # K25: the series ends in 2017 and the combination is not decided here
+    assert "MYAGM2JPM189S" in rows["K25"][1] and "ends in 2017" in rows["K25"][1]
+    assert "NOT decided" in rows["K25"][1] and "K33" in rows["K25"][1]
+    # K28: the pboc.io domain is cited as the owner's reference, not as evidence
+    assert "pboc.io" in rows["K28"][1] and "did not fetch" in rows["K28"][2]
+    # K33 stays open, under a deeper look
+    assert rows["K33"][1].startswith("**Open (owner, G1)")
+    assert "deeper look" in rows["K33"][1]
+    # K34 is a record of the outcome and carries the verbatim answer
+    k34 = rows["K34"][1]
+    assert k34.startswith("**G1 approved with deferrals (owner, 2026-11-17)")
+    assert "Open (owner, G1)" not in k34
+    assert "approve-defer" in k34 and "approved g1 with some caveats" in k34
+    # every other open row keeps its own marker (deferred to Phase 2, not decided)
+    for row_id in ("K24", "K26", "K27", "K30", "K31", "K32"):
+        assert rows[row_id][1].lstrip("* ").startswith("Open (owner, G1)"), row_id
+        assert row_id in k34, row_id
