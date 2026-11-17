@@ -1,0 +1,78 @@
+{
+  "catalog_status": "draft",
+  "purpose": "Draft input to brief phase 1's methodology file; not the methodology file (D-15)",
+  "generated_utc": "2026-11-17T15:03:33Z",
+  "twelve_input_reading": "The report's series table has eleven rows; they are read as twelve inputs: three US-leg inputs (Fed total assets, TGA, ON RRP), three foreign central-bank balance sheets (Eurosystem, Bank of Japan, PBOC), four M2 series (US, euro area, Japan, China), one FX block of seven H.10 rates, and the synthetic dollar index constants as the twelfth (the dollar pillar is computed, not downloaded).",
+  "plausibility_band_rule": "Provisional. In units as published: min = 0.5 x the smallest value seen in the entry's recorded windows; max = 2.0 x the largest; max_abs_dlog_step = the larger of 0.05 and 3 x the largest absolute log change between consecutive non-missing observations inside one recorded window (windows are not joined). Near-zero branch, applied to ON RRP only (its recorded values include one below 1% of its largest): min = 0, max = 2 x the larger of the largest recorded value and the report's cited historical peak (2,370 USD billions, report section 'GLI v1.0 scores growth'), max_abs_dlog_step = null because log change is undefined near zero. The mechanical 1% trigger also fires for WDTGAL (first value 6595 against a latest 912134); the near-zero branch is not applied to it because the peak is quoted in billions and the series is not a near-zero series. Windows are the FRED v2 first and recent windows, ALFRED and fredgraph samples, and the other recorded fixtures listed in each basis. basis = 'provisional: bounded windows recorded in brief phase 0; refine in brief phase 1 with full history'.",
+  "inputs": [
+    {
+      "id": "us_fed_total_assets",
+      "input": "Federal Reserve total assets (US leg)",
+      "pillar": 1,
+      "primary": {
+        "source": "FRED",
+        "key_or_url": "WALCL (release 20): https://api.stlouisfed.org/fred/v2/release/observations?release_id=20&format=json&limit=6&next_cursor=WALCL,2026-10-21",
+        "access_route": "FRED API v2 with proxy header; ALFRED for vintages",
+        "fixture": "tests/fixtures/fred/v2_rel20_walcl_recent.json",
+        "verified": true,
+        "not_run": null,
+        "note": "v2 and fredgraph.csv serve current values only; vintages come from ALFRED (alfredgraph.csv one series and one vintage, or the downloaddata POST); the deployed service uses FRED v1 with the key in the URL (documented, not run here)"
+      },
+      "fallbacks": [
+        {
+          "source": "Federal Reserve Board H.4.1",
+          "key_or_url": "https://www.federalreserve.gov/releases/h41/current/h41.htm",
+          "access_route": "direct page, table 5 row Total assets, Wednesday level column",
+          "fixture": "tests/fixtures/fed/h41_current.htm",
+          "verified": true,
+          "not_run": null,
+          "note": "value printed with thousands separators (6,758,867, Millions of dollars); DDP package for H.4.1 exceeded the 5 MB cap and was not stored; DDP preformatted packages are to be removed on March 31, 2027 and the DDP page on July 1, 2027 (as printed on the DDP choose page)"
+        }
+      ],
+      "unit_as_published": "Millions of U.S. Dollars",
+      "common_unit": "USD",
+      "scale_to_common_unit": 1000000.0,
+      "frequency": "Weekly",
+      "time_basis": "wednesday_level",
+      "time_basis_evidence": {
+        "statement": "FRED series page frequency line as printed: 'Weekly, As of Wednesday'; title ends 'Wednesday Level'",
+        "fixture": "tests/fixtures/fred/series_page_walcl.html"
+      },
+      "first_observation": {
+        "date": "2002-12-18",
+        "value_as_published": "719542",
+        "fixture": "tests/fixtures/fred/v2_rel20_walcl_first.json"
+      },
+      "latest_observation": {
+        "date": "2026-11-11",
+        "value_as_published": "6758867",
+        "fixture": "tests/fixtures/fred/v2_rel20_walcl_recent.json",
+        "seen_utc": "2026-11-17T13:53:07Z"
+      },
+      "release_schedule_stated": {
+        "text": "FRED series page: Next Release Date Nov 19, 2026. H.4.1 release date November 12, 2026 for the Wednesday Wednesday Nov 11, 2026 column (weekly, Thursday)",
+        "fixture": "tests/fixtures/fred/series_page_walcl.html"
+      },
+      "release_lag_observed_days": 1,
+      "release_lag_basis": "Wednesday 2026-11-11 level; H.4.1 release date November 12, 2026 as printed on the H.4.1 page (fixture tests/fixtures/fed/h41_current.htm); FRED last_updated 2026-11-12T21:32:13Z",
+      "plausibility_band": {
+        "min": 359771.0,
+        "max": 13517734.0,
+        "unit": "Millions of U.S. Dollars",
+        "max_abs_dlog_step": 0.051739,
+        "basis": "provisional: bounded windows recorded in brief phase 0 (6 windows, 41 values, from alfred, fred); refine in brief phase 1 with full history"
+      },
+      "earliest_vintage": {
+        "date": "2011-07-07",
+        "fixture": "tests/fixtures/alfred/downloaddata_walcl.html"
+      },
+      "vintage_note": "ALFRED lists 801 vintages from 2011-07-07 to 2026-11-12; no vintage before 2011-07-07 exists (a vintage_date before it answers 404)",
+      "verified": true,
+      "notes": [
+        "FRED copyright_id 'public domain: citation requested'",
+        "H.4.1 page and FRED agree on the latest value (see cross-check fed_h41_vs_walcl)"
+      ]
+    }
+  ],
+  "cross_checks": []
+}
