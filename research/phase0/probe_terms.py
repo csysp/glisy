@@ -983,8 +983,320 @@ def part_terms() -> int:
     return 0
 
 
+def _vfact(rec: recorder.Recorder, name: str, **fields) -> dict:
+    """A fact record without the recorder's ``value_as_published`` field (D-02: no value exists here)."""
+    return rec.record("fact", name, **fields)
+
+
+# -- part: validation -------------------------------------------------------------
+#
+# D-02: no price or returns value may be stored, printed, logged or analysed here. The three
+# FRED pages and the ALFRED page show (or may show) index values, so they are fetched with
+# ``withhold_body=True``: only a sidecar is written, and the named metadata fields are taken
+# from the bytes in memory. Every extracted string passes ``value_guard`` (no decimal or
+# comma-grouped number may appear in it), so a value cannot reach an evidence record.
+
+WITHHELD_REASON = "D-02: page shows index values; metadata extracted in memory only"
+FRED_EQUITY_PAGES = [
+    ("sp500", "SP500"),
+    ("nasdaqcom", "NASDAQCOM"),
+    ("djia", "DJIA"),
+]
+# a decimal number or a comma-grouped number: what a price or index level looks like
+_VALUE_RE = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+\.\d+")
+_DATE_RANGE_RE = re.compile(r"(\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})")
+OBS_MARKERS = (b"<generic:Obs", b"<Obs", b"OBS_VALUE", b"<g:Obs", b'"observations"')
+
+
+def value_guard(text: str | None) -> str | None:
+    """``text`` unchanged, or ``None`` if it contains something shaped like a value."""
+    if text is None:
+        return None
+    return None if _VALUE_RE.search(text) else text
+
+
+def _after_label(lines: list[str], label: str) -> str | None:
+    """The line after the last line equal to ``label`` (a label never follows a label)."""
+    found = None
+    for i, line in enumerate(lines[:-1]):
+        nxt = lines[i + 1]
+        if line == label and not nxt.endswith(":"):
+            found = nxt
+    return found
+
+
+def extract_fred_metadata(raw: bytes, content_type: str) -> dict:
+    """Named metadata of a FRED series page, from bytes in memory (nothing is stored).
+
+    Returns only: title, source, units, frequency, release, copyright status label, the
+    sentences of the series notes about the history FRED carries, the sentences of the notes
+    that state copyright, reproduction or permission, and an observation range when the page
+    prints one as two ISO dates. ``guard_dropped`` counts strings withheld by ``value_guard``.
+    """
+    text = page_text(raw, content_type)
+    lines = [normalise(line) for line in text.split("\n") if normalise(line)]
+    title_match = re.search(rb"<title>(.*?)</title>", raw, re.S)
+    title = None
+    if title_match:
+        title = normalise(html.unescape(title_match.group(1).decode("utf-8", "replace")))
+        title = title.split(" | ")[0]
+    notes: list[str] = []
+    if "Notes:" in lines:
+        start = len(lines) - 1 - lines[::-1].index("Notes:")
+        for line in lines[start + 1 :]:
+            if line.startswith("Suggested Citation"):
+                break
+            notes.append(line)
+    note_sentences = sentences("\n".join(notes))
+    history = [s for s in note_sentences if re.search(r"history", s, re.I) and re.search(r"year", s, re.I)]
+    licence = [
+        s
+        for s in note_sentences
+        if re.search(r"copyright|reproduc|prohibit|permission", s, re.I)
+    ]
+    status_label = next(
+        (l for l in lines if re.match(r"^(Copyrighted|Public Domain): ", l)), None
+    )
+    range_match = _DATE_RANGE_RE.search(text)
+    fields = {
+        "title": title,
+        "source": _after_label(lines, "Source:"),
+        "units": _after_label(lines, "Units:"),
+        "frequency": _after_label(lines, "Frequency:"),
+        "release": _after_label(lines, "Release:"),
+        "copyright_status_label": status_label,
+        "observation_range_stated": list(range_match.groups()) if range_match else None,
+    }
+    dropped = 0
+    out: dict = {}
+    for key, value in fields.items():
+        if isinstance(value, str):
+            kept = value_guard(value)
+            dropped += kept is None and 1 or 0
+            out[key] = kept
+        else:
+            out[key] = value
+    for key, items in (("history_statements", history), ("licence_text", licence)):
+        kept_items = [s for s in items if value_guard(s) is not None]
+        dropped += len(items) - len(kept_items)
+        out[key] = kept_items
+    out["guard_dropped"] = dropped
+    return out
+
+
+def parse_fm_equity_keys(raw: bytes) -> list[dict]:
+    """Series keys of the ECB FM dataset whose INSTRUMENT_FM code is EI (equity index)."""
+    import csv
+    import io
+
+    rows = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    return [
+        {"key": r["KEY"], "freq": r["FREQ"], "ref_area": r["REF_AREA"], "provider": r["PROVIDER_FM"]}
+        for r in rows
+        if r.get("INSTRUMENT_FM") == "EI"
+    ]
+
+
+def parse_dbnomics_search(raw: bytes) -> list[dict]:
+    import json
+
+    docs = json.loads(raw)["results"]["docs"]
+    return [
+        {
+            "provider_code": d.get("provider_code"),
+            "code": d.get("code"),
+            "name": d.get("name"),
+            "nb_series": d.get("nb_series"),
+            "indexed_at": d.get("indexed_at"),
+        }
+        for d in docs
+    ]
+
+
+def _time_range(raw: bytes) -> list[str] | None:
+    """Start and end period of an SDMX content constraint, if it states them."""
+    text = raw.decode("utf-8", "replace")
+    found = re.findall(r"(?:StartPeriod|EndPeriod)[^>]*>\s*(\d{4}(?:-\d{2}){0,2})", text)
+    return found[:2] or None
+
+
 def part_validation() -> int:
-    raise NotImplementedError
+    repo = Path(".").resolve()
+    with recorder.Recorder("validation") as rec:
+        summary: list[dict] = []
+
+        # 1. FRED series pages, body withheld
+        for sid, series in FRED_EQUITY_PAGES:
+            result = rec.fetch(
+                f"fred_page_{sid}",
+                f"https://fred.stlouisfed.org/series/{series}",
+                "html",
+                withhold_body=True,
+                withheld_reason=WITHHELD_REASON,
+            )
+            meta = extract_fred_metadata(result.body, result.headers.get("content-type", ""))
+            _vfact(rec, 
+                f"validation_candidate_{sid}",
+                statement=(
+                    f"FRED series page for {series}: availability, history statement and licence "
+                    "text only; page body withheld, no value stored or read (D-02)"
+                ),
+                fixture=None,
+                series=series,
+                url=result.url,
+                status=result.status,
+                sidecar=result.sidecar,
+                **meta,
+            )
+            summary.append(
+                {
+                    "candidate": f"FRED {series}",
+                    "available": result.status == 200,
+                    "history": meta["history_statements"] or "no history statement found on the page",
+                    "licence": meta["licence_text"] or meta["copyright_status_label"],
+                    "note": (
+                        "history is as stated on the FRED page (or absent); the licence text is the "
+                        "index owner's notice on that page. Whether the stated history suffices for "
+                        "brief phase 2 is that phase's pre-registration decision"
+                    ),
+                }
+            )
+            print(f"validation: {series} status {result.status}, {len(meta['history_statements'])} history statement(s), guard dropped {meta['guard_dropped']}")
+
+        # 2. ALFRED, body withheld
+        alfred = rec.fetch(
+            "alfred_series_sp500",
+            "https://alfred.stlouisfed.org/series?seid=SP500",
+            "html",
+            withhold_body=True,
+            withheld_reason=WITHHELD_REASON,
+        )
+        _vfact(rec, 
+            "validation_candidate_alfred_sp500",
+            statement="ALFRED series page for SP500: status only; body withheld (D-02)",
+            fixture=None,
+            series="SP500",
+            url=alfred.url,
+            status=alfred.status,
+            sidecar=alfred.sidecar,
+        )
+        summary.append(
+            {
+                "candidate": "ALFRED SP500 (vintages)",
+                "available": alfred.status == 200,
+                "history": f"series page answered HTTP {alfred.status}",
+                "licence": None,
+                "note": "no ALFRED vintages for SP500 if the page is absent",
+            }
+        )
+        print(f"validation: ALFRED SP500 status {alfred.status}")
+
+        # 3. ECB FM dataset, keys only, plus availability for at most two equity keys
+        keys_fetch = get_page_cached(
+            rec,
+            "ecb_fm_serieskeys",
+            "https://data-api.ecb.europa.eu/service/data/FM?detail=serieskeysonly&format=csvdata",
+            "csv",
+        )
+        equity = parse_fm_equity_keys(keys_fetch.body)
+        availability = []
+        for n, key in enumerate(("FM.M.US.USD.DS.EI.S_PCOMP.HSTA", "FM.M.U2.EUR.DS.EI.DJES50I.HSTA"), 1):
+            if key not in {e["key"] for e in equity}:
+                continue
+            av = get_page_cached(
+                rec,
+                f"ecb_fm_availability_{n}",
+                f"https://data-api.ecb.europa.eu/service/availableconstraint/{key.replace('FM.', 'FM/', 1)}",
+                "xml",
+            )
+            clean = av.status == 200 and not any(m in av.body for m in OBS_MARKERS)
+            if av.status == 200 and not clean:
+                fixture = repo / av.fixture
+                fixture.unlink()
+                raise RuntimeError("availability response carries observation values; fixture removed (D-02)")
+            availability.append(
+                {
+                    "key": key,
+                    "status": av.status,
+                    "fixture": av.fixture,
+                    "time_range": _time_range(av.body) if clean else None,
+                }
+            )
+        _vfact(rec, 
+            "validation_candidate_ecb_fm",
+            statement=(
+                "ECB FM dataset series keys with INSTRUMENT_FM code EI (equity index). The "
+                "serieskeysonly response has no title column, so titles were not available; "
+                "keys, frequency and area only"
+            ),
+            fixture=keys_fetch.fixture,
+            equity_index_series=equity,
+            n_equity_index_series=len(equity),
+            availability=availability,
+            history_length=(
+                "see availability[].time_range"
+                if any(a["time_range"] for a in availability)
+                else "history length not determined without loading values"
+            ),
+        )
+        summary.append(
+            {
+                "candidate": "ECB FM equity-index series (provider DS)",
+                "available": bool(equity),
+                "history": (
+                    [a["time_range"] for a in availability if a["time_range"]]
+                    or "history length not determined without loading values (the availableconstraint "
+                    "endpoint answered HTTP " + "/".join(str(a["status"]) for a in availability) + ")"
+                ),
+                "licence": "ECB website copyright terms (see terms record ecb); third-party index terms of the provider DS are not stated on the ECB pages read",
+                "note": "includes a US composite, an euro area index and a Japan index; instrument code EI not verified against the ECB codelist",
+            }
+        )
+        print(f"validation: ECB FM {len(equity)} EI series, {len(availability)} availability call(s)")
+
+        # 4. DBnomics search (dataset documents, not observations)
+        search = get_page_cached(
+            rec,
+            "dbnomics_search_equity",
+            "https://api.db.nomics.world/v22/search?q=stock%20market%20index&limit=10",
+            "json",
+        )
+        docs = parse_dbnomics_search(search.body)
+        equity_like = [d for d in docs if re.search(r"stock|equit|share|nasdaq|s&p|dow", d["name"] or "", re.I)]
+        _vfact(rec, 
+            "validation_candidate_dbnomics",
+            statement=(
+                "DBnomics search 'stock market index', first 10 dataset documents: provider, "
+                "dataset code, name, number of series and last indexed date (no observations)"
+            ),
+            fixture=search.fixture,
+            datasets=docs,
+        )
+        summary.append(
+            {
+                "candidate": "DBnomics search 'stock market index'",
+                "available": search.status == 200,
+                "history": "not stated in search results",
+                "licence": "inherits provider terms; DBnomics own terms not reviewed (see terms record dbnomics)",
+                "note": (
+                    f"{len(equity_like)} of the {len(docs)} hits look like an equity index dataset by name; "
+                    "the hits are listed in validation_candidate_dbnomics"
+                ),
+            }
+        )
+        print(f"validation: DBnomics {len(docs)} dataset documents")
+
+        _vfact(rec, 
+            "validation_targets_summary",
+            statement=(
+                "Candidate validation targets for brief phase 2 by availability, stated history "
+                "and licence text only. No recommendation is binding; the choice belongs to brief "
+                "phase 2 pre-registration (D-02)"
+            ),
+            fixture=None,
+            candidates=summary,
+        )
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
