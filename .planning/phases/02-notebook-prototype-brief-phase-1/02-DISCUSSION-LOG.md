@@ -144,3 +144,9 @@
 ## Deferred Ideas
 
 - Returns data and the validation protocol (GSD Phase 3); ALFRED backfill, connectors, store (Phase 4); K24, K26, K27, K30, K33 owner items; independent China M2 cross-check; Python floor and package skeleton.
+
+---
+
+## Addendum after phase research (2026-11-17)
+
+The phase researcher found that the D-12 fixture path would break the frozen Phase 0 suite, that the PBOC Balance Sheet is missing for some early years (BIS is the report's named backfill), that ON RRP should be a Wednesday stock from a different NY Fed endpoint, that the first computable print depends on the Japan M2 treatment, and that a bare bootstrap-interval rule for "far from 16/15/38/15/16" fires far too often on a stationary index. The orchestrator recorded the resolutions as D-23 to D-34 in CONTEXT.md (all `--auto`, recommended options) and as rows K39 and K40 in `docs/DECISIONS.md`. Alternatives considered and not chosen: editing the frozen Phase 0 tests and call log to admit the new fixtures (rejected: rewrites frozen evidence); stopping the phase for the owner on the PBOC gaps (rejected: BIS is the report's own backfill, and the stop rule stays for inputs with no source); freezing "no splice" for Japan M2 (rejected: first print would move to 2014-03, away from the brief's January 2014); a human checkpoint before installing the six well-known packages (rejected: owner chose gates-only autonomy, and the orchestrator checked the PyPI records).
