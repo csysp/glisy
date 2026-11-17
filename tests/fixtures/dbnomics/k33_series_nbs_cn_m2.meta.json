@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 1083,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "dbnomics",
+  "fetched_utc": "2026-11-17T17:07:27Z",
+  "headers": {
+    "content-length": "1083",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 17:07:27 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "k33_series_nbs_cn_m2",
+  "request_form_keys": [],
+  "sha256": "901fca50c72a3effbde37c79c1923499e17b54bb4aa87b687311ce6e7e851904",
+  "status": 200,
+  "url": "https://api.db.nomics.world/v22/series/NBS/M_A0D01/A0D0101?observations=1&metadata=0",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

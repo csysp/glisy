@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 23044,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "boj",
+  "fetched_utc": "2026-11-17T17:09:38Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache, no-store",
+    "content-encoding": "gzip",
+    "content-length": "1701",
+    "content-type": "text/csv; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 17:09:38 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "data_md02_m2_sa_overlap_2003_2017",
+  "request_form_keys": [],
+  "sha256": "d70b64640e0b670910af994cb1c42df34dd3078fd5dca6f810c6bf93b2a4f8fd",
+  "status": 200,
+  "url": "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=csv&lang=en&db=MD02&code=MAM1XAM2M2MO&startDate=200304&endDate=201702",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

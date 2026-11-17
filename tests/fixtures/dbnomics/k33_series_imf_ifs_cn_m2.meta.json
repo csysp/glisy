@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 14737,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "dbnomics",
+  "fetched_utc": "2026-11-17T17:07:25Z",
+  "headers": {
+    "content-length": "14737",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 17:07:25 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "k33_series_imf_ifs_cn_m2",
+  "request_form_keys": [],
+  "sha256": "b69320e8e75872c55d0d7865b1bcc4da54801b338f0a68fd8ddd0807d9703f0f",
+  "status": 200,
+  "url": "https://api.db.nomics.world/v22/series/IMF/IFS/M.CN.35L___XDC?observations=1&metadata=0",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

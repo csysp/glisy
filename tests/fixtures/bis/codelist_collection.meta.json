@@ -1,0 +1,27 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 4016,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "bis",
+  "fetched_utc": "2026-11-17T17:05:16Z",
+  "headers": {
+    "cache-control": "private",
+    "content-disposition": "inline; filename=\"structure.json\"",
+    "content-encoding": "gzip",
+    "content-length": "644",
+    "content-type": "application/json;charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 17:05:16 GMT",
+    "etag": "be99ab3a-bcc7-4cb1-9148-18cb8ef7e9e1"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "codelist_collection",
+  "request_form_keys": [],
+  "sha256": "96d3144e9a93fb4ede00a8a5751fa0960a44e2ead0ce931651bdcbf9e1875aca",
+  "status": 200,
+  "url": "https://stats.bis.org/api/v2/structure/codelist/BIS/CL_COLLECTION/latest",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

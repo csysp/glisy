@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 1174,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "dbnomics",
+  "fetched_utc": "2026-11-17T17:07:05Z",
+  "headers": {
+    "content-length": "1174",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 17:07:05 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "k33_series_imf_mfs_cn_monthly",
+  "request_form_keys": [],
+  "sha256": "a048b04948c59796fa6df4b5634cbeaf9d530916ec775153b89a8b90eb1cadd2",
+  "status": 200,
+  "url": "https://api.db.nomics.world/v22/series/IMF/MFS?dimensions=%7B%22FREQ%22:[%22M%22],%22REF_AREA%22:[%22CN%22]%7D&q=broad+money&limit=20&observations=0&metadata=0",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

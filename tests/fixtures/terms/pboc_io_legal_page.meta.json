@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 15152,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T17:05:45Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 17:05:45 GMT",
+    "etag": "W/\"6975494c-3b30\"",
+    "last-modified": "Sat, 24 Jan 2026 22:35:56 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "pboc_io_legal_page",
+  "request_form_keys": [],
+  "sha256": "0a69a9539ef7d160fb06f8ff9c2a967bff0137e7cc5f21e322b2dc13c61ff215",
+  "status": 200,
+  "url": "https://pboc.io/legal.html",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 44926,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "dbnomics",
+  "fetched_utc": "2026-11-17T17:06:25Z",
+  "headers": {
+    "content-length": "44926",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 17:06:25 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "k33_datasets_boj",
+  "request_form_keys": [],
+  "sha256": "81daf439c7456e802b5722d7de4122878d891cdf5bd23d29357202b7696bc9dd",
+  "status": 200,
+  "url": "https://api.db.nomics.world/v22/datasets/BOJ",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

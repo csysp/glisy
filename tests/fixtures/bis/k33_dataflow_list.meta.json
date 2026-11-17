@@ -1,0 +1,27 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 20332,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "bis",
+  "fetched_utc": "2026-11-17T17:07:53Z",
+  "headers": {
+    "cache-control": "private",
+    "content-disposition": "inline; filename=\"structure.json\"",
+    "content-encoding": "gzip",
+    "content-length": "2355",
+    "content-type": "application/json;charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 17:07:53 GMT",
+    "etag": "faaa8b5e-035d-40c0-b4e1-86007a178cd2"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "k33_dataflow_list",
+  "request_form_keys": [],
+  "sha256": "b9e9d07ae98fec8b8256c0761b0a782520dd2978eb702bdc78ba533533cf1eb3",
+  "status": 200,
+  "url": "https://stats.bis.org/api/v2/structure/dataflow/BIS/*/latest",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

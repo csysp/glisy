@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 126978,
+  "client": "httpx 0.28.1",
+  "ext": "htm",
+  "family": "fed",
+  "fetched_utc": "2026-11-17T17:04:57Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 17:04:56 GMT",
+    "last-modified": "Tue, 28 Jul 2026 17:07:44 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "h6_technical_qa",
+  "request_form_keys": [],
+  "sha256": "4121ba8bf7dbf4a84ba122802a4421d2f099edffe9a36274a1c74a98c8f1078f",
+  "status": 200,
+  "url": "https://www.federalreserve.gov/releases/h6/h6_technical_qa.htm",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

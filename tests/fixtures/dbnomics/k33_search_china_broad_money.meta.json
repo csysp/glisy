@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 147,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "dbnomics",
+  "fetched_utc": "2026-11-17T17:06:06Z",
+  "headers": {
+    "content-length": "147",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 17:06:06 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "k33_search_china_broad_money",
+  "request_form_keys": [],
+  "sha256": "238ff02338f42ef3c0139c3b53f6cc7a0af95609f9aaf23cd48356c3c7c4950c",
+  "status": 200,
+  "url": "https://api.db.nomics.world/v22/search?q=China+broad+money+M2&limit=10",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}
