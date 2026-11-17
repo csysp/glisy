@@ -106,6 +106,92 @@ def test_decode_attachment_is_gb18030_not_declared_charset(repo_root):
     assert "总资产" in text and "Total Assets" in text
 
 
+# -- Task 2: money supply, previous year, English site, release dates ---------------
+
+
+def test_m2_parse_equals_the_facts(repo_root, facts):
+    table = pp.parse_table(_raw(repo_root, "cn_2026_money_supply.htm"))
+    series = pp.money_supply_m2(table)
+    latest = _fact(facts, "pboc_m2_latest")
+    assert pp.latest_period(series) == (latest["period"], latest["value_as_published"])
+    assert series == _fact(facts, "pboc_m2_2026")["values"]
+    assert any("100 Million Yuan" in u for u in table["unit_text"])
+
+
+def test_m2_row_without_english_neighbour_fails_closed(repo_root):
+    table = pp.parse_table(_raw(repo_root, "cn_2026_money_supply.htm"))
+    rows = [r for r in table["rows"] if not any("Money & Quasi-money" in c for c in r)]
+    assert len(rows) == len(table["rows"]) - 1  # the English label sits on its own row
+    with pytest.raises(ValueError, match="Money & Quasi-money"):
+        pp.money_supply_m2({**table, "rows": rows})
+
+
+def test_m2_label_not_found_fails_closed():
+    table = pp.parse_table(_synthetic(HEADER + UNIT + "<tr><td>货币（M1）</td><td>1</td><td>2</td></tr>"))
+    with pytest.raises(ValueError, match="货币和准货币"):
+        pp.money_supply_m2(table)
+
+
+def test_previous_year_tables_hold_the_december_base(repo_root, facts):
+    for fixture, fact_name in (
+        ("cn_2025_balance_sheet.htm", "pboc_total_assets_2025_12"),
+        ("cn_2025_money_supply.htm", "pboc_m2_2025_12"),
+    ):
+        table = pp.parse_table(_raw(repo_root, fixture))
+        fact = _fact(facts, fact_name)
+        assert table["periods"] == fact["table_periods"]
+        assert table["periods"][0] == "2025.01" and table["periods"][-1] == "2025.12"
+        series = (
+            pp.total_assets(table) if "balance" in fixture else pp.money_supply_m2(table)
+        )
+        assert series["2025.12"] == fact["value_as_published"]
+
+
+def test_unit_rows_exclude_footnotes_that_mention_the_word(repo_root):
+    table = pp.parse_table(_raw(repo_root, "cn_2025_money_supply.htm"))
+    assert all(u.startswith(("Unit", "单位")) for u in table["unit_text"])
+
+
+def test_bucket_id_scheme_fact_matches_the_recorded_urls(repo_root, facts):
+    fact = _fact(facts, "pboc_bucket_id_scheme")
+    assert fact["bucket_2025"]["scheme"] == "numeric id"
+    assert fact["bucket_2026"]["scheme"] == "slug"
+
+
+def test_english_latest_period_equals_parsed_fixture(repo_root, facts):
+    table = pp.parse_table(_raw(repo_root, "en_balance_sheet.htm"))
+    period, value = pp.latest_period(pp.total_assets(table))
+    fact = _fact(facts, "pboc_en_latest_period")
+    assert (period, value) == (fact["period"], fact["value_as_published"])
+    chinese = _fact(facts, "pboc_total_assets_latest")["period"]
+    assert fact["english_site_current"] == (period >= chinese)
+    assert fact["chinese_site_latest_period"] == chinese
+
+
+def test_release_dates_match_the_list_fixture(repo_root, facts):
+    import probe_china
+
+    path = repo_root / FIXTURES / "cn_fsr_list.html"
+    entries = probe_china._report_entries(pp.decode_page(path.read_bytes()), probe_china.FSR_LIST_URL)
+    fact = _fact(facts, "pboc_release_dates")
+    recorded = [(e["title"], e["published"], e["reference_month"], e["kind"]) for e in fact["entries"]]
+    assert recorded == [(t, pub, ref, kind) for t, _u, pub, ref, kind in entries]
+    assert fact["value_as_published"] == entries[0][2]
+    months = {ref for _t, _p, ref, kind in recorded if kind == "month"}
+    assert {"2026-01", "2026-02"} <= months
+
+
+def test_release_lag_is_month_end_to_last_modified(facts):
+    import datetime as dt
+    from email.utils import parsedate_to_datetime
+
+    lag = _fact(facts, "pboc_release_lag")["lags"]["total_assets"]
+    latest = _fact(facts, "pboc_total_assets_latest")
+    modified = parsedate_to_datetime(latest["last_modified"]).date()
+    assert lag["last_modified_utc_date"] == modified.isoformat()
+    assert lag["lag_days"] == (modified - dt.date.fromisoformat(lag["month_end"])).days
+
+
 # -- link guard (T-1-14) --------------------------------------------------------
 
 

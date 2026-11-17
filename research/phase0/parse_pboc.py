@@ -132,7 +132,12 @@ def parse_table(raw: bytes) -> dict:
     periods = [c for c in rows[header_index] if PERIOD_RE.match(c)]
     if not periods:
         raise ValueError("header row holds no YYYY.MM period cells")
-    unit_text = [" | ".join(c for c in row if c) for row in rows if any(("Unit" in c or "单位" in c) for c in row)]
+    # a unit row starts with Unit or 单位 (a footnote that merely mentions 单位活期存款 is not one)
+    unit_text = [
+        " | ".join(c for c in row if c)
+        for row in rows
+        if _first_nonempty(row).startswith(("Unit", "单位"))
+    ]
     if not unit_text:
         raise ValueError("no unit row (a row containing Unit or 单位)")
     return {
