@@ -161,3 +161,51 @@ def test_g1_answer_is_recorded_and_deferred_rows_stay_open(text):
     for row_id in ("K24", "K26", "K27", "K30", "K31", "K32"):
         assert rows[row_id][1].lstrip("* ").startswith("Open (owner, G1)"), row_id
         assert row_id in k34, row_id
+
+
+# SHA-256 of the K25, K28 and K29 row lines as the owner's G1 answer was recorded: the K33 follow-up must
+# not edit an owner-decided row (it adds K35 as a finding instead).
+OWNER_DECIDED_ROW_SHA256 = {
+    "K25": "5d03fee7c8d105000c69bfec526c1618415c9d40b84091db17f43de645f3eb3a",
+    "K28": "64391912d816825f633920f9fbc183319d48783c43c0b450c384eab11c6d80a8",
+    "K29": "70a9e1c7e88a221bd096737a6707c14f72c65eefce2a6721d37963d6b30048d2",
+}
+
+
+def test_owner_decided_rows_are_byte_identical(text):
+    lines = {line.split(" | ")[0][2:]: line for line in text.splitlines() if ROW.match(line)}
+    for row_id, digest in OWNER_DECIDED_ROW_SHA256.items():
+        assert hashlib.sha256(lines[row_id].encode("utf-8")).hexdigest() == digest, f"{row_id} was edited"
+
+
+def test_k33_stays_open_and_carries_the_follow_up_findings(text):
+    _, below = _split(text)
+    rows = {row_id: cells for row_id, cells in _rows(below)}
+    decision, reason = rows["K33"][1], rows["K33"][2]
+    assert decision.startswith("**Open (owner, G1)")
+    assert "deeper look" in decision and "nothing is decided here" in decision
+    for needle in (
+        "K33 follow-up",
+        "monthly average",
+        "month-end",
+        "no independent current machine source",
+        "pboc.io/api.html is not a statistics API",
+        "0.994024",
+        "(A) BOJ only",
+        "(E) FRED as a cross-check only",
+        "SOURCES.md § K33 deeper look",
+    ):
+        assert needle in reason, needle
+    assert "Decided" not in decision
+
+
+def test_k35_is_a_finding_not_a_decision(text):
+    _, below = _split(text)
+    rows = {row_id: cells for row_id, cells in _rows(below)}
+    ids = [row_id for row_id, _ in _rows(below)]
+    assert ids[-1] == "K35" and ids[-2] == "K34"
+    decision = rows["K35"][1]
+    assert decision.startswith("**Finding, not a decision")
+    assert "Open (owner, G1)" not in decision and "Decided" not in decision
+    for needle in ("K25", "K28", "Neither row was edited", "static offline snapshot downloaded via wget"):
+        assert needle in decision, needle

@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 22476,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "dbnomics",
+  "fetched_utc": "2026-11-17T17:06:04Z",
+  "headers": {
+    "content-length": "22476",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 17:06:04 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "k33_providers",
+  "request_form_keys": [],
+  "sha256": "bb0b5d3ae41e3eab27cc95c51247432eaec3ca315202c2efb5052744dc11ee58",
+  "status": 200,
+  "url": "https://api.db.nomics.world/v22/providers",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

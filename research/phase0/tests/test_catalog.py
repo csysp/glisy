@@ -41,6 +41,10 @@ CROSS_IDS = [
     "fed_h41_vs_walcl",
     "fed_h6_vs_m2ns",
     "ecb_exr_vs_fred_dexuseu",
+    # added in the K33 follow-up: mirrors and a different compilation, none claimed independent
+    "fred_jp_m2_nsa_vs_boj_m2",
+    "dbnomics_nbs_vs_pboc_cn_m2",
+    "dbnomics_imf_vs_pboc_cn_m2",
 ]
 TOP_KEYS = {
     "catalog_status",
@@ -351,7 +355,7 @@ def test_cross_checks(catalog, repo_root):
         if check["match"] is not None:
             assert check["a"]["date"], check["id"]
     informative = [c["id"] for c in checks if c["informative_only"]]
-    assert informative == ["ecb_exr_vs_fred_dexuseu"]
+    assert informative == ["ecb_exr_vs_fred_dexuseu", "dbnomics_imf_vs_pboc_cn_m2"]
     # the same reference date on both sides, apart from the stated holiday and week mappings
     by_id = {c["id"]: c for c in checks}
     assert by_id["nyfed_vs_fred_rrpontsyd"]["a"]["date"] == by_id["nyfed_vs_fred_rrpontsyd"]["b"]["date"]
@@ -359,3 +363,56 @@ def test_cross_checks(catalog, repo_root):
     assert by_id["treasury_vs_fred_wdtgal"]["a"]["date"] == "2026-11-12"
     assert by_id["treasury_vs_fred_wdtgal"]["b"]["date"] == "2026-11-11"
     assert by_id["treasury_vs_fred_wdtgal"]["a"]["factor"] == 1
+
+
+def test_k33_time_bases_come_from_fixtures_that_state_them(catalog, repo_root):
+    """K33: a time basis changed from unknown only where a stored fixture states it; the rest stay unknown."""
+    by_id = {e["id"]: e for e in catalog["inputs"]}
+    assert [e["id"] for e in catalog["inputs"] if e["time_basis"] == "unknown"] == []
+    expectations = {
+        # id: (time basis, fixture that states it, text that must be in that fixture)
+        "us_m2": ("monthly_average", "tests/fixtures/fed/h6_technical_qa.htm", "monthly average levels for the most recent 17"),
+        "cn_m2": ("month_end_stock", "tests/fixtures/pboc/cn_fsr_latest.html", "10月末，广义货币(M2)余额359.06万亿元"),
+        "cn_pboc_assets": ("month_end_stock", "tests/fixtures/bis/cbta_cn_recent.csv", ",E,"),
+        "jp_m2": ("monthly_average", "tests/fixtures/boj/metadata_md02.csv", "M2/Average Amounts Outstanding/Money Stock"),
+    }
+    for input_id, (basis, fixture, text) in expectations.items():
+        entry = by_id[input_id]
+        assert entry["time_basis"] == basis, input_id
+        evidence = entry["time_basis_evidence"]
+        assert evidence["statement"], input_id
+        body = fixture_bytes(repo_root, fixture)
+        assert text.encode("utf-8") in body, f"{input_id}: {text!r} not in {fixture}"
+        for path in [evidence["fixture"], *evidence.get("also", [])]:
+            assert (repo_root / path).is_file(), f"{input_id}: {path}"
+    # the BIS fixture says End of period for code E, and the PBOC pages themselves are silent for total assets
+    codes = json.loads(fixture_bytes(repo_root, "tests/fixtures/bis/codelist_collection.json"))["data"]["codelists"][0]["codes"]
+    assert {c["id"]: c["name"] for c in codes}["E"] == "End of period"
+    assert by_id["cn_pboc_assets"]["time_basis_evidence"]["stated_by"].startswith("BIS")
+    assert "stated by BIS, not by the PBOC" in by_id["cn_pboc_assets"]["time_basis_evidence"]["statement"]
+
+
+def test_k33_new_routes_are_recorded_facts_not_verified_fallbacks(catalog, repo_root):
+    by_id = {e["id"]: e for e in catalog["inputs"]}
+    jp = {r["source"].split(" (")[0]: r for r in by_id["jp_m2"]["fallbacks"]}
+    for name in ("FRED MYAGM2JPM189S", "FRED MYAGM2JPM189N"):
+        route = jp[name]
+        assert route["verified"] is False and "ends 2017-02" in route["note"], name
+        assert (repo_root / route["fixture"]).is_file(), name
+    cn = [r["source"] for r in by_id["cn_m2"]["fallbacks"]]
+    for needle in ("DBnomics (NBS candidate)", "DBnomics mirror of IMF IFS", "FRED mirror of IMF IFS MYAGM2CNM189N", "pboc.io"):
+        assert any(s.startswith(needle) for s in cn), needle
+    for route in by_id["cn_m2"]["fallbacks"]:
+        if route["source"].startswith(("DBnomics", "FRED", "pboc.io")):
+            assert route["verified"] is False, route["source"]
+    pboc_io = next(r for r in by_id["cn_m2"]["fallbacks"] if r["source"].startswith("pboc.io"))
+    assert "static offline snapshot downloaded via wget" in pboc_io["note"]
+    page = fixture_bytes(repo_root, pboc_io["fixture"]).decode("utf-8")
+    assert "Digital Ledger Initiative" in page
+
+
+def test_k33_mirror_checks_are_not_called_independent(catalog):
+    by_id = {c["id"]: c for c in catalog["cross_checks"]}
+    for check_id in ("fred_jp_m2_nsa_vs_boj_m2", "dbnomics_nbs_vs_pboc_cn_m2"):
+        assert "NOT an independent cross-check" in by_id[check_id]["note"], check_id
+    assert by_id["dbnomics_imf_vs_pboc_cn_m2"]["match"] is None

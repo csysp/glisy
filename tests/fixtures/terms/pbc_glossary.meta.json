@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 43435,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T17:12:07Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 17:12:07 GMT",
+    "etag": "W/\"6aeda4b5-a9ab\"",
+    "last-modified": "Fri, 06 Nov 2026 09:58:13 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "pbc_glossary",
+  "request_form_keys": [],
+  "sha256": "565cf36600a5792fc8356f7f7634ec959f7103e18d7ca4cb35893d7296b4f010",
+  "status": 200,
+  "url": "https://www.pbc.gov.cn/rmyh/109339/index.html",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

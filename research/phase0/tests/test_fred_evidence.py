@@ -174,8 +174,9 @@ def test_series_page_facts_are_reparsed_from_the_fixtures():
             assert record[key] == parsed[key], f"{series} {key}"
             assert parsed[key], f"{series} {key} empty"
         assert record["latest_observation"] == parsed["latest_observation"]
-    # the eight pages above plus the Japan M2 page recorded for the owner's G1 answer on K25
-    assert len(list((ROOT / "tests/fixtures/fred").glob("series_page_*.meta.json"))) == 9
+    # the eight pages above, the Japan M2 page recorded for the owner's G1 answer on K25, and the two
+    # pages recorded in the K33 follow-up (MYAGM2CNM189N China M2 and MYAGM2JPM189N Japan M2 not seasonally adjusted)
+    assert len(list((ROOT / "tests/fixtures/fred").glob("series_page_*.meta.json"))) == 11
 
 
 def test_japan_m2_fred_mirror_facts_match_their_fixtures():

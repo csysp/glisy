@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 29286,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T17:05:47Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 17:05:47 GMT",
+    "etag": "W/\"69754950-7266\"",
+    "last-modified": "Sat, 24 Jan 2026 22:36:00 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "pboc_io_reports_page",
+  "request_form_keys": [],
+  "sha256": "34de58f40050e6f53a681137dfc6bb7c22993d2853f1124f8d7a0764d78f4d10",
+  "status": 200,
+  "url": "https://pboc.io/reports.html",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 5199,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "dbnomics",
+  "fetched_utc": "2026-11-17T17:07:15Z",
+  "headers": {
+    "content-length": "5199",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 17:07:15 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "k33_series_imf_ifs_cn_monthly_money",
+  "request_form_keys": [],
+  "sha256": "22a42681980d0408061f6b64d326f1543c7b9ae918d4a141af096114d330977c",
+  "status": 200,
+  "url": "https://api.db.nomics.world/v22/series/IMF/IFS?dimensions=%7B%22FREQ%22:[%22M%22],%22REF_AREA%22:[%22CN%22]%7D&q=money&limit=30&observations=0&metadata=0",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

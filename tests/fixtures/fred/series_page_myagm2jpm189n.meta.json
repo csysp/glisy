@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 77427,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T17:07:52Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "14631",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 17:07:52 GMT",
+    "last-modified": "Mon, 16 Nov 2026 14:01:44 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "series_page_myagm2jpm189n",
+  "request_form_keys": [],
+  "sha256": "624c56e705450751d87b870baccbcf4d41a86ec53703d21590619ebfad267789",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/series/MYAGM2JPM189N",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 19200,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T17:05:22Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 17:05:22 GMT",
+    "etag": "W/\"69754940-4b00\"",
+    "last-modified": "Sat, 24 Jan 2026 22:35:44 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "pboc_io_api_page",
+  "request_form_keys": [],
+  "sha256": "7a5e07bd97df050bf197c3fb97650d94427a0fbc6e418cd9196c32c973354721",
+  "status": 200,
+  "url": "https://pboc.io/api.html",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

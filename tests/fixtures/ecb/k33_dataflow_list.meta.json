@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 39606,
+  "client": "httpx 0.28.1",
+  "ext": "xml",
+  "family": "ecb",
+  "fetched_utc": "2026-11-17T17:08:19Z",
+  "headers": {
+    "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
+    "content-disposition": "attachment;filename=data.xml",
+    "content-encoding": "gzip",
+    "content-type": "application/vnd.sdmx.structure+xml;version=2.1",
+    "date": "Tue, 17 Nov 2026 17:08:18 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "k33_dataflow_list",
+  "request_form_keys": [],
+  "sha256": "8c9dd9d7d9969be708910a223ac7c69e6769f7bd2d34e45826ffffa02ee302cf",
+  "status": 200,
+  "url": "https://data-api.ecb.europa.eu/service/dataflow/ECB",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

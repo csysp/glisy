@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 13581,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "terms",
+  "fetched_utc": "2026-11-17T17:05:43Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 17:05:43 GMT",
+    "etag": "W/\"69754952-350d\"",
+    "last-modified": "Sat, 24 Jan 2026 22:36:02 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "pboc_io_terms_page",
+  "request_form_keys": [],
+  "sha256": "bfd0b7a9acaf03110d4797bb65a1fbc5e69253b7657c444cac597e14227b0d16",
+  "status": 200,
+  "url": "https://pboc.io/terms.html",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

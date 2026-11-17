@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 4762,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "dbnomics",
+  "fetched_utc": "2026-11-17T17:06:44Z",
+  "headers": {
+    "content-length": "4762",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 17:06:44 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "k33_series_imf_ifs_china_broad_money",
+  "request_form_keys": [],
+  "sha256": "14d2d34c1fe2e8262b2d7c97f9d2f0e008c652ab4a442bdd5754a289d76b1bd7",
+  "status": 200,
+  "url": "https://api.db.nomics.world/v22/series/IMF/IFS?q=China+broad+money&limit=10&observations=0&metadata=0",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}
