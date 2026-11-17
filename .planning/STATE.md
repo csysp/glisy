@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 milestone: v1.0
 current_phase: 01
 current_phase_name: Source smoke tests (brief phase 0)
-status: executing
-stopped_at: Phase 1 context gathered
+status: awaiting_owner_G1
+stopped_at: Gate G1 reached; plan 01-10 tasks 1-2 done, Task 3 (owner review) pending
 last_updated: "2026-11-17T15:27:54.280Z"
 last_activity: 2026-11-17
-last_activity_desc: Phase 01 execution resumed (wave continue)
+last_activity_desc: Gate G1 reached; waiting for owner decisions (DECISIONS.md K24-K33)
 state_head: 0607453b206883b49d76f0745de54fc6a41be123
 progress:
   total_phases: 6
@@ -28,9 +28,9 @@ See: .planning/PROJECT.md (updated 2026-11-16)
 ## Current Position
 
 Phase: 01 (Source smoke tests (brief phase 0)) — EXECUTING
-Plan: 9 of 10 done (01-01 to 01-09); next 01-10 (wave 5, owner gate G1)
-Status: Executing Phase 01
-Last activity: 2026-11-17 — Phase 01 execution resumed (wave continue)
+Plan: 01-10 at its blocking checkpoint: tasks 1-2 done, Task 3 = owner review at gate G1
+Status: STOPPED at gate G1, waiting for the owner (do not plan or start Phase 2 before G1 is answered)
+Last activity: 2026-11-17 — wave 5 merged; full gate green (293 tests, scrub 0 hits); G1 summary presented
 
 Progress: [█████████░] 90%
 
