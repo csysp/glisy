@@ -26,6 +26,7 @@ from __future__ import annotations
 import dataclasses
 import datetime as dt
 import hashlib
+import importlib
 import json
 import re
 import time
@@ -51,6 +52,10 @@ KEEP_HEADERS = (
 
 PARITY_CLIENTS = ("httpx", "httpx2")
 PARITY_HEADERS = ("content-type", "content-encoding", "content-length")
+
+RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
+BACKOFF_S = (2.0, 4.0)
+MAX_WAIT_S = 60.0
 
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,80}$")
 
@@ -85,6 +90,22 @@ def safe_name(name: str) -> str:
     if not isinstance(name, str) or ".." in name or not _NAME_RE.match(name):
         raise ValueError(f"unsafe name {name!r}")
     return name
+
+
+class HostDenied(Exception):
+    """The egress proxy refused the host (policy denial, not a source failure)."""
+
+    def __init__(self, host: str):
+        super().__init__(f"host denied by the egress proxy: {host}")
+        self.host = host
+
+
+class ResponseTooLarge(Exception):
+    """The decoded body exceeded ``max_bytes``; nothing was written."""
+
+
+class FetchError(RuntimeError):
+    """A transport failure after the allowed attempts; message holds the canonical URL only."""
 
 
 @dataclasses.dataclass
@@ -209,10 +230,120 @@ class Recorder:
 
     # -- fetching ------------------------------------------------------
 
-    def _send(self, client_name: str, method, url, params, data, headers):
-        self._wait_turn(url)
+    @staticmethod
+    def _full_url(url: str, params) -> str:
+        """Merge ``params`` into ``url`` so the canonical form sees every parameter."""
+        if not params:
+            return str(url)
+        extra = urlencode(params, doseq=True)
+        joiner = "&" if urlsplit(str(url)).query else "?"
+        return f"{url}{joiner}{extra}"
+
+    @staticmethod
+    def _is_denied(exc: Exception) -> bool:
+        """The egress proxy refuses a disallowed host at CONNECT."""
+        proxy_errors = tuple(
+            importlib.import_module(n).ProxyError for n in clients.CLIENT_NAMES
+        )
+        if isinstance(exc, proxy_errors):
+            return True
+        text = str(exc).lower()
+        return "connect tunnel failed" in text and "403" in text
+
+    @staticmethod
+    def _is_retryable(exc: Exception) -> bool:
+        for n in clients.CLIENT_NAMES:
+            mod = importlib.import_module(n)
+            if isinstance(
+                exc, (mod.TimeoutException, mod.NetworkError, mod.RemoteProtocolError)
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _wait_seconds(attempt: int, retry_after: str | None) -> float:
+        """Backoff 2 s then 4 s, or the Retry-After seconds value; at most 60 s."""
+        if retry_after is not None:
+            try:
+                return min(max(float(retry_after.strip()), 0.0), MAX_WAIT_S)
+            except ValueError:
+                pass  # an HTTP-date form is not honoured; fall back to backoff
+        return min(BACKOFF_S[min(attempt, len(BACKOFF_S)) - 1], MAX_WAIT_S)
+
+    def _request_once(self, client_name, method, url, data, headers) -> dict:
+        """One request, streamed so the decoded size is capped at ``max_bytes``."""
         client = self._client(client_name)
-        return client.request(method, url, params=params, data=data, headers=headers)
+        with client.stream(method, url, data=data, headers=headers) as response:
+            chunks, total = [], 0
+            for chunk in response.iter_bytes():
+                total += len(chunk)
+                if total > self.max_bytes:
+                    raise ResponseTooLarge(
+                        f"response larger than max_bytes ({self.max_bytes})"
+                    )
+                chunks.append(chunk)
+            return {
+                "status": response.status_code,
+                "headers": {k.lower(): v for k, v in response.headers.items()},
+                "body": b"".join(chunks),
+                "http_version": response.http_version,
+                "url": str(response.request.url),
+            }
+
+    def _send(self, client_name, name, method, url, data, headers) -> dict:
+        """Polite request with at most ``max_attempts`` tries (D-10).
+
+        Retries only HTTP 429/500/502/503/504 and timeout or connection errors.
+        A proxy denial raises ``HostDenied`` at once. The last response is
+        returned even when it is still a failure status: a failure shape is
+        evidence, not an error.
+        """
+        shown = canonical_url(url)
+        attempt = 0
+        while True:
+            attempt += 1
+            self._wait_turn(url)
+            try:
+                result = self._request_once(client_name, method, url, data, headers)
+            except ResponseTooLarge:
+                self.record(
+                    "not_run",
+                    name,
+                    url=shown,
+                    reason="response larger than max_bytes",
+                    max_bytes=self.max_bytes,
+                    client=clients.client_version(client_name),
+                )
+                raise
+            except Exception as exc:  # noqa: BLE001 - classified below, message never echoed
+                if self._is_denied(exc):
+                    host = _host(url)
+                    self.record(
+                        "host_denied",
+                        name,
+                        host=host,
+                        url=shown,
+                        client=clients.client_version(client_name),
+                        exception_class=type(exc).__name__,
+                    )
+                    raise HostDenied(host) from None
+                if self._is_retryable(exc) and attempt < self.max_attempts:
+                    _sleep(self._wait_seconds(attempt, None))
+                    continue
+                self.record(
+                    "not_run",
+                    name,
+                    url=shown,
+                    reason=f"transport error: {type(exc).__name__}",
+                    attempts=attempt,
+                    client=clients.client_version(client_name),
+                )
+                raise FetchError(f"{type(exc).__name__} for {shown}") from None
+            if result["status"] in RETRY_STATUS and attempt < self.max_attempts:
+                _sleep(self._wait_seconds(attempt, result["headers"].get("retry-after")))
+                continue
+            result["attempts"] = attempt
+            return result
 
     def fetch(
         self,
@@ -228,18 +359,22 @@ class Recorder:
         withhold_body: bool = False,
         withheld_reason: str | None = None,
     ) -> Fetch:
+        """Fetch ``url`` and record fixture, sidecar and evidence.
+
+        ``data`` is a dict of form fields (POST); only its field names are stored.
+        ``withhold_body`` writes the sidecar without a body file and still returns
+        the bytes (used for pages whose bodies must never be stored, D-02).
+        """
         name = safe_name(name)
         ext = safe_name(ext)
-        response = self._send(self.client_name, method, url, params, data, headers)
-        body = response.content
+        method = method.upper()
+        url = self._full_url(url, params)
+        result = self._send(self.client_name, name, method, url, data, headers)
+        body = result["body"]
         digest = hashlib.sha256(body).hexdigest()
-        shown_url = canonical_url(str(response.request.url))
+        shown_url = canonical_url(result["url"])
         fetched = utc_now()
-        kept = {
-            k.lower(): v
-            for k, v in response.headers.items()
-            if k.lower() in KEEP_HEADERS
-        }
+        kept = {k: v for k, v in result["headers"].items() if k in KEEP_HEADERS}
 
         directory = self.fixtures_root / self.family
         directory.mkdir(parents=True, exist_ok=True)
@@ -254,12 +389,12 @@ class Recorder:
             "name": name,
             "ext": ext,
             "url": shown_url,
-            "method": method.upper(),
+            "method": method,
             "request_form_keys": list(data.keys()) if data else [],
-            "status": response.status_code,
-            "http_version": response.http_version,
+            "status": result["status"],
+            "http_version": result["http_version"],
             "headers": kept,
-            "wire_content_encoding": response.headers.get("content-encoding"),
+            "wire_content_encoding": result["headers"].get("content-encoding"),
             "body_encoding": "decoded",
             "fetched_utc": fetched,
             "sha256": digest,
@@ -277,14 +412,15 @@ class Recorder:
             fixture=fixture_str,
             sidecar=sidecar_path.as_posix(),
             url=shown_url,
-            status=response.status_code,
+            status=result["status"],
             sha256=digest,
             fetched_utc=fetched,
             client=meta["client"],
+            attempts=result["attempts"],
         )
-        result = Fetch(
+        fetched_result = Fetch(
             name=name,
-            status=response.status_code,
+            status=result["status"],
             body=body,
             headers=kept,
             fixture=fixture_str,
@@ -293,48 +429,40 @@ class Recorder:
             url=shown_url,
         )
         if parity:
-            self._parity(name, method, url, params, data, headers, result)
-        return result
+            self._parity(name, method, url, data, headers, result)
+        return fetched_result
 
-    def _parity(self, name, method, url, params, data, headers, first: Fetch) -> None:
+    def _parity(self, name, method, url, data, headers, first: dict) -> None:
+        """Repeat the identical request with the other client; never overwrites the fixture."""
         other_name = next(c for c in PARITY_CLIENTS if c != self.client_name)
-        response = self._send(other_name, method, url, params, data, headers)
-        body = response.content
-        other_digest = hashlib.sha256(body).hexdigest()
+        second = self._send(other_name, name, method, url, data, headers)
         by_client = {
-            self.client_name: {
-                "status": first.status,
-                "sha256": first.sha256,
-                "headers": first.headers,
-            },
-            other_name: {
-                "status": response.status_code,
-                "sha256": other_digest,
-                "headers": {k.lower(): v for k, v in response.headers.items()},
-            },
+            self.client_name: first,
+            other_name: second,
         }
-        a, b = (by_client[c] for c in PARITY_CLIENTS)
+        digests = {c: hashlib.sha256(r["body"]).hexdigest() for c, r in by_client.items()}
+        a, b = PARITY_CLIENTS
         compared = {
             c: {h: by_client[c]["headers"].get(h) for h in PARITY_HEADERS}
             for c in PARITY_CLIENTS
         }
         differences = []
-        if a["status"] != b["status"]:
+        if by_client[a]["status"] != by_client[b]["status"]:
             differences.append("status")
-        if a["sha256"] != b["sha256"]:
+        if digests[a] != digests[b]:
             differences.append("sha256")
         for h in PARITY_HEADERS:
-            if compared[PARITY_CLIENTS[0]][h] != compared[PARITY_CLIENTS[1]][h]:
+            if compared[a][h] != compared[b][h]:
                 differences.append(h)
         self.record(
             "parity",
             name,
             clients=list(PARITY_CLIENTS),
-            status=[a["status"], b["status"]],
-            sha256=[a["sha256"], b["sha256"]],
+            status=[by_client[a]["status"], by_client[b]["status"]],
+            sha256=[digests[a], digests[b]],
             headers_compared=compared,
-            match_status=a["status"] == b["status"],
-            match_body=a["sha256"] == b["sha256"],
+            match_status="status" not in differences,
+            match_body="sha256" not in differences,
             match_headers=not any(h in differences for h in PARITY_HEADERS),
             differences=differences,
         )

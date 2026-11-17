@@ -2,6 +2,10 @@
 
 Run with:  uv run --group research python -I research/phase0/probe_foundation.py --part tracer
 
+Part ``client-api``: records how httpx and httpx2 differ in the ways D-09 asks for
+(default request headers, redirect behaviour, how a proxy-denied host fails,
+HTTP version) as ``client_api`` evidence. No body is read and no fixture written.
+
 Part ``tracer``: one polite GET of the ECB Data API through the egress proxy with
 httpx (recorded as the fixture) and the same GET with httpx2 (parity evidence),
 then a self-check of what landed on disk.
@@ -22,6 +26,7 @@ from pathlib import Path
 # Scripts run with ``python -I``, which drops the script directory from sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import clients  # noqa: E402
 import recorder  # noqa: E402
 
 TRACER_URL = (
@@ -52,6 +57,90 @@ def part_tracer() -> int:
             unit_as_published=f"UNIT={last.get('UNIT')} UNIT_MULT={last.get('UNIT_MULT')}",
         )
     return self_check()
+
+
+ECB_PROBE_URL = (
+    "https://data-api.ecb.europa.eu/service/data/ILM/"
+    "W.U2.C.T000000.Z5.Z01?lastNObservations=1&format=csvdata"
+)
+REDIRECT_URL = "https://stats.bis.org/"
+DENIED_URL = "https://www.bis.org/"
+HEADERS_OF_INTEREST = ("user-agent", "accept", "accept-encoding", "connection")
+
+
+def _peek(rec, client_name, url):
+    """One polite request; read status and headers only, never the body."""
+    rec._wait_turn(url)
+    client = rec._client(client_name)
+    with client.stream("GET", url) as response:
+        return {
+            "status": response.status_code,
+            "http_version": response.http_version,
+            "location": response.headers.get("location"),
+            "sent": {
+                k: response.request.headers.get(k) for k in HEADERS_OF_INTEREST
+            },
+        }
+
+
+def part_client_api() -> int:
+    with recorder.Recorder("foundation") as rec:
+        versions = {n: clients.client_version(n) for n in clients.CLIENT_NAMES}
+        peeks = {n: _peek(rec, n, ECB_PROBE_URL) for n in clients.CLIENT_NAMES}
+        rec.record(
+            "client_api",
+            "default_request_headers",
+            url=recorder.canonical_url(ECB_PROBE_URL),
+            versions=versions,
+            headers_sent={n: peeks[n]["sent"] for n in peeks},
+            same_headers=peeks["httpx"]["sent"] == peeks["httpx2"]["sent"],
+            note=(
+                "request headers as built by each client; a header the egress proxy "
+                "adds on the wire is not visible to client code"
+            ),
+        )
+        rec.record(
+            "client_api",
+            "http_version",
+            url=recorder.canonical_url(ECB_PROBE_URL),
+            versions=versions,
+            http_version={n: peeks[n]["http_version"] for n in peeks},
+        )
+        redirects = {n: _peek(rec, n, REDIRECT_URL) for n in clients.CLIENT_NAMES}
+        rec.record(
+            "client_api",
+            "redirect_behaviour",
+            url=recorder.canonical_url(REDIRECT_URL),
+            versions=versions,
+            follow_redirects=False,
+            status={n: redirects[n]["status"] for n in redirects},
+            location={n: redirects[n]["location"] for n in redirects},
+        )
+        denied = {}
+        for n in clients.CLIENT_NAMES:
+            rec._wait_turn(DENIED_URL)
+            try:
+                with rec._client(n).stream("GET", DENIED_URL) as response:
+                    denied[n] = {"outcome": "response", "status": response.status_code}
+            except Exception as exc:  # noqa: BLE001 - the class and message are the evidence
+                denied[n] = {
+                    "outcome": "exception",
+                    "exception_class": type(exc).__name__,
+                    "message_prefix": str(exc)[:60],
+                    "treated_as_host_denied": rec._is_denied(exc),
+                }
+        rec.record(
+            "client_api",
+            "denied_host_failure",
+            url=recorder.canonical_url(DENIED_URL),
+            versions=versions,
+            note="host expected to be refused by the egress proxy policy; not retried, not bypassed",
+            result=denied,
+        )
+        for n, result in denied.items():
+            print(f"{n}: denied-host outcome {result}")
+    print("CLIENT-API RECORDED")
+    return 0
 
 
 def self_check() -> int:
@@ -90,6 +179,8 @@ def main(argv=None) -> int:
     status = 0
     if args.part in ("tracer", "all"):
         status = part_tracer() or status
+    if args.part in ("client-api", "all"):
+        status = part_client_api() or status
     return status
 
 
