@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 28789,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "pboc",
+  "fetched_utc": "2026-11-17T20:45:13Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 20:45:13 GMT",
+    "etag": "W/\"6992e0a7-7075\"",
+    "last-modified": "Mon, 16 Feb 2026 09:17:27 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "listing_2010",
+  "request_form_keys": [],
+  "sha256": "b39af7f9eacab9058cd1bf858403168d83ba74dc821a8d68d3123b2183c38a57",
+  "status": 200,
+  "url": "https://www.pbc.gov.cn/diaochatongjisi/116219/116319/116360/116537/index.html",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}
