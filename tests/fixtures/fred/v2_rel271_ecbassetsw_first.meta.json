@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 974,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T13:56:01Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache",
+    "content-encoding": "gzip",
+    "content-length": "562",
+    "content-type": "application/json; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 13:56:01 GMT",
+    "last-modified": "Tue, 10 Nov 2026 17:02:02 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "v2_rel271_ecbassetsw_first",
+  "request_form_keys": [],
+  "sha256": "dee965f2240f2b1d85d88fe4937ee0def7a053f9bedb4b131cd7cd39e5982992",
+  "status": 200,
+  "url": "https://api.stlouisfed.org/fred/v2/release/observations?release_id=271&format=json&limit=3&next_cursor=ECBASSETSW,1999-01-01",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

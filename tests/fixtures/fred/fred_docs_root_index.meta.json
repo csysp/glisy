@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 37193,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "fred",
+  "fetched_utc": "2026-11-17T13:57:44Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "7759",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 13:57:44 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fred_docs_root_index",
+  "request_form_keys": [],
+  "sha256": "0978ced81a47fcb1dae94945aca1eb84a55a95b291d50c75a75ed6fa6e18653d",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/docs/api/fred/",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}
