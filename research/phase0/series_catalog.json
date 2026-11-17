@@ -1,7 +1,7 @@
 {
   "catalog_status": "draft",
   "purpose": "Draft input to brief phase 1's methodology file; not the methodology file (D-15)",
-  "generated_utc": "2026-11-17T15:04:39Z",
+  "generated_utc": "2026-11-17T17:17:10Z",
   "twelve_input_reading": "The report's series table has eleven rows; they are read as twelve inputs: three US-leg inputs (Fed total assets, TGA, ON RRP), three foreign central-bank balance sheets (Eurosystem, Bank of Japan, PBOC), four M2 series (US, euro area, Japan, China), one FX block of seven H.10 rates, and the synthetic dollar index constants as the twelfth (the dollar pillar is computed, not downloaded).",
   "plausibility_band_rule": "Provisional. In units as published: min = 0.5 x the smallest value seen in the entry's recorded windows; max = 2.0 x the largest; max_abs_dlog_step = the larger of 0.05 and 3 x the largest absolute log change between consecutive non-missing observations inside one recorded window (windows are not joined). Near-zero branch, applied to ON RRP only (its recorded values include one below 1% of its largest): min = 0, max = 2 x the larger of the largest recorded value and the report's cited historical peak (2,370 USD billions, report section 'GLI v1.0 scores growth'), max_abs_dlog_step = null because log change is undefined near zero. The mechanical 1% trigger also fires for WDTGAL (first value 6595 against a latest 912134); the near-zero branch is not applied to it because the peak is quoted in billions and the series is not a near-zero series. Windows are the FRED v2 first and recent windows, ALFRED and fredgraph samples, and the other recorded fixtures listed in each basis. basis = 'provisional: bounded windows recorded in brief phase 0; refine in brief phase 1 with full history'.",
   "inputs": [
@@ -381,10 +381,17 @@
       "common_unit": "CNY",
       "scale_to_common_unit": 100000000.0,
       "frequency": "Monthly",
-      "time_basis": "unknown",
+      "time_basis": "month_end_stock",
       "time_basis_evidence": {
-        "statement": "the table states a unit row and monthly periods only; it does not state whether a value is a month-end stock or an average (a balance sheet is a stock by nature, which is not stated evidence); unknown",
-        "fixture": "tests/fixtures/pboc/cn_2026_balance_sheet.htm"
+        "statement": "stated by BIS, not by the PBOC: BIS WS_CBTA series 'China - Central bank, assets, total, BIS-spliced' carries COLLECTION = E, which the BIS code list CL_COLLECTION defines as 'End of period'; its COMMENT_DSET describes it as the monthly balance sheet of the People's Bank of China from January 2002, and the seven common months agree with the PBOC table within 0.034 CNY billion (cross-check pboc_vs_bis_total_assets). The stored PBOC table itself prints only a unit row and monthly periods, and no PBOC page recorded states average or end of period for Total Assets",
+        "fixture": "tests/fixtures/bis/cbta_cn_recent.csv",
+        "also": [
+          "tests/fixtures/bis/codelist_collection.json",
+          "tests/fixtures/bis/cbta_4areas_last.csv",
+          "tests/fixtures/pboc/cn_2026_balance_sheet.htm"
+        ],
+        "stated_by": "BIS (the PBOC is silent)",
+        "found_in": "K33 deeper look (brief phase 0 follow-up)"
       },
       "first_observation": {
         "date": "2025-01",
@@ -418,7 +425,9 @@
       "notes": [
         "first observation is the earliest period in the stored 2025 table, not the series start (series start not established from the PBOC fixtures; the BIS series begins 1999-12)",
         "cross-check pboc_vs_bis_total_assets: PBOC divided by 10 equals BIS CNY billions within rounding",
-        "China has a working machine source for both pillar inputs: the PBOC Chinese-site tables (parsed by row label from fixtures) give Total Assets and M2 up to 2026.10, published 13 days after month end; the English site stops at 2025.10 and must not be used. Total Assets has a BIS cross-check and backfill that agreed with the PBOC value for 2026.06 (difference 0.002 CNY billion) but trails PBOC (latest 2026-06). China M2 has no independent machine cross-check tested here. Nothing was substituted."
+        "China has a working machine source for both pillar inputs: the PBOC Chinese-site tables (parsed by row label from fixtures) give Total Assets and M2 up to 2026.10, published 13 days after month end; the English site stops at 2025.10 and must not be used. Total Assets has a BIS cross-check and backfill that agreed with the PBOC value for 2026.06 (difference 0.002 CNY billion) but trails PBOC (latest 2026-06). China M2 has no independent machine cross-check tested here. Nothing was substituted.",
+        "K33: time basis month_end_stock rests on the BIS COLLECTION = E statement for the BIS series built on this PBOC table; the PBOC pages recorded (tables, glossary) are silent, so revert to unknown if only a PBOC statement is accepted",
+        "K33: the PBOC Chinese statistics site lists a Money and Banking Statistics topic for each year 2008 to 2026 (stored year list); the 2008 page lists the Balance Sheet of Monetary Authority and Money Supply tables with links, which were not opened; years 1999 to 2007 are listed without topics"
       ]
     },
     {
@@ -449,10 +458,16 @@
       "common_unit": "USD",
       "scale_to_common_unit": 1000000000.0,
       "frequency": "Monthly",
-      "time_basis": "unknown",
+      "time_basis": "monthly_average",
       "time_basis_evidence": {
-        "statement": "FRED series page frequency line as printed: 'Monthly'; neither the FRED page nor the H.6 page text states average or end of period; unknown (RESEARCH assumption A2 is not evidence)",
-        "fixture": "tests/fixtures/fred/series_page_m2ns.html"
+        "statement": "Fed H.6 Technical Q&A item 7 (posted 12/17/2020) as printed: 'Release items on the monthly H.6 statistical release will be presented as monthly average levels for the most recent 17 months. Seasonally adjusted and nonseasonally adjusted monthly averages will be provided for all items except the recently consolidated H.3 statistical release items and memorandum items'; the H.6 About page prints 'Monthly average data are available back to January 1959', the month M2NS starts. The FRED page frequency line ('Monthly') and the stored DDP package state no basis.",
+        "fixture": "tests/fixtures/fed/h6_technical_qa.htm",
+        "also": [
+          "tests/fixtures/fed/h6_about.htm",
+          "tests/fixtures/fred/series_page_m2ns.html",
+          "tests/fixtures/fed/ddp_output_h6.zip"
+        ],
+        "found_in": "K33 deeper look (brief phase 0 follow-up)"
       },
       "first_observation": {
         "date": "1959-01-01",
@@ -486,7 +501,8 @@
       "verified": true,
       "notes": [
         "definition change as printed on the FRED series page notes: 'Before May 2020, M2 consists of M1 plus (1) savings deposits ... Beginning May 2020, M2 consists of M1 plus (1) small-denomination time deposits ... and (2) balances in retail MMFs'",
-        "H.6 seasonally adjusted M2 for the same month is 23,413.9 (not the pillar input)"
+        "H.6 seasonally adjusted M2 for the same month is 23,413.9 (not the pillar input)",
+        "K33: time basis monthly_average, stated by the Fed H.6 Technical Q&A (item 7); the report's 'calendar-month averages' therefore matches this input as published"
       ]
     },
     {
@@ -587,6 +603,24 @@
           "verified": false,
           "not_run": "report names no fallback for Japan M2; no second source for it was found in brief phase 0",
           "note": "an owner decision at G1 whether a cross-check source is needed"
+        },
+        {
+          "source": "FRED MYAGM2JPM189S (IMF IFS mirror, seasonally adjusted; named by the owner at G1, K25)",
+          "key_or_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=MYAGM2JPM189S",
+          "access_route": "fredgraph.csv (no API key); series page",
+          "fixture": "tests/fixtures/fred/fredgraph_jp_m2_myagm2jpm189s.csv",
+          "verified": false,
+          "not_run": null,
+          "note": "746 monthly rows 1955-01 to 2017-02, yen, 'National Currency, Seasonally Adjusted', page frequency 'Monthly' (average or end of period not stated); ends 2017-02 so it cannot supply current months; over 2003-04 to 2017-02 it is within 0.9999 to 1.0034 of the BOJ seasonally adjusted average series MAM1XAM2M2MO and 0.9935 to 1.0074 of the not seasonally adjusted MAM1NAM2M2MO (the 0.994024 at 2003-04 is the seasonal adjustment, not a level break); not a usable current fallback"
+        },
+        {
+          "source": "FRED MYAGM2JPM189N (IMF IFS mirror, not seasonally adjusted; found through the related-data link on the MYAGM2JPM189S page)",
+          "key_or_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=MYAGM2JPM189N",
+          "access_route": "fredgraph.csv (no API key); series page",
+          "fixture": "tests/fixtures/fred/fredgraph_jp_m2_myagm2jpm189n.csv",
+          "verified": false,
+          "not_run": null,
+          "note": "602 monthly rows 1967-01 to 2017-02, yen, 'National Currency, Not Seasonally Adjusted'; equals BOJ MAM1NAM2M2MO exactly for 115 of the 167 months 2003-04 to 2017-02 (first difference 2012-11, largest ratio 1.0022) and equals the discontinued BOJ M2+CDs series MAMS3ANM2C for 2003-01 to 2003-03; the same BOJ data republished through the IMF, so not an independent cross-check; ends 2017-02, not a usable current fallback"
         }
       ],
       "unit_as_published": "100 million yen",
@@ -595,8 +629,12 @@
       "frequency": "MONTHLY",
       "time_basis": "monthly_average",
       "time_basis_evidence": {
-        "statement": "BOJ series name as published ends in 'Average Amounts Outstanding'; no end-of-period M2 series exists in MD02 (end_of_period_m2_exists=False; only discontinued M2+CDs end-of-period series)",
-        "fixture": "tests/fixtures/boj/metadata_md02.csv"
+        "statement": "BOJ series name as published ends in 'Average Amounts Outstanding'; no end-of-period M2 series exists in MD02 (end_of_period_m2_exists=False; only discontinued M2+CDs end-of-period series); K33: the seasonally adjusted sibling MAM1XAM2M2MO is also named 'M2/Average Amounts Outstanding/Seasonally Adjusted/Money Stock' (from 200304). FRED MYAGM2JPM189S and MYAGM2JPM189N print only 'Monthly' (not stated); their values equal the BOJ average series (see notes)",
+        "fixture": "tests/fixtures/boj/metadata_md02.csv",
+        "also": [
+          "tests/fixtures/boj/data_md02_m2_overlap_2003_2017.csv",
+          "tests/fixtures/boj/data_md02_m2_sa_overlap_2003_2017.csv"
+        ]
       },
       "first_observation": {
         "date": "2003-04",
@@ -629,7 +667,9 @@
       "verified": true,
       "notes": [
         "G1 item, no splice: the series has no values for 200301, 200302, 200303; the first value is 6767067 at 200304 (metadata start 200304)",
-        "for comparison only, the discontinued M2+CDs series MAMS3ANM2C (199804 to 200804) has 6795761 at 200304 (a different series, not spliced)"
+        "for comparison only, the discontinued M2+CDs series MAMS3ANM2C (199804 to 200804) has 6795761 at 200304 (a different series, not spliced)",
+        "K33: FRED MYAGM2JPM189N (not seasonally adjusted) equals BOJ MAM1NAM2M2MO from 2003-04 (6767067 at 2003-04, ratio 1.0, exactly equal for 115 of 167 months to 2017-02) and equals BOJ MAMS3ANM2C (M2+CDs) for 2003-01 to 2003-03; the BOJ M2+CDs value at 2003-04 is 6795761 against 6767067 (ratio 1.00424), so the FRED series carries a definition step at 2003-04 that is visible in the BOJ fixtures",
+        "K33: the series the owner named in K25 (MYAGM2JPM189S) is seasonally adjusted; the report's M2 inputs are not seasonally adjusted. Over 2003-04 to 2017-02 the seasonally adjusted and not seasonally adjusted BOJ series differ by a ratio of 0.9935 to 1.0064, and by up to 0.012 in the report's blended growth signal g (mean 0.0047)"
       ]
     },
     {
@@ -662,7 +702,7 @@
           "fixture": "tests/fixtures/dbnomics/cand_china_nbs.json",
           "verified": false,
           "not_run": null,
-          "note": "series listing fetched, no values fetched or compared; candidate for the owner to consider, never substituted for the primary"
+          "note": "series listing fetched earlier (index date 2026-03-22); K33 fetched the series: 13 monthly values 2025-02 to 2026-02 only, last period 2026-02 (eight months behind the PBOC), name 'Money and Quasi-Money (M2) Supply, period-end'; its values equal the PBOC table values for 12 of the 13 months (2026-02 is 3492200.0 against 3492159.91), so it republishes the same figures and is NOT an independent cross-check; terms link on DBnomics http://data.stats.gov.cn/english/ not read; fixture tests/fixtures/dbnomics/k33_series_nbs_cn_m2.json"
         },
         {
           "source": "FRED OECD mirror MABMM201CNM189N",
@@ -672,16 +712,49 @@
           "verified": false,
           "not_run": null,
           "note": "series stops in 2013-12 (last observation 2013-12-01); not a usable fallback"
+        },
+        {
+          "source": "DBnomics mirror of IMF IFS M.CN.35L___XDC (Money plus Quasi-Money)",
+          "key_or_url": "https://api.db.nomics.world/v22/series/IMF/IFS/M.CN.35L___XDC?observations=1",
+          "access_route": "DBnomics API v22 series with observations",
+          "fixture": "tests/fixtures/dbnomics/k33_series_imf_ifs_cn_m2.json",
+          "verified": false,
+          "not_run": null,
+          "note": "382 points 1984-01 to 2025-06 (DBnomics index date 2025-08-26, 16 months behind the PBOC), CNY millions; the 2025-06 value 323864792.31877 is 0.9806 of the PBOC value (0.9793 to 0.9813 over 2025-04 to 2025-06), a different compilation of the same economy, so a partly independent check of direction and not of level; stale; IMF terms link on DBnomics http://datahelp.imf.org/tos not read"
+        },
+        {
+          "source": "FRED mirror of IMF IFS MYAGM2CNM189N",
+          "key_or_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=MYAGM2CNM189N",
+          "access_route": "fredgraph.csv (no API key); series page",
+          "fixture": "tests/fixtures/fred/fredgraph_cn_m2_imf_myagm2cnm189n.csv",
+          "verified": false,
+          "not_run": null,
+          "note": "249 monthly rows 1998-12 to 2019-08, national currency units, 'Not Seasonally Adjusted', frequency 'Monthly'; page updated Nov 11, 2019; stale, not a usable cross-check"
+        },
+        {
+          "source": "pboc.io (page api.html named by the owner at G1, K28)",
+          "key_or_url": "https://pboc.io/api.html",
+          "access_route": "none: not a data source",
+          "fixture": "tests/fixtures/terms/pboc_io_api_page.html",
+          "verified": false,
+          "not_run": null,
+          "note": "titled 'PBOC | Digital Ledger Initiative'; an API page for a ledger (SDK sample fetches 'the latest block'); names no statistical series; its terms page says 'This is a static offline snapshot downloaded via wget'; no M2 or balance sheet anywhere on its api, terms, legal and reports pages; not linked from any stored www.pbc.gov.cn page; not a source or cross-check for China M2"
         }
       ],
       "unit_as_published": "Unit:100 Million Yuan (published: 单位：亿元人民币)",
       "common_unit": "CNY",
       "scale_to_common_unit": 100000000.0,
       "frequency": "Monthly",
-      "time_basis": "unknown",
+      "time_basis": "month_end_stock",
       "time_basis_evidence": {
-        "statement": "the table states a unit row and monthly periods only; it does not state end of period or average (RESEARCH assumption A3 is not evidence); unknown",
-        "fixture": "tests/fixtures/pboc/cn_2026_money_supply.htm"
+        "statement": "PBOC's own monthly report for 2026.10 words the figure as an end-of-month balance: '10月末，广义货币(M2)余额359.06万亿元' (at the end of October the M2 balance was 359.06 trillion yuan), and the stored Money Supply table gives 3590550.61 (100 million yuan) for 2026.10, which is 359.06 trillion yuan to two decimals; the NBS series of the same figures on DBnomics is named 'Money and Quasi-Money (M2) Supply, period-end'. The table itself prints only a unit row and monthly periods",
+        "fixture": "tests/fixtures/pboc/cn_fsr_latest.html",
+        "also": [
+          "tests/fixtures/pboc/cn_2026_money_supply.htm",
+          "tests/fixtures/dbnomics/k33_series_nbs_cn_m2.json"
+        ],
+        "stated_by": "PBOC (report text) and NBS (series name)",
+        "found_in": "K33 deeper look (brief phase 0 follow-up)"
       },
       "first_observation": {
         "date": "2025-01",
@@ -714,7 +787,8 @@
       "verified": true,
       "notes": [
         "first observation is the earliest period in the stored 2025 table, not the series start",
-        "no independent machine cross-check for China M2 was tested in phase 0 (the BIS cross-check covers total assets only)"
+        "no independent machine cross-check for China M2 was tested in phase 0 (the BIS cross-check covers total assets only)",
+        "K33: no independent machine source for current China M2 was found: BIS and ECB data portals list no China broad money flow (BIS 29 dataflows, ECB 105, no China text), the IMF series on DBnomics ends 2025-06, the FRED IMF mirror ends 2019-08, FRED OECD ends 2013-12, the NBS series republishes the PBOC figures and ends 2026-02, pboc.io serves no statistics, akshare hosts are not allowed"
       ]
     },
     {
@@ -1270,6 +1344,87 @@
       "match": null,
       "informative_only": true,
       "note": "informative only: different fixing times (ECB 2.15 pm C.E.T. as printed in the CSV; the H.10 time is not stated in the recorded H.10 page); the difference is recorded, no match is claimed"
+    },
+    {
+      "id": "fred_jp_m2_nsa_vs_boj_m2",
+      "a": {
+        "source": "BOJ MD02 MAM1NAM2M2MO (average amounts outstanding)",
+        "fixture": "tests/fixtures/boj/data_md02_m2_overlap_2003_2017.csv",
+        "date": "2003-04",
+        "value_as_published": "6767067",
+        "unit": "100 million yen",
+        "factor": 100000000
+      },
+      "b": {
+        "source": "FRED MYAGM2JPM189N (IMF IFS mirror, not seasonally adjusted)",
+        "fixture": "tests/fixtures/fred/fredgraph_jp_m2_myagm2jpm189n.csv",
+        "date": "2003-04",
+        "value_as_published": "676706700000000",
+        "unit": "yen",
+        "factor": 1
+      },
+      "scale_note": "BOJ 100 million yen times 100000000 to yen; month 2003-04",
+      "a_scaled": 676706700000000.0,
+      "b_scaled": 676706700000000.0,
+      "diff": 0.0,
+      "tolerance": 0.5,
+      "match": true,
+      "informative_only": false,
+      "note": "equal at 2003-04 and for 115 of 167 months to 2017-02 (ratio at most 1.0022): the FRED series is the BOJ data republished through the IMF, so this match is NOT an independent cross-check"
+    },
+    {
+      "id": "dbnomics_nbs_vs_pboc_cn_m2",
+      "a": {
+        "source": "DBnomics NBS M_A0D01/A0D0101 (M2, period-end)",
+        "fixture": "tests/fixtures/dbnomics/k33_series_nbs_cn_m2.json",
+        "date": "2026-01",
+        "value_as_published": "3471860.39",
+        "unit": "100 million yuan",
+        "factor": 1
+      },
+      "b": {
+        "source": "PBOC Money Supply table, M2",
+        "fixture": "tests/fixtures/pboc/cn_2026_money_supply.htm",
+        "date": "2026-01",
+        "value_as_published": "3471860.39",
+        "unit": "100 million yuan",
+        "factor": 1
+      },
+      "scale_note": "both 100 million yuan; month 2026-01",
+      "a_scaled": 3471860.39,
+      "b_scaled": 3471860.39,
+      "diff": 0.0,
+      "tolerance": 0.005,
+      "match": true,
+      "informative_only": false,
+      "note": "equal for 12 of the 13 NBS months (2026-02 differs: 3492200.0 against 3492159.91): the NBS series republishes the PBOC figures, so this match is NOT an independent cross-check; the NBS series ends 2026-02"
+    },
+    {
+      "id": "dbnomics_imf_vs_pboc_cn_m2",
+      "a": {
+        "source": "DBnomics IMF IFS M.CN.35L___XDC (Money plus Quasi-Money, CNY millions)",
+        "fixture": "tests/fixtures/dbnomics/k33_series_imf_ifs_cn_m2.json",
+        "date": "2025-06",
+        "value_as_published": "323864792.31877",
+        "unit": "CNY millions",
+        "factor": 0.01
+      },
+      "b": {
+        "source": "PBOC Money Supply table, M2",
+        "fixture": "tests/fixtures/pboc/cn_2025_money_supply.htm",
+        "date": "2025-06",
+        "value_as_published": "3302868.17",
+        "unit": "100 million yuan",
+        "factor": 1
+      },
+      "scale_note": "IMF CNY millions times 0.01 to 100 million yuan; month 2025-06",
+      "a_scaled": 3238647.9231877,
+      "b_scaled": 3302868.17,
+      "diff": 64220.2468123,
+      "tolerance": 0.0,
+      "match": null,
+      "informative_only": true,
+      "note": "informative only: the IMF value is 0.9806 of the PBOC value (0.9793 to 0.9813 for 2025-04 to 2025-06), a different compilation; no match is claimed; the IMF series on DBnomics ends 2025-06"
     }
   ]
 }
