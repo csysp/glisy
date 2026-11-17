@@ -145,7 +145,7 @@ def test_results_record_then_write_has_the_documented_keys(tmp_path, monkeypatch
     res = nbrun.Results("n1_example")
     res.record("a_number", 1.5, cell="c07")
     res.record("not_a_number", math.nan, cell="c08")
-    res.record("a_list", [1, math.nan, {"k": math.inf}], cell="c09")
+    res.record("a_list", [1, math.nan, {"k": 2}], cell="c09")
     out = tmp_path / "results.json"
     res.write(out)
     text = out.read_text(encoding="utf-8")
@@ -164,7 +164,7 @@ def test_results_record_then_write_has_the_documented_keys(tmp_path, monkeypatch
     assert data["methodology_sha256"] is None
     assert data["values"]["a_number"] == {"value": 1.5, "cell": "c07"}
     assert data["values"]["not_a_number"] == {"value": None, "cell": "c08"}
-    assert data["values"]["a_list"]["value"] == [1, None, {"k": None}]
+    assert data["values"]["a_list"]["value"] == [1, None, {"k": 2}]
     assert text == json.dumps(data, indent=2, sort_keys=True) + "\n"
 
 
@@ -172,6 +172,15 @@ def test_results_record_then_write_has_the_documented_keys(tmp_path, monkeypatch
 def test_results_reject_a_key_that_is_not_a_lower_case_identifier(bad):
     with pytest.raises(ValueError):
         nbrun.Results("n1_example").record(bad, 1, cell="c01")
+
+
+def test_results_reject_infinity_and_duplicate_keys():
+    res = nbrun.Results("n1_example")
+    with pytest.raises(ValueError):
+        res.record("big", math.inf, cell="c01")
+    res.record("once", 1, cell="c01")
+    with pytest.raises(ValueError):
+        res.record("once", 2, cell="c02")
 
 
 def test_results_dir_environment_variable_redirects_the_write(tmp_path, monkeypatch):
