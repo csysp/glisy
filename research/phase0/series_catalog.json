@@ -1,0 +1,1275 @@
+{
+  "catalog_status": "draft",
+  "purpose": "Draft input to brief phase 1's methodology file; not the methodology file (D-15)",
+  "generated_utc": "2026-11-17T15:04:39Z",
+  "twelve_input_reading": "The report's series table has eleven rows; they are read as twelve inputs: three US-leg inputs (Fed total assets, TGA, ON RRP), three foreign central-bank balance sheets (Eurosystem, Bank of Japan, PBOC), four M2 series (US, euro area, Japan, China), one FX block of seven H.10 rates, and the synthetic dollar index constants as the twelfth (the dollar pillar is computed, not downloaded).",
+  "plausibility_band_rule": "Provisional. In units as published: min = 0.5 x the smallest value seen in the entry's recorded windows; max = 2.0 x the largest; max_abs_dlog_step = the larger of 0.05 and 3 x the largest absolute log change between consecutive non-missing observations inside one recorded window (windows are not joined). Near-zero branch, applied to ON RRP only (its recorded values include one below 1% of its largest): min = 0, max = 2 x the larger of the largest recorded value and the report's cited historical peak (2,370 USD billions, report section 'GLI v1.0 scores growth'), max_abs_dlog_step = null because log change is undefined near zero. The mechanical 1% trigger also fires for WDTGAL (first value 6595 against a latest 912134); the near-zero branch is not applied to it because the peak is quoted in billions and the series is not a near-zero series. Windows are the FRED v2 first and recent windows, ALFRED and fredgraph samples, and the other recorded fixtures listed in each basis. basis = 'provisional: bounded windows recorded in brief phase 0; refine in brief phase 1 with full history'.",
+  "inputs": [
+    {
+      "id": "us_fed_total_assets",
+      "input": "Federal Reserve total assets (US leg)",
+      "pillar": 1,
+      "primary": {
+        "source": "FRED",
+        "key_or_url": "WALCL (release 20): https://api.stlouisfed.org/fred/v2/release/observations?release_id=20&format=json&limit=6&next_cursor=WALCL,2026-10-21",
+        "access_route": "FRED API v2 with proxy header; ALFRED for vintages",
+        "fixture": "tests/fixtures/fred/v2_rel20_walcl_recent.json",
+        "verified": true,
+        "not_run": null,
+        "note": "v2 and fredgraph.csv serve current values only; vintages come from ALFRED (alfredgraph.csv one series and one vintage, or the downloaddata POST); the deployed service uses FRED v1 with the key in the URL (documented, not run here)"
+      },
+      "fallbacks": [
+        {
+          "source": "Federal Reserve Board H.4.1",
+          "key_or_url": "https://www.federalreserve.gov/releases/h41/current/h41.htm",
+          "access_route": "direct page, table 5 row Total assets, Wednesday level column",
+          "fixture": "tests/fixtures/fed/h41_current.htm",
+          "verified": true,
+          "not_run": null,
+          "note": "value printed with thousands separators (6,758,867, Millions of dollars); DDP package for H.4.1 exceeded the 5 MB cap and was not stored; DDP preformatted packages are to be removed on March 31, 2027 and the DDP page on July 1, 2027 (as printed on the DDP choose page)"
+        }
+      ],
+      "unit_as_published": "Millions of U.S. Dollars",
+      "common_unit": "USD",
+      "scale_to_common_unit": 1000000.0,
+      "frequency": "Weekly",
+      "time_basis": "wednesday_level",
+      "time_basis_evidence": {
+        "statement": "FRED series page frequency line as printed: 'Weekly, As of Wednesday'; title ends 'Wednesday Level'",
+        "fixture": "tests/fixtures/fred/series_page_walcl.html"
+      },
+      "first_observation": {
+        "date": "2002-12-18",
+        "value_as_published": "719542",
+        "fixture": "tests/fixtures/fred/v2_rel20_walcl_first.json"
+      },
+      "latest_observation": {
+        "date": "2026-11-11",
+        "value_as_published": "6758867",
+        "fixture": "tests/fixtures/fred/v2_rel20_walcl_recent.json",
+        "seen_utc": "2026-11-17T13:53:07Z"
+      },
+      "release_schedule_stated": {
+        "text": "FRED series page: Next Release Date Nov 19, 2026. H.4.1 release date November 12, 2026 for the column headed 'Wednesday Nov 11, 2026' (weekly, Thursday)",
+        "fixture": "tests/fixtures/fred/series_page_walcl.html"
+      },
+      "release_lag_observed_days": 1,
+      "release_lag_basis": "Wednesday 2026-11-11 level; H.4.1 release date November 12, 2026 as printed on the H.4.1 page (fixture tests/fixtures/fed/h41_current.htm); FRED last_updated 2026-11-12T21:32:13Z",
+      "plausibility_band": {
+        "min": 359771.0,
+        "max": 13517734.0,
+        "unit": "Millions of U.S. Dollars",
+        "max_abs_dlog_step": 0.051739,
+        "basis": "provisional: bounded windows recorded in brief phase 0 (6 windows, 41 values, from alfred, fred); refine in brief phase 1 with full history"
+      },
+      "earliest_vintage": {
+        "date": "2011-07-07",
+        "fixture": "tests/fixtures/alfred/downloaddata_walcl.html"
+      },
+      "vintage_note": "ALFRED lists 801 vintages from 2011-07-07 to 2026-11-12; no vintage before 2011-07-07 exists (a vintage_date before it answers 404)",
+      "verified": true,
+      "notes": [
+        "FRED copyright_id 'public domain: citation requested'",
+        "H.4.1 page and FRED agree on the latest value (see cross-check fed_h41_vs_walcl)"
+      ]
+    },
+    {
+      "id": "us_tga",
+      "input": "Treasury General Account balance (US leg)",
+      "pillar": 1,
+      "primary": {
+        "source": "FRED",
+        "key_or_url": "WDTGAL (release 20): https://api.stlouisfed.org/fred/v2/release/observations?release_id=20&format=json&limit=6&next_cursor=WDTGAL,2026-10-21",
+        "access_route": "FRED API v2 with proxy header; ALFRED for vintages",
+        "fixture": "tests/fixtures/fred/v2_rel20_wdtgal_recent.json",
+        "verified": true,
+        "not_run": null,
+        "note": "Wednesday level; the title is 'U.S. Treasury, General Account: Wednesday Level'"
+      },
+      "fallbacks": [
+        {
+          "source": "U.S. Treasury Fiscal Data",
+          "key_or_url": "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/dts/operating_cash_balance?sort=-record_date&page[size]=20&format=json",
+          "access_route": "operating_cash_balance, account_type 'Treasury General Account (TGA) Opening Balance' (or '... Closing Balance'), number in field open_today_bal",
+          "fixture": "tests/fixtures/treasury/ocb_recent.json",
+          "verified": true,
+          "not_run": null,
+          "note": "records exist only on business days: Wednesday 2026-11-11 (Veterans Day) has no record (veterans_day_2026_11_11_present=False); the Wednesday level then equals the closing balance of the previous business day, which equals the opening balance of the next business day (912134 on 2026-11-10 closing and 2026-11-12 opening, both as published); both account types carry the number in open_today_bal (close_today_bal is the string 'null'); values are strings with format $1,000,000; history starts 2005-10-03 (16778 rows)"
+        }
+      ],
+      "unit_as_published": "Millions of U.S. Dollars",
+      "common_unit": "USD",
+      "scale_to_common_unit": 1000000.0,
+      "frequency": "Weekly",
+      "time_basis": "wednesday_level",
+      "time_basis_evidence": {
+        "statement": "FRED series page frequency line as printed: 'Weekly, As of Wednesday'; title ends 'Wednesday Level'",
+        "fixture": "tests/fixtures/fred/series_page_wdtgal.html"
+      },
+      "first_observation": {
+        "date": "2002-12-18",
+        "value_as_published": "6595",
+        "fixture": "tests/fixtures/fred/v2_rel20_wdtgal_first.json"
+      },
+      "latest_observation": {
+        "date": "2026-11-11",
+        "value_as_published": "912134",
+        "fixture": "tests/fixtures/fred/v2_rel20_wdtgal_recent.json",
+        "seen_utc": "2026-11-17T13:55:01Z"
+      },
+      "release_schedule_stated": {
+        "text": "FRED series page: Next Release Date Nov 19, 2026 (H.4.1, weekly Thursday; latest H.4.1 release November 12, 2026)",
+        "fixture": "tests/fixtures/fred/series_page_wdtgal.html"
+      },
+      "release_lag_observed_days": 1,
+      "release_lag_basis": "Wednesday 2026-11-11 level; H.4.1 release date November 12, 2026; FRED last_updated 2026-11-12T21:32:29Z",
+      "plausibility_band": {
+        "min": 2210.0,
+        "max": 2031264.0,
+        "unit": "Millions of U.S. Dollars",
+        "max_abs_dlog_step": 5.048528,
+        "basis": "provisional: bounded windows recorded in brief phase 0 (5 windows, 40 values, from alfred, fred); refine in brief phase 1 with full history"
+      },
+      "earliest_vintage": {
+        "date": "2011-07-07",
+        "fixture": "tests/fixtures/alfred/downloaddata_wdtgal.html"
+      },
+      "vintage_note": "ALFRED lists 801 vintages from 2011-07-07 to 2026-11-12",
+      "verified": true,
+      "notes": [
+        "D-07 unit evidence, as recorded: WTREGEN (the week-average series, not the pillar input) at common date 2025-10-29 is 957.990 in vintage 20251105 and 957990 in vintage 20251204, ratio 1000.0, switch_observed=True",
+        "WDTGAL at common date 2025-10-15 is 851952 in vintage 20251016 and 851952 in vintage 20251204, ratio 1.0, switch_observed=False: no unit switch in WDTGAL in the recorded vintages",
+        "WDTGAL 2026-11-11 (Wednesday, Veterans Day) is 912134 and equals the Treasury opening balance of 2026-11-12 (cross-check treasury_vs_fred_wdtgal)",
+        "band basis: standard rule applied although the recorded first value (6595) is below 1% of the latest; the near-zero branch is applied to ON RRP only (see plausibility_band_rule)"
+      ]
+    },
+    {
+      "id": "us_on_rrp",
+      "input": "Overnight reverse repo take-up (US leg)",
+      "pillar": 1,
+      "primary": {
+        "source": "FRED",
+        "key_or_url": "RRPONTSYD (release 379): https://api.stlouisfed.org/fred/v2/release/observations?release_id=379&format=json&limit=8&next_cursor=RRPONTSYD,2026-11-09",
+        "access_route": "FRED API v2 with proxy header; ALFRED for vintages",
+        "fixture": "tests/fixtures/fred/v2_rel379_rrpontsyd_recent.json",
+        "verified": true,
+        "not_run": null,
+        "note": "FRED copyright_id 'copyrighted: citation required'"
+      },
+      "fallbacks": [
+        {
+          "source": "Federal Reserve Bank of New York",
+          "key_or_url": "https://markets.newyorkfed.org/api/rp/reverserepo/all/results/last/2.json",
+          "access_route": "markets.newyorkfed.org reverse repo results, field totalAmtAccepted (whole US dollars)",
+          "fixture": "tests/fixtures/nyfed/rrp_last2.json",
+          "verified": true,
+          "not_run": null,
+          "note": "unit as published: dollars; divide by 1e9 to match FRED billions; operation releaseTime 12:45, closeTime 13:15 (as printed); no operation on Wednesday 2026-11-11 (veterans_day_2026_11_11_has_operation=False); API history for February 2003 returns 1 operation dated 2003-02-07"
+        }
+      ],
+      "unit_as_published": "Billions of US Dollars",
+      "common_unit": "USD",
+      "scale_to_common_unit": 1000000000.0,
+      "frequency": "Daily",
+      "time_basis": "daily",
+      "time_basis_evidence": {
+        "statement": "FRED series page frequency line as printed: 'Daily'",
+        "fixture": "tests/fixtures/fred/series_page_rrpontsyd.html"
+      },
+      "first_observation": {
+        "date": "2003-02-07",
+        "value_as_published": "2.5",
+        "fixture": "tests/fixtures/fred/v2_rel379_rrpontsyd_first.json"
+      },
+      "latest_observation": {
+        "date": "2026-11-16",
+        "value_as_published": "0.182",
+        "fixture": "tests/fixtures/fred/v2_rel379_rrpontsyd_recent.json",
+        "seen_utc": "2026-11-17T13:55:09Z"
+      },
+      "release_schedule_stated": {
+        "text": "FRED series page: Next Release Date Nov 17, 2026 (release 'Temporary Open Market Operations'); NY Fed operation closes 13:15",
+        "fixture": "tests/fixtures/fred/series_page_rrpontsyd.html"
+      },
+      "release_lag_observed_days": 0,
+      "release_lag_basis": "latest observation 2026-11-16; FRED last_updated 2026-11-16T19:03:07Z (same UTC date); NY Fed operation lastUpdated '2026-11-16 13:15:19'",
+      "plausibility_band": {
+        "min": 0,
+        "max": 4740,
+        "unit": "Billions of US Dollars",
+        "max_abs_dlog_step": null,
+        "basis": "provisional: bounded windows recorded in brief phase 0 (3 windows, 66 values, from alfred, fred); refine in brief phase 1 with full history; near-zero branch: recorded values include one below 1% of the largest; max = 2 x larger of largest recorded value and the report's cited peak (2370); log change undefined near zero",
+        "report_peak": 2370
+      },
+      "earliest_vintage": {
+        "date": "2016-03-28",
+        "fixture": "tests/fixtures/alfred/downloaddata_rrpontsyd.html"
+      },
+      "vintage_note": "ALFRED lists 2644 vintages from 2016-03-28 to 2026-11-16",
+      "verified": true,
+      "notes": [
+        "holidays are published as '.' by FRED (for example 2026-11-11, per the FRED v2 and ALFRED fixtures) and have no NY Fed operation",
+        "band peak 2370 USD billions is the report's cited historical peak (report section 'GLI v1.0 scores growth'); not re-observed from a source in phase 0",
+        "latest value 0.182 billions is below 1% of the largest recorded value, so a 1000-fold unit error cannot be detected at the latest value by min/max alone; the band catches a millions-for-billions error only near the peak"
+      ]
+    },
+    {
+      "id": "ea_eurosystem_assets",
+      "input": "Eurosystem total assets",
+      "pillar": 2,
+      "primary": {
+        "source": "ECB Data Portal",
+        "key_or_url": "ILM.W.U2.C.T000000.Z5.Z01: https://data-api.ecb.europa.eu/service/data/ILM/W.U2.C.T000000.Z5.Z01?startPeriod=2026-10-01&format=csvdata",
+        "access_route": "ECB Data API v1 csvdata",
+        "fixture": "tests/fixtures/ecb/ilm_recent.csv",
+        "verified": true,
+        "not_run": null,
+        "note": "TIME_FORMAT P7D (ISO week); OBS_STATUS values ['A']; plain HTTP, no key"
+      },
+      "fallbacks": [
+        {
+          "source": "FRED",
+          "key_or_url": "ECBASSETSW (release 271): https://api.stlouisfed.org/fred/v2/release/observations?release_id=271&format=json&limit=6&next_cursor=ECBASSETSW,2026-10-16",
+          "access_route": "FRED API v2 with proxy header; ALFRED for vintages",
+          "fixture": "tests/fixtures/fred/v2_rel271_ecbassetsw_recent.json",
+          "verified": true,
+          "not_run": null,
+          "note": "FRED copyright_id 'copyrighted: citation required'; FRED page frequency line 'Weekly'"
+        }
+      ],
+      "unit_as_published": "EUR millions (UNIT=EUR, UNIT_MULT=6)",
+      "common_unit": "EUR",
+      "scale_to_common_unit": 1000000.0,
+      "frequency": "Weekly (ISO week, P7D)",
+      "time_basis": "weekly_friday_position",
+      "time_basis_evidence": {
+        "statement": "ECB page rule as printed: 'The weekly financial statements of the Eurosystem are published on a Tuesday, and they relate to the preceding Friday.'; the ISO week is mapped to its Friday",
+        "fixture": "tests/fixtures/ecb/wfs_index_moved.html"
+      },
+      "first_observation": {
+        "date": "1999-01-01",
+        "period": "1998-W53",
+        "value_as_published": "697160",
+        "fixture": "tests/fixtures/ecb/ilm_first.csv"
+      },
+      "latest_observation": {
+        "date": "2026-11-06",
+        "period": "2026-W45",
+        "value_as_published": "5913173",
+        "fixture": "tests/fixtures/ecb/ilm_recent.csv",
+        "seen_utc": "2026-11-17T13:52:56Z"
+      },
+      "release_schedule_stated": {
+        "text": "The weekly financial statements of the Eurosystem are published on a Tuesday, and they relate to the preceding Friday. Exceptions listed on the page: 7 January 2026 (reporting 31 December 2025); 9 April 2026 (reporting 3 April 2026); 8 July 2026 (reporting 3 July 2026); 7 October 2026 (reporting 2 October 2026)",
+        "fixture": "tests/fixtures/ecb/wfs_index_moved.html"
+      },
+      "release_lag_observed_days": 4,
+      "release_lag_basis": "Friday 2026-11-06; Tuesday publication 2026-11-10 derived from the ECB page rule (the page lists no individual statements); FRED ECBASSETSW last_updated 2026-11-10T17:02:02Z agrees",
+      "plausibility_band": {
+        "min": 342564.0,
+        "max": 15944104.0,
+        "unit": "EUR millions",
+        "max_abs_dlog_step": 0.090356,
+        "basis": "provisional: bounded windows recorded in brief phase 0 (5 windows, 16 values, from ecb); refine in brief phase 1 with full history"
+      },
+      "earliest_vintage": {
+        "date": "2020-02-25",
+        "fixture": "tests/fixtures/alfred/downloaddata_ecbassetsw.html"
+      },
+      "vintage_note": "no ECB vintages: start at first fetch; the date shown is the earliest ALFRED vintage of the FRED mirror ECBASSETSW (349 vintages), a different route",
+      "verified": true,
+      "notes": [
+        "the first ISO week 1998-W53 maps to Friday 1999-01-01",
+        "enlargement breaks: the break attributes (OBS_PRE_BREAK, BREAKS) are empty in the accession-month windows 2015, 2023 and 2026; the series is 'changing composition' (G1 item, no splice)"
+      ]
+    },
+    {
+      "id": "jp_boj_assets",
+      "input": "Bank of Japan total assets",
+      "pillar": 2,
+      "primary": {
+        "source": "Bank of Japan Time-Series Data Search API",
+        "key_or_url": "BS01 MABJMTA: https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=json&lang=en&db=BS01&code=MABJMTA&startDate=202601&endDate=202610",
+        "access_route": "BOJ stat-search API getDataCode (format=json, lang=en); code discovered from getMetadata BS01",
+        "fixture": "tests/fixtures/boj/data_bs01_total_assets_recent.json",
+        "verified": true,
+        "not_run": null,
+        "note": "API launched February 18, 2026 (as printed in the BOJ notice); default language is Japanese in Shift_JIS, so lang=en is always sent; error bodies are JSON also when CSV is requested"
+      },
+      "fallbacks": [
+        {
+          "source": "FRED",
+          "key_or_url": "JPNASSETS (release 266): https://api.stlouisfed.org/fred/v2/release/observations?release_id=266&format=json&limit=6&next_cursor=JPNASSETS,2026-07-01",
+          "access_route": "FRED API v2 with proxy header; ALFRED for vintages",
+          "fixture": "tests/fixtures/fred/v2_rel266_jpnassets_recent.json",
+          "verified": true,
+          "not_run": null,
+          "note": "FRED copyright_id 'copyrighted: citation required'"
+        }
+      ],
+      "unit_as_published": "100 million yen",
+      "common_unit": "JPY",
+      "scale_to_common_unit": 100000000.0,
+      "frequency": "MONTHLY",
+      "time_basis": "month_end_stock",
+      "time_basis_evidence": {
+        "statement": "BOJ metadata does not state it; the FRED mirror of the same value (JPNASSETS 2026-10, 6261882) prints frequency 'Monthly, End of Period' on its series page",
+        "fixture": "tests/fixtures/fred/series_page_jpnassets.html"
+      },
+      "first_observation": {
+        "date": "1998-04",
+        "period": "199804",
+        "value_as_published": "800652",
+        "fixture": "tests/fixtures/boj/data_bs01_total_assets_first.json"
+      },
+      "latest_observation": {
+        "date": "2026-10",
+        "period": "202610",
+        "value_as_published": "6261882",
+        "fixture": "tests/fixtures/boj/data_bs01_total_assets_recent.json",
+        "seen_utc": "2026-11-17T13:53:52Z"
+      },
+      "release_schedule_stated": {
+        "text": "BOJ release schedule (issued June 30, 2026): Bank of Japan Accounts for Oct. on 2026-11-05 and for Nov. on 2026-12-03, Around 8:50 a.m. (JST); marked * so available on the Time-Series Data Search",
+        "fixture": "tests/fixtures/boj/boj_release_schedule_2.xlsx"
+      },
+      "release_lag_observed_days": 5,
+      "release_lag_basis": "month end 2026-10-31 to series LAST_UPDATE 20261105 (data fixture tests/fixtures/boj/data_bs01_total_assets_recent.json); the schedule date 2026-11-05 matches",
+      "plausibility_band": {
+        "min": 376982.0,
+        "max": 13675410.0,
+        "unit": "100 million yen",
+        "max_abs_dlog_step": 0.114187,
+        "basis": "provisional: bounded windows recorded in brief phase 0 (2 windows, 13 values, from boj); refine in brief phase 1 with full history"
+      },
+      "earliest_vintage": {
+        "date": "2013-02-05",
+        "fixture": "tests/fixtures/alfred/downloaddata_jpnassets.html"
+      },
+      "vintage_note": "no BOJ vintages: start at first fetch; the date shown is the earliest ALFRED vintage of the FRED mirror JPNASSETS (166 vintages), a different route",
+      "verified": true,
+      "notes": [
+        "the BOJ ten-day accounts are not exposed through the API (ten_day_accounts_exposed=False): BS01 has MONTHLY series only",
+        "series name as published: Bank of Japan Accounts/Assets/Total (Assets, or Liabilities and Net Assets) (s)"
+      ]
+    },
+    {
+      "id": "cn_pboc_assets",
+      "input": "People's Bank of China total assets (balance sheet of the monetary authority)",
+      "pillar": 2,
+      "primary": {
+        "source": "PBOC Chinese statistical-data site",
+        "key_or_url": "discover, never by pattern: index https://www.pbc.gov.cn/diaochatongjisi/116219/index.html -> year list https://www.pbc.gov.cn/diaochatongjisi/116219/116319/index.html -> year bucket (anchor text '2026年统计数据') -> '货币统计概览' -> attachment link; latest attachment https://www.pbc.gov.cn/diaochatongjisi/attachDir/2026/11/2026111317255346807.htm",
+        "access_route": "HTTP GET of the attachment table (Excel 'Save as HTML'), decode gb18030, parse by row label 'Total Assets'",
+        "fixture": "tests/fixtures/pboc/cn_2026_balance_sheet.htm",
+        "verified": true,
+        "not_run": null,
+        "note": "year-bucket directory scheme changed between 2025 (numeric id 5570903) and 2026 (slug 2026ntjsj); the English site is not current: latest period 2025.10"
+      },
+      "fallbacks": [
+        {
+          "source": "BIS Data Portal",
+          "key_or_url": "WS_CBTA M.CN.B.XDC.CNY.N: https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBTA/1.0/M.CN.B.XDC.CNY.N?startPeriod=2025-12&format=csv",
+          "access_route": "BIS SDMX REST v2 csv",
+          "fixture": "tests/fixtures/bis/cbta_cn_recent.csv",
+          "verified": true,
+          "not_run": null,
+          "note": "CNY billions (UNIT_MULT 9); latest 2026-06 trails the PBOC table (latest 2026-10); BIS describes pre-2002 data as spliced from other sources; first observation 1999-12 3534.98 (tests/fixtures/bis/cbta_cn_first.csv)"
+        }
+      ],
+      "unit_as_published": "Unit: 100 Million Yuan (published: 单位：亿元人民币)",
+      "common_unit": "CNY",
+      "scale_to_common_unit": 100000000.0,
+      "frequency": "Monthly",
+      "time_basis": "unknown",
+      "time_basis_evidence": {
+        "statement": "the table states a unit row and monthly periods only; it does not state whether a value is a month-end stock or an average (a balance sheet is a stock by nature, which is not stated evidence); unknown",
+        "fixture": "tests/fixtures/pboc/cn_2026_balance_sheet.htm"
+      },
+      "first_observation": {
+        "date": "2025-01",
+        "period": "2025.01",
+        "value_as_published": "466574.72",
+        "fixture": "tests/fixtures/pboc/cn_2025_balance_sheet.htm"
+      },
+      "latest_observation": {
+        "date": "2026-10",
+        "period": "2026.10",
+        "value_as_published": "513769.19",
+        "fixture": "tests/fixtures/pboc/cn_2026_balance_sheet.htm",
+        "seen_utc": "2026-11-17T13:54:44Z"
+      },
+      "release_schedule_stated": {
+        "text": "PBOC list of monthly financial statistics reports (fixture list page): the 2026.10 report is dated 2026-11-13; report days of the month seen [12, 13, 14, 15] (January and February reports on the 13th, Chinese New Year shift not read from a source)",
+        "fixture": "tests/fixtures/pboc/cn_fsr_list.html"
+      },
+      "release_lag_observed_days": 13,
+      "release_lag_basis": "month end 2026-10-31 to attachment Last-Modified 2026-11-13 (UTC date; upload time is a lower bound on publication)",
+      "plausibility_band": {
+        "min": 225498.99,
+        "max": 1027538.38,
+        "unit": "Unit: 100 Million Yuan",
+        "max_abs_dlog_step": 0.096561,
+        "basis": "provisional: bounded windows recorded in brief phase 0 (2 windows, 22 values, from pboc); refine in brief phase 1 with full history"
+      },
+      "earliest_vintage": null,
+      "vintage_note": "no vintages; start at first fetch",
+      "verified": true,
+      "notes": [
+        "first observation is the earliest period in the stored 2025 table, not the series start (series start not established from the PBOC fixtures; the BIS series begins 1999-12)",
+        "cross-check pboc_vs_bis_total_assets: PBOC divided by 10 equals BIS CNY billions within rounding",
+        "China has a working machine source for both pillar inputs: the PBOC Chinese-site tables (parsed by row label from fixtures) give Total Assets and M2 up to 2026.10, published 13 days after month end; the English site stops at 2025.10 and must not be used. Total Assets has a BIS cross-check and backfill that agreed with the PBOC value for 2026.06 (difference 0.002 CNY billion) but trails PBOC (latest 2026-06). China M2 has no independent machine cross-check tested here. Nothing was substituted."
+      ]
+    },
+    {
+      "id": "us_m2",
+      "input": "US M2 money stock, not seasonally adjusted",
+      "pillar": 1,
+      "primary": {
+        "source": "FRED",
+        "key_or_url": "M2NS (release 21): https://api.stlouisfed.org/fred/v2/release/observations?release_id=21&format=json&limit=6&next_cursor=M2NS,2026-06-01",
+        "access_route": "FRED API v2 with proxy header; ALFRED for vintages",
+        "fixture": "tests/fixtures/fred/v2_rel21_m2ns_recent.json",
+        "verified": true,
+        "not_run": null,
+        "note": "series name 'M2'; seasonal adjustment 'Not Seasonally Adjusted'"
+      },
+      "fallbacks": [
+        {
+          "source": "Federal Reserve Board H.6",
+          "key_or_url": "https://www.federalreserve.gov/releases/h6/current/default.htm",
+          "access_route": "direct page, table 1, M2 under 'Not seasonally adjusted'",
+          "fixture": "tests/fixtures/fed/h6_current_default.htm",
+          "verified": true,
+          "not_run": null,
+          "note": "value 23,339.6 printed with thousands separators; the /current/h6.htm page is stale (release date October 17, 2013); the DDP H.6 package was stored (tests/fixtures/fed/ddp_output_h6.zip) and holds M2 not seasonally adjusted 23339.6 for 2026-09-30; DDP preformatted packages are to be removed on March 31, 2027 and the DDP page on July 1, 2027 (as printed)"
+        }
+      ],
+      "unit_as_published": "Billions of Dollars",
+      "common_unit": "USD",
+      "scale_to_common_unit": 1000000000.0,
+      "frequency": "Monthly",
+      "time_basis": "unknown",
+      "time_basis_evidence": {
+        "statement": "FRED series page frequency line as printed: 'Monthly'; neither the FRED page nor the H.6 page text states average or end of period; unknown (RESEARCH assumption A2 is not evidence)",
+        "fixture": "tests/fixtures/fred/series_page_m2ns.html"
+      },
+      "first_observation": {
+        "date": "1959-01-01",
+        "value_as_published": "289.8",
+        "fixture": "tests/fixtures/fred/v2_rel21_m2ns_first.json"
+      },
+      "latest_observation": {
+        "date": "2026-09-01",
+        "value_as_published": "23339.6",
+        "fixture": "tests/fixtures/fred/v2_rel21_m2ns_recent.json",
+        "seen_utc": "2026-11-17T13:55:13Z"
+      },
+      "release_schedule_stated": {
+        "text": "FRED series page: Next Release Date Nov 24, 2026; H.6 release date October 27, 2026 covered Sept. 2026",
+        "fixture": "tests/fixtures/fred/series_page_m2ns.html"
+      },
+      "release_lag_observed_days": 27,
+      "release_lag_basis": "month end 2026-09-30 to H.6 release date October 27, 2026 (fixture tests/fixtures/fed/h6_current_default.htm)",
+      "plausibility_band": {
+        "min": 143.85,
+        "max": 46679.2,
+        "unit": "Billions of Dollars",
+        "max_abs_dlog_step": 0.05,
+        "basis": "provisional: bounded windows recorded in brief phase 0 (3 windows, 19 values, from alfred, fred); refine in brief phase 1 with full history"
+      },
+      "earliest_vintage": {
+        "date": "1996-12-12",
+        "fixture": "tests/fixtures/alfred/downloaddata_m2ns.html"
+      },
+      "vintage_note": "ALFRED lists 1164 vintages from 1996-12-12 to 2026-10-27",
+      "verified": true,
+      "notes": [
+        "definition change as printed on the FRED series page notes: 'Before May 2020, M2 consists of M1 plus (1) savings deposits ... Beginning May 2020, M2 consists of M1 plus (1) small-denomination time deposits ... and (2) balances in retail MMFs'",
+        "H.6 seasonally adjusted M2 for the same month is 23,413.9 (not the pillar input)"
+      ]
+    },
+    {
+      "id": "ea_m2",
+      "input": "Euro area M2 (changing composition), not seasonally adjusted",
+      "pillar": 2,
+      "primary": {
+        "source": "ECB Data Portal",
+        "key_or_url": "BSI.M.U2.N.V.M20.X.1.U2.2300.Z01.E: https://data-api.ecb.europa.eu/service/data/BSI/M.U2.N.V.M20.X.1.U2.2300.Z01.E?startPeriod=2026-01&format=csvdata",
+        "access_route": "ECB Data API v1 csvdata",
+        "fixture": "tests/fixtures/ecb/bsi_m2_recent.csv",
+        "verified": true,
+        "not_run": null,
+        "note": "OBS_STATUS values ['A', 'P'] (latest 2026-09 is P, provisional); DECIMALS 2"
+      },
+      "fallbacks": [
+        {
+          "source": "DBnomics (mirror of ECB)",
+          "key_or_url": "https://api.db.nomics.world/v22/series/ECB/BSI/M.U2.N.V.M20.X.1.U2.2300.Z01.E?observations=1&format=json",
+          "access_route": "DBnomics API v22 series with observations",
+          "fixture": "tests/fixtures/dbnomics/ecb_m2_mirror.json",
+          "verified": true,
+          "not_run": null,
+          "note": "mirror indexed_at 2026-11-11T07:16:06.324Z; terms of use link points to the ECB disclaimer (https://www.ecb.europa.eu/home/disclaimer/html/index.en.html); last non-NA period 2026-09"
+        }
+      ],
+      "unit_as_published": "EUR millions (UNIT=EUR, UNIT_MULT=6)",
+      "common_unit": "EUR",
+      "scale_to_common_unit": 1000000.0,
+      "frequency": "Monthly (P1M)",
+      "time_basis": "month_end_stock",
+      "time_basis_evidence": {
+        "statement": "TITLE_COMPL as published: 'Euro area (changing composition), Outstanding amounts at the end of the period (stocks), MFIs, central government and post office ...'",
+        "fixture": "tests/fixtures/ecb/bsi_m2_recent.csv"
+      },
+      "first_observation": {
+        "date": "1980-01",
+        "period": "1980-01",
+        "value_as_published": "1080273.3292812207",
+        "fixture": "tests/fixtures/ecb/bsi_m2_first.csv"
+      },
+      "latest_observation": {
+        "date": "2026-09",
+        "period": "2026-09",
+        "value_as_published": "16505676.056411391",
+        "fixture": "tests/fixtures/ecb/bsi_m2_recent.csv",
+        "seen_utc": "2026-11-17T14:08:37Z"
+      },
+      "release_schedule_stated": {
+        "text": "ECB release calendar, monetary developments in the euro area: reference period Oct-2026 on 26/11/2026 at 10:00 (no time zone printed on the page); next Nov-2026 on 30/12/2026 at 10:00",
+        "fixture": "tests/fixtures/ecb/calendar_mfm.html"
+      },
+      "release_lag_observed_days": 27,
+      "release_lag_basis": "month end 2026-09-30 to VALID_FROM 2026-10-27T09:00:00Z of the 2026-09 observation (includeHistory fixture)",
+      "plausibility_band": {
+        "min": 540008.1552269433,
+        "max": 33011352.112822782,
+        "unit": "EUR millions",
+        "max_abs_dlog_step": 0.05,
+        "basis": "provisional: bounded windows recorded in brief phase 0 (5 windows, 20 values, from ecb); refine in brief phase 1 with full history"
+      },
+      "earliest_vintage": null,
+      "vintage_note": "no ECB vintages: includeHistory returned one version per period (serves_versions=False); start at first fetch",
+      "verified": true,
+      "notes": [
+        "break attributes are empty in the accession-month windows 2015, 2023 and 2026: changing composition (G1 item, no splice)",
+        "the monthly value is an observation as of month end; ECB marks recent months provisional (P) and they can be revised"
+      ]
+    },
+    {
+      "id": "jp_m2",
+      "input": "Japan M2 (average amounts outstanding), not seasonally adjusted",
+      "pillar": 2,
+      "primary": {
+        "source": "Bank of Japan Time-Series Data Search API",
+        "key_or_url": "MD02 MAM1NAM2M2MO: https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=csv&lang=en&db=MD02&code=MAM1NAM2M2MO&startDate=202601&endDate=202610",
+        "access_route": "BOJ stat-search API getDataCode (format=csv, lang=en); code discovered from getMetadata MD02",
+        "fixture": "tests/fixtures/boj/data_md02_m2_recent.csv",
+        "verified": true,
+        "not_run": null,
+        "note": "series name as published: M2/Average Amounts Outstanding/Money Stock; 12 MD02 series have M2 in the name (variants fixture tests/fixtures/boj/metadata_md02.csv)"
+      },
+      "fallbacks": [
+        {
+          "source": "DBnomics",
+          "key_or_url": "search 'japan m2': tests/fixtures/dbnomics/search_japan_m2.json",
+          "access_route": "DBnomics search; candidates only",
+          "fixture": "tests/fixtures/dbnomics/search_japan_m2.json",
+          "verified": false,
+          "not_run": null,
+          "note": "the search returned 1 provider/dataset: ECB/RTD; a second query ('boj') returned Eurostat/naidsa_10_f_bs, Eurostat/naidsa_10_f_tr, Eurostat/naidsq_10_f_tr, Eurostat/naidsq_10_f_bs; no Japan M2 series was fetched and none was substituted"
+        },
+        {
+          "source": "none named by the report",
+          "key_or_url": "n/a",
+          "access_route": "n/a",
+          "fixture": null,
+          "verified": false,
+          "not_run": "report names no fallback for Japan M2; no second source for it was found in brief phase 0",
+          "note": "an owner decision at G1 whether a cross-check source is needed"
+        }
+      ],
+      "unit_as_published": "100 million yen",
+      "common_unit": "JPY",
+      "scale_to_common_unit": 100000000.0,
+      "frequency": "MONTHLY",
+      "time_basis": "monthly_average",
+      "time_basis_evidence": {
+        "statement": "BOJ series name as published ends in 'Average Amounts Outstanding'; no end-of-period M2 series exists in MD02 (end_of_period_m2_exists=False; only discontinued M2+CDs end-of-period series)",
+        "fixture": "tests/fixtures/boj/metadata_md02.csv"
+      },
+      "first_observation": {
+        "date": "2003-04",
+        "period": "200304",
+        "value_as_published": "6767067",
+        "fixture": "tests/fixtures/boj/data_md02_m2_start.csv"
+      },
+      "latest_observation": {
+        "date": "2026-10",
+        "period": "202610",
+        "value_as_published": "12913808",
+        "fixture": "tests/fixtures/boj/data_md02_m2_recent.csv",
+        "seen_utc": "2026-11-17T13:56:25Z"
+      },
+      "release_schedule_stated": {
+        "text": "BOJ release schedule (issued June 30, 2026): Money Stock (Preliminary Figures) for Oct. on 2026-11-11 and for Nov. on 2026-12-09, around 8:50 a.m. (JST)",
+        "fixture": "tests/fixtures/boj/boj_release_schedule_2.xlsx"
+      },
+      "release_lag_observed_days": 11,
+      "release_lag_basis": "month end 2026-10-31 to series LAST_UPDATE 20261111 (data fixture tests/fixtures/boj/data_md02_m2_recent.csv); the schedule date 2026-11-11 matches",
+      "plausibility_band": {
+        "min": 3383533.5,
+        "max": 25961806.0,
+        "unit": "100 million yen",
+        "max_abs_dlog_step": 0.05,
+        "basis": "provisional: bounded windows recorded in brief phase 0 (2 windows, 13 values, from boj); refine in brief phase 1 with full history"
+      },
+      "earliest_vintage": null,
+      "vintage_note": "no vintages; start at first fetch",
+      "verified": true,
+      "notes": [
+        "G1 item, no splice: the series has no values for 200301, 200302, 200303; the first value is 6767067 at 200304 (metadata start 200304)",
+        "for comparison only, the discontinued M2+CDs series MAMS3ANM2C (199804 to 200804) has 6795761 at 200304 (a different series, not spliced)"
+      ]
+    },
+    {
+      "id": "cn_m2",
+      "input": "China M2 (money and quasi-money), PBOC",
+      "pillar": 2,
+      "primary": {
+        "source": "PBOC Chinese statistical-data site",
+        "key_or_url": "discover, never by pattern: same year-bucket path as cn_pboc_assets, then '货币统计概览' -> 'Money Supply' attachment; latest attachment https://www.pbc.gov.cn/diaochatongjisi/attachDir/2026/11/2026111317321971322.htm",
+        "access_route": "HTTP GET of the attachment table, decode gb18030, parse the row whose label starts 货币和准货币 and is followed by 'Money & Quasi-money'",
+        "fixture": "tests/fixtures/pboc/cn_2026_money_supply.htm",
+        "verified": true,
+        "not_run": null,
+        "note": "English site not current (latest 2025.10); row is matched by label, never by position"
+      },
+      "fallbacks": [
+        {
+          "source": "akshare upstream (eastmoney, sina hosts)",
+          "key_or_url": "data.eastmoney.com, datacenter-web.eastmoney.com, finance.sina.com.cn, quotes.sina.cn",
+          "access_route": "not called: akshare is not installed in the image; the upstream hosts are named by its functions",
+          "fixture": null,
+          "verified": false,
+          "not_run": "not run: host not allowed (hosts datacenter-web.eastmoney.com and quotes.sina.cn)",
+          "note": "akshare 1.20.65 functions macro_china_money_supply_em and macro_china_money_supply_sina name these hosts; cross-check only per the report"
+        },
+        {
+          "source": "DBnomics (NBS candidate)",
+          "key_or_url": "NBS / M_A0D01 / A0D0101 'Money and Quasi-Money (M2) Supply, period-end'",
+          "access_route": "DBnomics series listing; candidate only",
+          "fixture": "tests/fixtures/dbnomics/cand_china_nbs.json",
+          "verified": false,
+          "not_run": null,
+          "note": "series listing fetched, no values fetched or compared; candidate for the owner to consider, never substituted for the primary"
+        },
+        {
+          "source": "FRED OECD mirror MABMM201CNM189N",
+          "key_or_url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=MABMM201CNM189N",
+          "access_route": "fredgraph.csv",
+          "fixture": "tests/fixtures/fred/fredgraph_cn_m2_oecd.csv",
+          "verified": false,
+          "not_run": null,
+          "note": "series stops in 2013-12 (last observation 2013-12-01); not a usable fallback"
+        }
+      ],
+      "unit_as_published": "Unit:100 Million Yuan (published: 单位：亿元人民币)",
+      "common_unit": "CNY",
+      "scale_to_common_unit": 100000000.0,
+      "frequency": "Monthly",
+      "time_basis": "unknown",
+      "time_basis_evidence": {
+        "statement": "the table states a unit row and monthly periods only; it does not state end of period or average (RESEARCH assumption A3 is not evidence); unknown",
+        "fixture": "tests/fixtures/pboc/cn_2026_money_supply.htm"
+      },
+      "first_observation": {
+        "date": "2025-01",
+        "period": "2025.01",
+        "value_as_published": "3185247.18",
+        "fixture": "tests/fixtures/pboc/cn_2025_money_supply.htm"
+      },
+      "latest_observation": {
+        "date": "2026-10",
+        "period": "2026.10",
+        "value_as_published": "3590550.61",
+        "fixture": "tests/fixtures/pboc/cn_2026_money_supply.htm",
+        "seen_utc": "2026-11-17T13:59:10Z"
+      },
+      "release_schedule_stated": {
+        "text": "PBOC list of monthly financial statistics reports (fixture list page): the 2026.10 report is dated 2026-11-13; report days of the month seen [12, 13, 14, 15] (January and February reports on the 13th, Chinese New Year shift not read from a source)",
+        "fixture": "tests/fixtures/pboc/cn_fsr_list.html"
+      },
+      "release_lag_observed_days": 13,
+      "release_lag_basis": "month end 2026-10-31 to attachment Last-Modified 2026-11-13 (UTC date; upload time is a lower bound on publication)",
+      "plausibility_band": {
+        "min": 1592623.59,
+        "max": 7192579.4,
+        "unit": "Unit:100 Million Yuan",
+        "max_abs_dlog_step": 0.051393,
+        "basis": "provisional: bounded windows recorded in brief phase 0 (2 windows, 22 values, from pboc); refine in brief phase 1 with full history"
+      },
+      "earliest_vintage": null,
+      "vintage_note": "no vintages; start at first fetch",
+      "verified": true,
+      "notes": [
+        "first observation is the earliest period in the stored 2025 table, not the series start",
+        "no independent machine cross-check for China M2 was tested in phase 0 (the BIS cross-check covers total assets only)"
+      ]
+    },
+    {
+      "id": "fx_rates",
+      "input": "Seven H.10 exchange rates (EUR, JPY, GBP, CAD, SEK, CHF, CNY)",
+      "pillar": "fx",
+      "primary": {
+        "source": "FRED (Federal Reserve H.10)",
+        "key_or_url": "DEXUSEU, DEXJPUS, DEXUSUK, DEXCAUS, DEXSDUS, DEXSZUS, DEXCHUS (release 17): https://api.stlouisfed.org/fred/v2/release/observations?release_id=17&format=json&limit=8&next_cursor=DEXUSEU,2026-11-02",
+        "access_route": "FRED API v2 with proxy header; ALFRED for vintages",
+        "fixture": "tests/fixtures/fred/v2_rel17_dexuseu_recent_more2.json",
+        "verified": true,
+        "not_run": null,
+        "note": "all seven series recorded with recent and earliest windows; copyright_id 'public domain: citation requested'"
+      },
+      "fallbacks": [
+        {
+          "source": "ECB euro foreign exchange reference rates",
+          "key_or_url": "EXR.D.<CCY>.EUR.SP00.A: https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY+GBP+CAD+SEK+CHF+CNY.EUR.SP00.A?startPeriod=2026-11-02&format=csvdata",
+          "access_route": "ECB Data API v1 csvdata",
+          "fixture": "tests/fixtures/ecb/exr_recent.csv",
+          "verified": true,
+          "not_run": null,
+          "note": "foreign currency per EUR (cross rates against the euro, not against the US dollar); USD key latest 2026-11-16 1.1014; fixing 'ECB reference exchange rate, ... 2.15 pm (C.E.T.)' as printed in the CSV TITLE_COMPL; the H.10 fixing time is not stated in the recorded H.10 page (the report and plan call it New York noon; not seen in a fixture), so the two are informative only"
+        }
+      ],
+      "unit_as_published": "mixed by member: units per US dollar for DEXJPUS, DEXCAUS, DEXSDUS, DEXSZUS, DEXCHUS; US dollars per unit for DEXUSEU, DEXUSUK (see members)",
+      "common_unit": "ratio",
+      "scale_to_common_unit": 1,
+      "frequency": "Daily",
+      "time_basis": "daily",
+      "time_basis_evidence": {
+        "statement": "FRED series page frequency line as printed: 'Daily'; H.10 page: '(Rates in currency units per U.S. dollar except as noted by an asterisk)'",
+        "fixture": "tests/fixtures/fred/series_page_dexuseu.html"
+      },
+      "first_observation": {
+        "date": "1999-01-04",
+        "value_as_published": "1.1812",
+        "fixture": "tests/fixtures/fred/v2_rel17_dexuseu_first.json"
+      },
+      "latest_observation": {
+        "date": "2026-11-13",
+        "value_as_published": "1.1034",
+        "fixture": "tests/fixtures/fred/v2_rel17_dexuseu_recent_more2.json",
+        "seen_utc": "2026-11-17T13:55:19Z"
+      },
+      "release_schedule_stated": {
+        "text": "H.10 release date November 16, 2026 for the week of Nov. 9 to Nov. 13; FRED series page: Next Release Date Nov 23, 2026 (release 'H.10 Foreign Exchange Rates', weekly, Monday)",
+        "fixture": "tests/fixtures/fred/series_page_dexuseu.html"
+      },
+      "release_lag_observed_days": 3,
+      "release_lag_basis": "Friday 2026-11-13 (latest H.10 value) to the H.10 release date November 16, 2026 as printed on the H.10 page (fixture tests/fixtures/fed/h10_current.htm); FRED last_updated 2026-11-16T21:16:10Z",
+      "plausibility_band": {
+        "min": null,
+        "max": null,
+        "unit": null,
+        "max_abs_dlog_step": null,
+        "basis": "per member: see members[].plausibility_band (rule applied to each member)"
+      },
+      "earliest_vintage": {
+        "date": "2014-03-18",
+        "fixture": "tests/fixtures/alfred/downloaddata_dexuseu.html"
+      },
+      "vintage_note": "ALFRED lists 662 vintages for DEXUSEU from 2014-03-18 to 2026-11-16; the other six DEX series list 660 to 662 vintages from 2014-03-18",
+      "verified": true,
+      "members": [
+        {
+          "series": "DEXUSEU",
+          "currency": "EUR",
+          "quote_direction": "usd_per_foreign",
+          "unit_as_published": "U.S. Dollars to One Euro",
+          "h10_column_label_as_published": "*EMU MEMBERS / EURO",
+          "first_observation": {
+            "date": "1999-01-04",
+            "value_as_published": "1.1812",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexuseu_first.json"
+          },
+          "latest_observation": {
+            "date": "2026-11-13",
+            "value_as_published": "1.1034",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexuseu_recent_more2.json",
+            "seen_utc": "2026-11-17T13:55:19Z"
+          },
+          "plausibility_band": {
+            "min": 0.5517,
+            "max": 2.7854,
+            "unit": "U.S. Dollars to One Euro",
+            "max_abs_dlog_step": 0.05,
+            "basis": "provisional: bounded windows recorded in brief phase 0 (4 windows, 71 values, from alfred, fred); refine in brief phase 1 with full history"
+          }
+        },
+        {
+          "series": "DEXJPUS",
+          "currency": "JPY",
+          "quote_direction": "foreign_per_usd",
+          "unit_as_published": "Japanese Yen to One U.S. Dollar",
+          "h10_column_label_as_published": "JAPAN / YEN",
+          "first_observation": {
+            "date": "1971-01-04",
+            "value_as_published": "357.73",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexjpus_first.json"
+          },
+          "latest_observation": {
+            "date": "2026-11-13",
+            "value_as_published": "159.93",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexjpus_recent_more2.json",
+            "seen_utc": "2026-11-17T13:55:25Z"
+          },
+          "plausibility_band": {
+            "min": 78.88,
+            "max": 715.72,
+            "unit": "Japanese Yen to One U.S. Dollar",
+            "max_abs_dlog_step": 0.05,
+            "basis": "provisional: bounded windows recorded in brief phase 0 (3 windows, 12 values, from fred); refine in brief phase 1 with full history"
+          }
+        },
+        {
+          "series": "DEXUSUK",
+          "currency": "GBP",
+          "quote_direction": "usd_per_foreign",
+          "unit_as_published": "U.S. Dollars to One U.K. Pound Sterling",
+          "h10_column_label_as_published": "*UNITED KINGDOM / POUND",
+          "first_observation": {
+            "date": "1971-01-04",
+            "value_as_published": "2.3938",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexusuk_first.json"
+          },
+          "latest_observation": {
+            "date": "2026-11-13",
+            "value_as_published": "1.3212",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexusuk_recent_more2.json",
+            "seen_utc": "2026-11-17T13:55:37Z"
+          },
+          "plausibility_band": {
+            "min": 0.6606,
+            "max": 4.7934,
+            "unit": "U.S. Dollars to One U.K. Pound Sterling",
+            "max_abs_dlog_step": 0.05,
+            "basis": "provisional: bounded windows recorded in brief phase 0 (3 windows, 12 values, from fred); refine in brief phase 1 with full history"
+          }
+        },
+        {
+          "series": "DEXCAUS",
+          "currency": "CAD",
+          "quote_direction": "foreign_per_usd",
+          "unit_as_published": "Canadian Dollars to One U.S. Dollar",
+          "h10_column_label_as_published": "CANADA / DOLLAR",
+          "first_observation": {
+            "date": "1971-01-04",
+            "value_as_published": "1.0109",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexcaus_first.json"
+          },
+          "latest_observation": {
+            "date": "2026-11-13",
+            "value_as_published": "1.4256",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexcaus_recent_more2.json",
+            "seen_utc": "2026-11-17T13:55:43Z"
+          },
+          "plausibility_band": {
+            "min": 0.5051,
+            "max": 2.8512,
+            "unit": "Canadian Dollars to One U.S. Dollar",
+            "max_abs_dlog_step": 0.05,
+            "basis": "provisional: bounded windows recorded in brief phase 0 (3 windows, 12 values, from fred); refine in brief phase 1 with full history"
+          }
+        },
+        {
+          "series": "DEXSDUS",
+          "currency": "SEK",
+          "quote_direction": "foreign_per_usd",
+          "unit_as_published": "Swedish Kronor to One U.S. Dollar",
+          "h10_column_label_as_published": "SWEDEN / KRONA",
+          "first_observation": {
+            "date": "1971-01-04",
+            "value_as_published": "5.1643",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexsdus_first.json"
+          },
+          "latest_observation": {
+            "date": "2026-11-13",
+            "value_as_published": "10.075",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexsdus_recent_more2.json",
+            "seen_utc": "2026-11-17T13:55:49Z"
+          },
+          "plausibility_band": {
+            "min": 2.5807,
+            "max": 20.15,
+            "unit": "Swedish Kronor to One U.S. Dollar",
+            "max_abs_dlog_step": 0.05,
+            "basis": "provisional: bounded windows recorded in brief phase 0 (3 windows, 12 values, from fred); refine in brief phase 1 with full history"
+          }
+        },
+        {
+          "series": "DEXSZUS",
+          "currency": "CHF",
+          "quote_direction": "foreign_per_usd",
+          "unit_as_published": "Swiss Francs to One U.S. Dollar",
+          "h10_column_label_as_published": "SWITZERLAND / FRANC",
+          "first_observation": {
+            "date": "1971-01-04",
+            "value_as_published": "4.318",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexszus_first.json"
+          },
+          "latest_observation": {
+            "date": "2026-11-13",
+            "value_as_published": "0.8389",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexszus_recent_more2.json",
+            "seen_utc": "2026-11-17T13:55:55Z"
+          },
+          "plausibility_band": {
+            "min": 0.4072,
+            "max": 8.636,
+            "unit": "Swiss Francs to One U.S. Dollar",
+            "max_abs_dlog_step": 0.05,
+            "basis": "provisional: bounded windows recorded in brief phase 0 (3 windows, 12 values, from fred); refine in brief phase 1 with full history"
+          }
+        },
+        {
+          "series": "DEXCHUS",
+          "currency": "CNY",
+          "quote_direction": "foreign_per_usd",
+          "unit_as_published": "Chinese Yuan Renminbi to One U.S. Dollar",
+          "h10_column_label_as_published": "CHINA, P.R. / YUAN",
+          "first_observation": {
+            "date": "1981-01-02",
+            "value_as_published": "1.5341",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexchus_first.json"
+          },
+          "latest_observation": {
+            "date": "2026-11-13",
+            "value_as_published": "6.671",
+            "fixture": "tests/fixtures/fred/v2_rel17_dexchus_recent_more2.json",
+            "seen_utc": "2026-11-17T13:55:31Z"
+          },
+          "plausibility_band": {
+            "min": 0.7632,
+            "max": 13.352,
+            "unit": "Chinese Yuan Renminbi to One U.S. Dollar",
+            "max_abs_dlog_step": 0.05,
+            "basis": "provisional: bounded windows recorded in brief phase 0 (3 windows, 12 values, from fred); refine in brief phase 1 with full history"
+          }
+        }
+      ],
+      "notes": [
+        "entry-level first and latest observation are DEXUSEU, the latest-starting member (common start 1999-01-04)",
+        "quote directions come from the FRED units string: usd_per_foreign for DEXUSEU and DEXUSUK (H.10 asterisk: True and True), foreign_per_usd for the other five",
+        "H.10 prints 'ND' for Wednesday 2026-11-11 (Veterans Day) for every member (CAD ND); FRED prints '.'",
+        "DEXCHUS latest 6.671 is the FRED v2 string; the H.10 page prints 6.6710"
+      ]
+    },
+    {
+      "id": "synthetic_dollar_index",
+      "input": "Synthetic dollar index (computed from the seven H.10 rates; not a downloaded series)",
+      "pillar": 3,
+      "primary": {
+        "source": "ICE rulebook PDF (constant and six weights)",
+        "key_or_url": "https://www.ice.com/publicdocs/rulebooks/futures_us/15_ICE_USDX_Futures_and_Options.pdf",
+        "access_route": "document stored as a fixture; read by pdftotext and by rendering page 2 (printed page label 15-2)",
+        "fixture": "tests/fixtures/ice/rulebook_dollar_index.pdf",
+        "verified": true,
+        "not_run": null,
+        "note": "weights found by pdftotext and read from the rendered page; the constant is NOT extracted by pdftotext (constant_machine_readable=False) and was read visually from the rendered page image (weights: pdftotext and rendered page image read visually; constant: rendered page image read visually (pdftotext does not extract the formula))"
+      },
+      "fallbacks": [
+        {
+          "source": "secondary source named in the report",
+          "key_or_url": "n/a",
+          "access_route": "n/a",
+          "fixture": null,
+          "verified": false,
+          "not_run": "the report says its constant comes from a secondary source; none was fetched in brief phase 0 because the ICE rulebook fixture is the primary document",
+          "note": "owner confirms the constant at G1 before it enters the methodology file"
+        }
+      ],
+      "unit_as_published": "index level (formula)",
+      "common_unit": "index",
+      "scale_to_common_unit": 1,
+      "frequency": "Daily (computed from H.10 inputs)",
+      "time_basis": "formula",
+      "time_basis_evidence": {
+        "statement": "no source series; computed as a weighted geometric product of seven H.10 daily rates (formula shape as rendered: constant times the product over the six currencies of (Spot Rate i) raised to (currency weight i))",
+        "fixture": "tests/fixtures/ice/rulebook_dollar_index.pdf"
+      },
+      "first_observation": null,
+      "latest_observation": null,
+      "release_schedule_stated": {
+        "text": "no own schedule: computed after the H.10 release (H.10 release date November 16, 2026)",
+        "fixture": "tests/fixtures/fed/h10_current.htm"
+      },
+      "release_lag_observed_days": 3,
+      "release_lag_basis": "inherits the H.10 lag of fx_rates",
+      "plausibility_band": {
+        "min": null,
+        "max": null,
+        "unit": null,
+        "max_abs_dlog_step": null,
+        "basis": "formula"
+      },
+      "earliest_vintage": null,
+      "vintage_note": "no vintages of its own; vintages follow the H.10 DEX series",
+      "verified": true,
+      "constant": "50.14348112",
+      "weights": {
+        "EUR": ".576",
+        "JPY": ".136",
+        "GBP": ".119",
+        "CAD": ".091",
+        "SEK": ".042",
+        "CHF": ".036"
+      },
+      "quote_convention": "all exchange rates expressed in European terms, i.e., units of Foreign Currency per U.S. dollar",
+      "inversion_note": "H.10 quotes EUR and GBP as U.S. dollars per unit (asterisk rows), so they are inverted before the weights apply; CAD, CHF, JPY and SEK are already units per U.S. dollar",
+      "notes": [
+        "constant and weights as printed in the ICE rulebook PDF page 15-2: read from the stored fixture (verified_from_ice_document=True); the report states that its constant came from a secondary source; this reading comes from the ICE document itself",
+        "weights are strings as printed (leading zero omitted in the print); they sum to 1.000 as printed",
+        "the owner confirms the constant and weights at G1 before they enter the methodology file"
+      ]
+    }
+  ],
+  "cross_checks": [
+    {
+      "id": "ecb_ilm_vs_fred_ecbassetsw",
+      "a": {
+        "source": "ECB ILM.W.U2.C.T000000.Z5.Z01",
+        "fixture": "tests/fixtures/ecb/ilm_recent.csv",
+        "date": "2026-11-06",
+        "value_as_published": "5913173",
+        "unit": "EUR millions",
+        "factor": 1
+      },
+      "b": {
+        "source": "FRED ECBASSETSW",
+        "fixture": "tests/fixtures/fred/v2_rel271_ecbassetsw_recent.json",
+        "date": "2026-11-06",
+        "value_as_published": "5913173",
+        "unit": "Millions of Euros",
+        "factor": 1
+      },
+      "scale_note": "both EUR millions; ECB ISO week 2026-W45 mapped to Friday 2026-11-06",
+      "a_scaled": 5913173.0,
+      "b_scaled": 5913173.0,
+      "diff": 0.0,
+      "tolerance": 0.5,
+      "match": true,
+      "informative_only": false
+    },
+    {
+      "id": "boj_vs_fred_jpnassets",
+      "a": {
+        "source": "BOJ BS01 MABJMTA",
+        "fixture": "tests/fixtures/boj/data_bs01_total_assets_recent.json",
+        "date": "2026-10",
+        "value_as_published": "6261882",
+        "unit": "100 million yen",
+        "factor": 1
+      },
+      "b": {
+        "source": "FRED JPNASSETS",
+        "fixture": "tests/fixtures/fred/v2_rel266_jpnassets_recent.json",
+        "date": "2026-10",
+        "value_as_published": "6261882",
+        "unit": "100 Million Yen",
+        "factor": 1
+      },
+      "scale_note": "both 100 million yen; latest common month 2026-10",
+      "a_scaled": 6261882.0,
+      "b_scaled": 6261882.0,
+      "diff": 0.0,
+      "tolerance": 0.5,
+      "match": true,
+      "informative_only": false
+    },
+    {
+      "id": "treasury_vs_fred_wdtgal",
+      "a": {
+        "source": "Treasury operating_cash_balance, TGA Opening Balance (open_today_bal)",
+        "fixture": "tests/fixtures/treasury/ocb_holiday_window.json",
+        "date": "2026-11-12",
+        "value_as_published": "912134",
+        "unit": "USD millions ($1,000,000 format)",
+        "factor": 1
+      },
+      "b": {
+        "source": "FRED WDTGAL",
+        "fixture": "tests/fixtures/fred/v2_rel20_wdtgal_recent.json",
+        "date": "2026-11-11",
+        "value_as_published": "912134",
+        "unit": "Millions of U.S. Dollars",
+        "factor": 1
+      },
+      "scale_note": "both USD millions; Treasury opening balance on the next business day (2026-11-12) against the Wednesday level 2026-11-11",
+      "a_scaled": 912134.0,
+      "b_scaled": 912134.0,
+      "diff": 0.0,
+      "tolerance": 0.5,
+      "match": true,
+      "informative_only": false,
+      "note": "Wednesday 2026-11-11 is Veterans Day: no Treasury record exists that day (present=False), so the Wednesday level equals the previous business day's close, which equals the next business day's opening"
+    },
+    {
+      "id": "nyfed_vs_fred_rrpontsyd",
+      "a": {
+        "source": "NY Fed reverse repo totalAmtAccepted",
+        "fixture": "tests/fixtures/nyfed/rrp_last2.json",
+        "date": "2026-11-16",
+        "value_as_published": "182000000",
+        "unit": "US dollars",
+        "factor": 1e-09
+      },
+      "b": {
+        "source": "FRED RRPONTSYD",
+        "fixture": "tests/fixtures/fred/v2_rel379_rrpontsyd_recent.json",
+        "date": "2026-11-16",
+        "value_as_published": "0.182",
+        "unit": "Billions of US Dollars",
+        "factor": 1
+      },
+      "scale_note": "NY Fed whole US dollars divided by 1e9 to billions",
+      "a_scaled": 0.182,
+      "b_scaled": 0.182,
+      "diff": 0.0,
+      "tolerance": 0.0005,
+      "match": true,
+      "informative_only": false
+    },
+    {
+      "id": "pboc_vs_bis_total_assets",
+      "a": {
+        "source": "PBOC Balance Sheet of Monetary Authority, Total Assets",
+        "fixture": "tests/fixtures/pboc/cn_2026_balance_sheet.htm",
+        "date": "2026-06",
+        "value_as_published": "494334.98",
+        "unit": "100 million yuan",
+        "factor": 0.1
+      },
+      "b": {
+        "source": "BIS WS_CBTA M.CN.B.XDC.CNY.N",
+        "fixture": "tests/fixtures/bis/cbta_cn_recent.csv",
+        "date": "2026-06",
+        "value_as_published": "49433.5",
+        "unit": "CNY billions (UNIT_MULT 9)",
+        "factor": 1
+      },
+      "scale_note": "PBOC 100 million yuan divided by 10 to CNY billions (record copied from plan 01-05: pboc_vs_bis_total_assets)",
+      "a_scaled": 49433.498,
+      "b_scaled": 49433.5,
+      "diff": 0.002,
+      "tolerance": 0.05,
+      "match": true,
+      "informative_only": false,
+      "note": "tolerance 0.05 = half of one unit of the last printed BIS decimal; differences over the 7 common months {\"2025.12\": 0.034, \"2026.01\": 0.001, \"2026.02\": 0.001, \"2026.03\": 0.001, \"2026.04\": 0.0, \"2026.05\": 0.002, \"2026.06\": 0.002}"
+    },
+    {
+      "id": "dbnomics_vs_ecb_m2",
+      "a": {
+        "source": "DBnomics ECB/BSI mirror",
+        "fixture": "tests/fixtures/dbnomics/ecb_m2_mirror.json",
+        "date": "2026-09",
+        "value_as_published": "16505676.056411391",
+        "unit": "EUR millions",
+        "factor": 1
+      },
+      "b": {
+        "source": "ECB BSI.M.U2.N.V.M20.X.1.U2.2300.Z01.E",
+        "fixture": "tests/fixtures/ecb/bsi_m2_recent.csv",
+        "date": "2026-09",
+        "value_as_published": "16505676.056411391",
+        "unit": "EUR millions",
+        "factor": 1
+      },
+      "scale_note": "both EUR millions; latest common month 2026-09",
+      "a_scaled": 16505676.056411391,
+      "b_scaled": 16505676.056411391,
+      "diff": 0.0,
+      "tolerance": 0.01,
+      "match": true,
+      "informative_only": false
+    },
+    {
+      "id": "fed_h41_vs_walcl",
+      "a": {
+        "source": "Federal Reserve H.4.1 table 5, Total assets",
+        "fixture": "tests/fixtures/fed/h41_current.htm",
+        "date": "2026-11-11",
+        "value_as_published": "6,758,867",
+        "unit": "Millions of dollars",
+        "factor": 1
+      },
+      "b": {
+        "source": "FRED WALCL",
+        "fixture": "tests/fixtures/fred/v2_rel20_walcl_recent.json",
+        "date": "2026-11-11",
+        "value_as_published": "6758867",
+        "unit": "Millions of U.S. Dollars",
+        "factor": 1
+      },
+      "scale_note": "both USD millions (thousands separators removed); Wednesday 2026-11-11",
+      "a_scaled": 6758867.0,
+      "b_scaled": 6758867.0,
+      "diff": 0.0,
+      "tolerance": 0.5,
+      "match": true,
+      "informative_only": false
+    },
+    {
+      "id": "fed_h6_vs_m2ns",
+      "a": {
+        "source": "Federal Reserve H.6 table 1, M2 not seasonally adjusted",
+        "fixture": "tests/fixtures/fed/h6_current_default.htm",
+        "date": "2026-09",
+        "value_as_published": "23,339.6",
+        "unit": "Billions of dollars",
+        "factor": 1
+      },
+      "b": {
+        "source": "FRED M2NS",
+        "fixture": "tests/fixtures/fred/v2_rel21_m2ns_recent.json",
+        "date": "2026-09",
+        "value_as_published": "23339.6",
+        "unit": "Billions of Dollars",
+        "factor": 1
+      },
+      "scale_note": "both USD billions (thousands separators removed); month 2026-09",
+      "a_scaled": 23339.6,
+      "b_scaled": 23339.6,
+      "diff": 0.0,
+      "tolerance": 0.05,
+      "match": true,
+      "informative_only": false
+    },
+    {
+      "id": "ecb_exr_vs_fred_dexuseu",
+      "a": {
+        "source": "ECB EXR.D.USD.EUR.SP00.A (ECB reference rate, 2.15 pm C.E.T.)",
+        "fixture": "tests/fixtures/ecb/exr_recent.csv",
+        "date": "2026-11-13",
+        "value_as_published": "1.1052",
+        "unit": "USD per EUR",
+        "factor": 1
+      },
+      "b": {
+        "source": "FRED DEXUSEU (H.10)",
+        "fixture": "tests/fixtures/fred/v2_rel17_dexuseu_recent_more2.json",
+        "date": "2026-11-13",
+        "value_as_published": "1.1034",
+        "unit": "U.S. Dollars to One Euro",
+        "factor": 1
+      },
+      "scale_note": "both USD per EUR; common date 2026-11-13",
+      "a_scaled": 1.1052,
+      "b_scaled": 1.1034,
+      "diff": 0.0018,
+      "tolerance": 0.0,
+      "match": null,
+      "informative_only": true,
+      "note": "informative only: different fixing times (ECB 2.15 pm C.E.T. as printed in the CSV; the H.10 time is not stated in the recorded H.10 page); the difference is recorded, no match is claimed"
+    }
+  ]
+}
