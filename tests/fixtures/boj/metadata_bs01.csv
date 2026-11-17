@@ -1,0 +1,46 @@
+STATUS,200
+MESSAGEID,M181000I
+MESSAGE,Successfully completed
+DATE,2026-11-14T4:38:03.790+09:00
+DB,BS01
+SERIES_CODE,NAME_OF_TIME_SERIES,UNIT,FREQUENCY,CATEGORY,LAYER1,LAYER2,LAYER3,LAYER4,LAYER5,START_OF_THE_TIME_SERIES,END_OF_THE_TIME_SERIES,LAST_UPDATE,NOTES
+,Bank of Japan Accounts,,,,1,0,0,0,0,,,,
+MABJMA1,Bank of Japan Accounts/Assets/Gold (a),100 million yen,MONTHLY,Bank of Japan Accounts,1,1,0,0,0,199804,202610,20261105,See note(a).
+MABJMA2,Bank of Japan Accounts/Assets/Cash (b),100 million yen,MONTHLY,Bank of Japan Accounts,1,2,0,0,0,199804,202610,20261105,See note(b).
+MABJMAA,Bank of Japan Accounts/Assets/Receivables under Resale Agreements (c),100 million yen,MONTHLY,Bank of Japan Accounts,1,3,0,0,0,200104,202610,20261105,See note(c).
+MABJMA4,(Discontinued) Bank of Japan Accounts/Assets/Bills Purchased (through July 2006) (d),100 million yen,MONTHLY,Bank of Japan Accounts,1,4,0,0,0,199804,200607,20251203,See note(d).
+MABJMA11,(Discontinued) Bank of Japan Accounts/Assets/Government Securities in Custody (through March 2001) (e),100 million yen,MONTHLY,Bank of Japan Accounts,1,5,0,0,0,199804,200103,20251203,See note(e).
+MABJMA5,Bank of Japan Accounts/Assets/Japanese Government Securities (f),100 million yen,MONTHLY,Bank of Japan Accounts,1,6,0,0,0,199804,202610,20261105,See note(f).
+MABJMA5A,Bank of Japan Accounts/Assets/Japanese Government Securities/Financing Bills Treasury Bills and Treasury Discount Bills (g),100 million yen,MONTHLY,Bank of Japan Accounts,1,7,0,0,0,200104,202610,20261105,See note(g).
+MABJMA51,(Discontinued) Bank of Japan Accounts/Assets/Japanese Government Securities/Financing Bills (through January 2009),100 million yen,MONTHLY,Bank of Japan Accounts,1,8,0,0,0,199804,200901,20251203,
+MABJMA5B,Bank of Japan Accounts/Assets/Japanese Government Securities/Japanese Government Bonds,100 million yen,MONTHLY,Bank of Japan Accounts,1,9,0,0,0,200104,202610,20261105,
+MABJMA001,(Discontinued) Bank of Japan Accounts/Assets/Commercial Papers (through December 2025) (h),100 million yen,MONTHLY,Bank of Japan Accounts,1,10,0,0,0,200902,202512,20260204,See note(h).
+MABJMA002,Bank of Japan Accounts/Assets/Corporate Bonds (i),100 million yen,MONTHLY,Bank of Japan Accounts,1,11,0,0,0,200903,202610,20261105,See note(i).
+MABJMAC,(Discontinued) Bank of Japan Accounts/Assets/Asset-backed Securities (through September 2006),100 million yen,MONTHLY,Bank of Japan Accounts,1,12,0,0,0,200307,200609,20251203,
+MABJMAB,(Discontinued) Bank of Japan Accounts/Assets/Pecuniary Trusts (Stocks Held as Trust Property) (through October 2025) (j),100 million yen,MONTHLY,Bank of Japan Accounts,1,13,0,0,0,200211,202510,20251203,See note(j).
+MABJMA003,Bank of Japan Accounts/Assets/Pecuniary Trusts (Index-Linked Exchange-Traded Funds Held as Trust Property) (k),100 million yen,MONTHLY,Bank of Japan Accounts,1,14,0,0,0,201012,202610,20261105,See note(k).
+MABJMA004,Bank of Japan Accounts/Assets/Pecuniary Trusts (Japan Real Estate Investment Trusts Held as Trust Property) (l),100 million yen,MONTHLY,Bank of Japan Accounts,1,15,0,0,0,201012,202610,20261105,See note(l).
+MABJMA@01,Bank of Japan Accounts/Assets/Loans and Discounts,100 million yen,MONTHLY,Bank of Japan Accounts,1,16,0,0,0,199804,202610,20261105,
+MABJMA31,Bank of Japan Accounts/Assets/Loans and Discounts/Bills Discounted,100 million yen,MONTHLY,Bank of Japan Accounts,1,17,0,0,0,199804,202610,20261105,
+MABJMA32,Bank of Japan Accounts/Assets/Loans and Discounts/Loans,100 million yen,MONTHLY,Bank of Japan Accounts,1,18,0,0,0,199804,202610,20261105,
+MABJMA325,Bank of Japan Accounts/Assets/Loans and Discounts/Loans/Loans by Funds-Supplying Operations against Pooled Collateral (m),100 million yen,MONTHLY,Bank of Japan Accounts,1,19,0,0,0,200606,202610,20261105,See note(m).
+MA030210171S@,Bank of Japan Accounts/Assets/Loans and Discounts/Loans/Loans Pursuant to Article 33 of the Bank of Japan Act (Excluding Loans by Funds-Supplying Operations against Pooled Collateral) (n),100 million yen,MONTHLY,Bank of Japan Accounts,1,20,0,0,0,199804,202610,20261109,See note(n).
+MABCLE38,Bank of Japan Accounts/Assets/Loans and Discounts/Loans/Loans Pursuant to Article 38 of the Bank of Japan Act,100 million yen,MONTHLY,Bank of Japan Accounts,1,21,0,0,0,199804,202610,20261111,
+MABJMA10,Bank of Japan Accounts/Assets/Loans and Discounts/Loans to the Deposit Insurance Corporation,100 million yen,MONTHLY,Bank of Japan Accounts,1,22,0,0,0,199804,202610,20261105,
+MABJMA12,Bank of Japan Accounts/Assets/Foreign Currency Assets (o),100 million yen,MONTHLY,Bank of Japan Accounts,1,23,0,0,0,199804,202610,20261105,See note(o).
+MABJMA7,Bank of Japan Accounts/Assets/Deposits with Agents (p),100 million yen,MONTHLY,Bank of Japan Accounts,1,24,0,0,0,199804,202610,20261105,See note(p).
+MABJMA13,(Discontinued) Bank of Japan Accounts/Assets/Cash Collateral for Japanese Government Securities Borrowed (through March 2003) (q),100 million yen,MONTHLY,Bank of Japan Accounts,1,25,0,0,0,199804,200303,20251203,See note(q).
+MABJMA8,Bank of Japan Accounts/Assets/Others (r),100 million yen,MONTHLY,Bank of Japan Accounts,1,26,0,0,0,199804,202610,20261105,See note(r).
+MABJMTA,"Bank of Japan Accounts/Assets/Total (Assets, or Liabilities and Net Assets) (s)",100 million yen,MONTHLY,Bank of Japan Accounts,1,27,0,0,0,199804,202610,20261105,See note(s).
+MABJML1,Bank of Japan Accounts/Liabilities and Net Assets/Banknotes,100 million yen,MONTHLY,Bank of Japan Accounts,1,28,0,0,0,199804,202610,20261105,
+MABJML11,Bank of Japan Accounts/Liabilities and Net Assets/Current Deposits,100 million yen,MONTHLY,Bank of Japan Accounts,1,29,0,0,0,199804,202610,20261105,
+MABJML4,Bank of Japan Accounts/Liabilities and Net Assets/Other Deposits (t),100 million yen,MONTHLY,Bank of Japan Accounts,1,30,0,0,0,199804,202610,20261105,See note(t).
+MABJML3,Bank of Japan Accounts/Liabilities and Net Assets/Deposits of the Government,100 million yen,MONTHLY,Bank of Japan Accounts,1,31,0,0,0,199804,202610,20261105,
+MABJML8,Bank of Japan Accounts/Liabilities and Net Assets/Payables under Repurchase Agreements (u),100 million yen,MONTHLY,Bank of Japan Accounts,1,32,0,0,0,200104,202610,20261105,See note(u).
+MABJML51,Bank of Japan Accounts/Liabilities and Net Assets/Bills Sold,100 million yen,MONTHLY,Bank of Japan Accounts,1,33,0,0,0,199804,202610,20261105,
+MABJML6,(Discontinued) Bank of Japan Accounts/Liabilities and Net Assets/Government Securities Borrowed (through March 2001) (v),100 million yen,MONTHLY,Bank of Japan Accounts,1,34,0,0,0,199804,200103,20251203,See note(v).
+MABJML5,Bank of Japan Accounts/Liabilities and Net Assets/Others (w),100 million yen,MONTHLY,Bank of Japan Accounts,1,35,0,0,0,199804,202610,20261105,See note(w).
+MABJML7,Bank of Japan Accounts/Liabilities and Net Assets/Provisions (x),100 million yen,MONTHLY,Bank of Japan Accounts,1,36,0,0,0,199804,202610,20261105,See note(x).
+MABJMC1,Bank of Japan Accounts/Liabilities and Net Assets/Capital,100 million yen,MONTHLY,Bank of Japan Accounts,1,37,0,0,0,199804,202610,20261105,
+MABJMC2,Bank of Japan Accounts/Liabilities and Net Assets/Legal and Special Reserves,100 million yen,MONTHLY,Bank of Japan Accounts,1,38,0,0,0,199804,202610,20261105,
+

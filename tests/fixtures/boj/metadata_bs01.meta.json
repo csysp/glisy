@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 7196,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "boj",
+  "fetched_utc": "2026-11-17T13:53:47Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache, no-store",
+    "content-encoding": "gzip",
+    "content-length": "1455",
+    "content-type": "text/csv; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 13:53:47 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "metadata_bs01",
+  "request_form_keys": [],
+  "sha256": "7931235dea8b431fc3a85e6abf5e9a49b190681e915f03c74d7789a9602031c2",
+  "status": 200,
+  "url": "https://www.stat-search.boj.or.jp/api/v1/getMetadata?format=csv&lang=en&db=BS01",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}
