@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 604,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "boj",
+  "fetched_utc": "2026-11-17T13:56:34Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache, no-store",
+    "content-encoding": "gzip",
+    "content-length": "446",
+    "content-type": "application/json; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 13:56:34 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "data_bs01_total_assets_first",
+  "request_form_keys": [],
+  "sha256": "eb3cd79a3408e85293cde0d2c0ebae335eba7fb924214928c6582ddb9d84866e",
+  "status": 200,
+  "url": "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=json&lang=en&db=BS01&code=MABJMTA&startDate=199804&endDate=199806",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

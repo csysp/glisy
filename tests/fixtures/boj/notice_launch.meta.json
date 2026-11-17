@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 36614,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "boj",
+  "fetched_utc": "2026-11-17T13:58:39Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "6019",
+    "content-type": "text/html;charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 13:58:39 GMT",
+    "etag": "\"246025\""
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "notice_launch",
+  "request_form_keys": [],
+  "sha256": "1c48b9491cbfc43d7b8100278ef6a432a9fcb4996a34795c06e2f396d7d0db68",
+  "status": 200,
+  "url": "https://www.boj.or.jp/en/statistics/outline/notice_2026/not260218a.htm",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 38764,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "boj",
+  "fetched_utc": "2026-11-17T13:59:06Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "6822",
+    "content-type": "text/html;charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 13:59:06 GMT",
+    "etag": "\"246025\""
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "boj_release_schedule_1",
+  "request_form_keys": [],
+  "sha256": "251da158e0c48fe95cd5dddc5a45861bf4921beb99f8f361bfb8ace1f85541b1",
+  "status": 200,
+  "url": "https://www.boj.or.jp/en/statistics/outline/index.htm",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

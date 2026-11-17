@@ -1,0 +1,29 @@
+{
+"STATUS":200,
+"MESSAGEID":"M181000I",
+"MESSAGE":"Successfully completed",
+"DATE":"2026-11-17T22:56:33.871+09:00",
+"PARAMETER":{
+"FORMAT":"JSON",
+"LANG":"EN",
+"DB":"BS01",
+"STARTDATE":"199804",
+"ENDDATE":"199806",
+"STARTPOSITION":""
+},
+"NEXTPOSITION":null,
+"RESULTSET":[
+{
+"SERIES_CODE":"MABJMTA",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Total (Assets, or Liabilities and Net Assets) (s)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[199804,199805,199806],
+"VALUES":[800652,771888,753964]
+}
+}
+]
+}

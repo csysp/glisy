@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 48500,
+  "client": "httpx 0.28.1",
+  "ext": "xlsx",
+  "family": "boj",
+  "fetched_utc": "2026-11-17T13:59:35Z",
+  "headers": {
+    "content-length": "48500",
+    "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "date": "Tue, 17 Nov 2026 13:59:35 GMT",
+    "etag": "\"w48500-1782363921641\"",
+    "last-modified": "Thu, 25 Jun 2026 05:05:21 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "boj_release_schedule_2",
+  "request_form_keys": [],
+  "sha256": "18653cf8a355935f43605ce716bc670e4fa28fb8c2b109bc654a222261429e87",
+  "status": 200,
+  "url": "https://www.boj.or.jp/en/statistics/outline/tkohyos.xlsx",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 12348,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "boj",
+  "fetched_utc": "2026-11-17T13:56:36Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache, no-store",
+    "content-encoding": "gzip",
+    "content-length": "1592",
+    "content-type": "application/json; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 13:56:36 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "layer_bs01",
+  "request_form_keys": [],
+  "sha256": "0aba963c472994ded4c36800e1d276845341b3295c22c0cc1084db70438d0aa6",
+  "status": 200,
+  "url": "https://www.stat-search.boj.or.jp/api/v1/getDataLayer?format=json&lang=en&db=BS01&frequency=M&layer=1&startDate=202609&endDate=202610",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

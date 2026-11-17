@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 122,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "boj",
+  "fetched_utc": "2026-11-17T13:56:37Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache, no-store",
+    "content-encoding": "gzip",
+    "content-type": "application/json; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 13:56:37 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fail_unknown_code",
+  "request_form_keys": [],
+  "sha256": "f50008e7a1dd6b5cac55d29c4745a7d463bf12c4edc39b65c9b7d1f2d0b636de",
+  "status": 400,
+  "url": "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=json&lang=en&db=BS01&code=NOSUCHCODE",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

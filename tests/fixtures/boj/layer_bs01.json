@@ -1,0 +1,479 @@
+{
+"STATUS":200,
+"MESSAGEID":"M181000I",
+"MESSAGE":"Successfully completed",
+"DATE":"2026-11-17T22:56:36.257+09:00",
+"PARAMETER":{
+"FORMAT":"JSON",
+"LANG":"EN",
+"DB":"BS01",
+"LAYER1":"1",
+"LAYER2":"",
+"LAYER3":"",
+"LAYER4":"",
+"LAYER5":"",
+"FREQUENCY":"M",
+"STARTDATE":"202609",
+"ENDDATE":"202610",
+"STARTPOSITION":""
+},
+"NEXTPOSITION":null,
+"RESULTSET":[
+{
+"SERIES_CODE":"MABJMA1",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Gold (a)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[4412,4412]
+}
+},
+{
+"SERIES_CODE":"MABJMA2",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Cash (b)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[4287,4356]
+}
+},
+{
+"SERIES_CODE":"MABJMAA",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Receivables under Resale Agreements (c)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[0,0]
+}
+},
+{
+"SERIES_CODE":"MABJMA4",
+"NAME_OF_TIME_SERIES":"(Discontinued) Bank of Japan Accounts/Assets/Bills Purchased (through July 2006) (d)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20251203,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[null,null]
+}
+},
+{
+"SERIES_CODE":"MABJMA11",
+"NAME_OF_TIME_SERIES":"(Discontinued) Bank of Japan Accounts/Assets/Government Securities in Custody (through March 2001) (e)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20251203,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[null,null]
+}
+},
+{
+"SERIES_CODE":"MABJMA5",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Japanese Government Securities (f)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[5040079,5052773]
+}
+},
+{
+"SERIES_CODE":"MABJMA5A",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Japanese Government Securities/Financing Bills Treasury Bills and Treasury Discount Bills (g)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[0,0]
+}
+},
+{
+"SERIES_CODE":"MABJMA51",
+"NAME_OF_TIME_SERIES":"(Discontinued) Bank of Japan Accounts/Assets/Japanese Government Securities/Financing Bills (through January 2009)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20251203,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[null,null]
+}
+},
+{
+"SERIES_CODE":"MABJMA5B",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Japanese Government Securities/Japanese Government Bonds",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[5040079,5052773]
+}
+},
+{
+"SERIES_CODE":"MABJMA001",
+"NAME_OF_TIME_SERIES":"(Discontinued) Bank of Japan Accounts/Assets/Commercial Papers (through December 2025) (h)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20260204,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[null,null]
+}
+},
+{
+"SERIES_CODE":"MABJMA002",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Corporate Bonds (i)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[10703,9388]
+}
+},
+{
+"SERIES_CODE":"MABJMAC",
+"NAME_OF_TIME_SERIES":"(Discontinued) Bank of Japan Accounts/Assets/Asset-backed Securities (through September 2006)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20251203,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[null,null]
+}
+},
+{
+"SERIES_CODE":"MABJMAB",
+"NAME_OF_TIME_SERIES":"(Discontinued) Bank of Japan Accounts/Assets/Pecuniary Trusts (Stocks Held as Trust Property) (through October 2025) (j)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20251203,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[null,null]
+}
+},
+{
+"SERIES_CODE":"MABJMA003",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Pecuniary Trusts (Index-Linked Exchange-Traded Funds Held as Trust Property) (k)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[369557,369278]
+}
+},
+{
+"SERIES_CODE":"MABJMA004",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Pecuniary Trusts (Japan Real Estate Investment Trusts Held as Trust Property) (l)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[6505,6500]
+}
+},
+{
+"SERIES_CODE":"MABJMA@01",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Loans and Discounts",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[684158,684162]
+}
+},
+{
+"SERIES_CODE":"MABJMA31",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Loans and Discounts/Bills Discounted",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[0,0]
+}
+},
+{
+"SERIES_CODE":"MABJMA32",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Loans and Discounts/Loans",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[684158,684162]
+}
+},
+{
+"SERIES_CODE":"MABJMA325",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Loans and Discounts/Loans/Loans by Funds-Supplying Operations against Pooled Collateral (m)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[684158,684162]
+}
+},
+{
+"SERIES_CODE":"MA030210171S@",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Loans and Discounts/Loans/Loans Pursuant to Article 33 of the Bank of Japan Act (Excluding Loans by Funds-Supplying Operations against Pooled Collateral) (n)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261109,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[0,0]
+}
+},
+{
+"SERIES_CODE":"MABCLE38",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Loans and Discounts/Loans/Loans Pursuant to Article 38 of the Bank of Japan Act",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261111,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[0,0]
+}
+},
+{
+"SERIES_CODE":"MABJMA10",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Loans and Discounts/Loans to the Deposit Insurance Corporation",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[0,0]
+}
+},
+{
+"SERIES_CODE":"MABJMA12",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Foreign Currency Assets (o)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[120146,120573]
+}
+},
+{
+"SERIES_CODE":"MABJMA7",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Deposits with Agents (p)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[55,50]
+}
+},
+{
+"SERIES_CODE":"MABJMA13",
+"NAME_OF_TIME_SERIES":"(Discontinued) Bank of Japan Accounts/Assets/Cash Collateral for Japanese Government Securities Borrowed (through March 2003) (q)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20251203,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[null,null]
+}
+},
+{
+"SERIES_CODE":"MABJMA8",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Others (r)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[10347,10386]
+}
+},
+{
+"SERIES_CODE":"MABJMTA",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Assets/Total (Assets, or Liabilities and Net Assets) (s)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[6250253,6261882]
+}
+},
+{
+"SERIES_CODE":"MABJML1",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Liabilities and Net Assets/Banknotes",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[1142474,1141843]
+}
+},
+{
+"SERIES_CODE":"MABJML11",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Liabilities and Net Assets/Current Deposits",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[4165953,4184553]
+}
+},
+{
+"SERIES_CODE":"MABJML4",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Liabilities and Net Assets/Other Deposits (t)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[452633,432310]
+}
+},
+{
+"SERIES_CODE":"MABJML3",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Liabilities and Net Assets/Deposits of the Government",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[52367,32333]
+}
+},
+{
+"SERIES_CODE":"MABJML8",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Liabilities and Net Assets/Payables under Repurchase Agreements (u)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[276642,310090]
+}
+},
+{
+"SERIES_CODE":"MABJML51",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Liabilities and Net Assets/Bills Sold",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[0,0]
+}
+},
+{
+"SERIES_CODE":"MABJML6",
+"NAME_OF_TIME_SERIES":"(Discontinued) Bank of Japan Accounts/Liabilities and Net Assets/Government Securities Borrowed (through March 2001) (v)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20251203,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[null,null]
+}
+},
+{
+"SERIES_CODE":"MABJML5",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Liabilities and Net Assets/Others (w)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[11893,12460]
+}
+},
+{
+"SERIES_CODE":"MABJML7",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Liabilities and Net Assets/Provisions (x)",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[109566,109566]
+}
+},
+{
+"SERIES_CODE":"MABJMC1",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Liabilities and Net Assets/Capital",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[1,1]
+}
+},
+{
+"SERIES_CODE":"MABJMC2",
+"NAME_OF_TIME_SERIES":"Bank of Japan Accounts/Liabilities and Net Assets/Legal and Special Reserves",
+"UNIT":"100 million yen",
+"FREQUENCY":"MONTHLY",
+"CATEGORY":"Bank of Japan Accounts",
+"LAST_UPDATE":20261105,
+"VALUES":{
+"SURVEY_DATES":[202609,202610],
+"VALUES":[38722,38722]
+}
+}
+]
+}
