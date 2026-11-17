@@ -174,7 +174,34 @@ def test_series_page_facts_are_reparsed_from_the_fixtures():
             assert record[key] == parsed[key], f"{series} {key}"
             assert parsed[key], f"{series} {key} empty"
         assert record["latest_observation"] == parsed["latest_observation"]
-    assert len(list((ROOT / "tests/fixtures/fred").glob("series_page_*.meta.json"))) == 8
+    # the eight pages above plus the Japan M2 page recorded for the owner's G1 answer on K25
+    assert len(list((ROOT / "tests/fixtures/fred").glob("series_page_*.meta.json"))) == 9
+
+
+def test_japan_m2_fred_mirror_facts_match_their_fixtures():
+    """K25 (owner, G1): MYAGM2JPM189S facts are re-derived from the stored fixtures."""
+    import probe_fred
+
+    series = fact("fred", "jp_m2_fred_series")
+    rows = fixture_bytes(series["fixture"]).decode("utf-8").strip().splitlines()
+    assert rows[0].split(",") == series["header"] == ["observation_date", "MYAGM2JPM189S"]
+    data = [row.split(",") for row in rows[1:]]
+    assert series["row_count"] == len(data)
+    assert (series["first_date"], series["first_value"]) == tuple(data[0])
+    assert (series["last_date"], series["last_value"]) == tuple(data[-1])
+    page = fact("fred", "myagm2jpm189s_series_page")
+    parsed = probe_fred.parse_series_page(fixture_bytes(page["fixture"]))
+    for key in ("units_line", "frequency_line", "updated", "next_release_date", "release_name", "source"):
+        assert page[key] == parsed[key], key
+    assert page["latest_observation"] == parsed["latest_observation"]
+    compare = fact("fred", "jp_m2_fred_vs_boj_2003_04")
+    by_date = {date: value for date, value in data}
+    assert compare["fred_value_yen"] == by_date["2003-04-01"]
+    boj_rows = fixture_bytes(compare["compared_fixture"]).decode("utf-8").splitlines()
+    boj = [r.split(",")[7] for r in boj_rows if r.startswith("MAM1NAM2M2MO,") and r.split(",")[6] == "200304"]
+    assert boj == [compare["boj_value_100_million_yen"]]
+    assert int(compare["boj_value_yen"]) == int(boj[0]) * 100_000_000
+    assert compare["ratio"] == int(compare["fred_value_yen"]) / int(compare["boj_value_yen"])
 
 
 def test_key_free_csv_facts_match_their_fixtures():
