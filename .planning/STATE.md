@@ -28,9 +28,9 @@ See: .planning/PROJECT.md (updated 2026-11-16)
 ## Current Position
 
 Phase: 01 (Source smoke tests (brief phase 0)) — EXECUTING
-Plan: 1 of 10
-Status: Executing Phase 01
-Last activity: 2026-11-17 — Phase 01 execution started
+Plan: 10 of 10 done (G1 approved 2026-11-17 with deferrals, see docs/DECISIONS.md K34)
+Status: G1 passed; closing Phase 1 (K33 follow-up investigation, then verifier). Phase 2 not started
+Last activity: 2026-11-17 — G1 answered and recorded (K25, K28, K29 decided; K24, K26, K27, K30-K32 deferred to Phase 2; K33 open)
 
 Progress: [██████████] 100%
 
