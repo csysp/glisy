@@ -220,3 +220,129 @@ def test_failure_fixture_has_the_recorded_status(repo_root, evidence, fixtures_d
     body = (repo_root / record["fixture"]).read_bytes().decode("utf-8", errors="replace")
     assert body.startswith(record["body_start"])
     assert len(record["body_start"]) <= 120
+
+
+# -- revision behaviour -------------------------------------------------------------------
+
+
+def test_include_history_fact_matches_the_two_fixtures(repo_root, evidence):
+    record = fact(evidence, "include_history_serves_versions")
+    counts = {}
+    for path in record["fixtures"]:
+        rows = parse_sdmx_csv((repo_root / path).read_bytes())
+        assert rows, path
+        for row in rows:
+            counts[row["TIME_PERIOD"]] = counts.get(row["TIME_PERIOD"], 0) + 1
+    assert record["serves_versions"] is any(n > 1 for n in counts.values())
+    for info in record["per_fixture"].values():
+        for attrs in info["version_attributes"]:
+            assert attrs["time_period"] in counts
+    # the periods tested are the oldest and latest the updatedAfter call returned
+    updated = fact(evidence, "bsi_m2_updated_after")
+    assert record["tested_period_old"] == updated["earliest_period"]
+    assert record["tested_period_latest"] == updated["latest_period"]
+
+
+def test_include_history_version_attributes_are_in_the_fixtures(repo_root, evidence):
+    record = fact(evidence, "include_history_serves_versions")
+    for path in record["fixtures"]:
+        rows = parse_sdmx_csv((repo_root / path).read_bytes())
+        label = "old" if path.endswith("_old.csv") else "latest"
+        recorded = record["per_fixture"][label]["version_attributes"]
+        assert recorded == [
+            {
+                "time_period": r["TIME_PERIOD"],
+                "ACTION": r.get("ACTION"),
+                "VALID_FROM": r.get("VALID_FROM"),
+                "VALID_TO": r.get("VALID_TO"),
+                "OBS_STATUS": r.get("OBS_STATUS"),
+            }
+            for r in rows
+        ]
+
+
+def test_updated_after_counts_equal_the_fixture_row_count(repo_root, evidence):
+    record = fact(evidence, "bsi_m2_updated_after")
+    rows = rows_of(repo_root, record)
+    periods = sorted({r["TIME_PERIOD"] for r in rows})
+    assert record["observations"] == len(rows)
+    assert record["earliest_period"] == periods[0]
+    assert record["latest_period"] == periods[-1]
+    assert record["value_as_published"] == rows[-1]["OBS_VALUE"]
+
+
+def test_ilm_updated_after_periods_and_fridays(repo_root, evidence):
+    record = fact(evidence, "ilm_updated_after")
+    rows = rows_of(repo_root, record)
+    assert record["periods"] == [r["TIME_PERIOD"] for r in rows]
+    assert record["fridays"] == [iso_week_friday(p) for p in record["periods"]]
+
+
+# -- release calendar and statement timing ------------------------------------------------
+
+
+def test_calendar_oct_2026_date_time_text_is_in_the_page(repo_root, evidence):
+    from probe_ecb import calendar_entries, page_text
+
+    record = fact(evidence, "ecb_calendar_oct2026")
+    raw = (repo_root / record["fixture"]).read_bytes().decode("utf-8")
+    assert f"{record['date_text']} {record['time_text']}" in raw
+    assert "Reference period: Oct-2026" in raw
+    entry = next(e for e in calendar_entries(page_text(raw.encode("utf-8"))) if e["reference_period"] == "Oct-2026")
+    assert (entry["date"], entry["time"]) == (record["date_text"], record["time_text"])
+    assert record["printed_text"] == entry["printed"]
+    # whether a zone is printed is read from the printed line, not assumed
+    assert record["zone_printed"] is any(z in entry["printed"] for z in ("CET", "CEST", "C.E.T"))
+
+
+def test_calendar_next_scheduled_dates_are_in_the_page(repo_root, evidence):
+    record = fact(evidence, "ecb_calendar_oct2026")
+    raw = (repo_root / record["fixture"]).read_bytes().decode("utf-8")
+    assert record["next_scheduled"]
+    for item in record["next_scheduled"]:
+        assert f"{item['date']} {item['time']}" in raw
+        assert f"Reference period: {item['reference_period']}" in raw
+
+
+def test_wfs_rule_is_in_the_page_and_the_derived_dates_follow_it(repo_root, evidence):
+    import datetime as dt
+
+    record = fact(evidence, "ecb_wfs_publication")
+    assert record["status"] == 200
+    raw = (repo_root / record["fixture"]).read_bytes().decode("utf-8")
+    assert record["value_as_published"] in raw
+    assert "published on a Tuesday" in record["rule_text"]
+    for item in record["derived_latest_two"]:
+        friday = dt.date.fromisoformat(item["reporting_friday"])
+        assert friday.weekday() == 4
+        assert item["derived"] is True
+        assert dt.date.fromisoformat(item["publication_by_rule"]) - friday == dt.timedelta(days=4)
+    for exc in record["exceptions"]:
+        assert exc["reporting_date"] in raw and exc["publication_date"] in raw
+
+
+def test_wfs_old_path_redirect_is_recorded(fixtures_dir):
+    import json
+
+    old = json.loads((fixtures_dir / "wfs_index.meta.json").read_text(encoding="utf-8"))
+    new = json.loads((fixtures_dir / "wfs_index_moved.meta.json").read_text(encoding="utf-8"))
+    assert old["status"] in (301, 302, 307, 308)
+    assert old["headers"]["location"] == new["url"]
+    assert new["status"] == 200
+
+
+def test_release_lags_recompute_from_the_fixtures(repo_root, evidence):
+    import datetime as dt
+
+    from probe_ecb import period_end
+
+    record = fact(evidence, "ecb_release_lags")
+    today = dt.date.fromisoformat(record["today_utc"])
+    m2 = parse_sdmx_csv((repo_root / "tests/fixtures/ecb/bsi_m2_recent.csv").read_bytes())[-1]
+    ilm = parse_sdmx_csv((repo_root / "tests/fixtures/ecb/ilm_recent.csv").read_bytes())[-1]
+    assert record["m2_latest_period"] == m2["TIME_PERIOD"]
+    assert record["m2_obs_status"] == m2["OBS_STATUS"]
+    assert record["m2_days_since_period_end"] == (today - period_end(m2["TIME_PERIOD"])).days
+    assert record["ilm_latest_friday"] == iso_week_friday(ilm["TIME_PERIOD"])
+    friday = dt.date.fromisoformat(record["ilm_latest_friday"])
+    assert record["ilm_days_since_friday"] == (today - friday).days

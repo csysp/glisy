@@ -23,6 +23,7 @@ import datetime as dt
 import io
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # Scripts run with ``python -I``, which drops the script directory from sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -477,6 +478,322 @@ def part_data() -> int:
     return 1 if bad else 0
 
 
+# -- part: revisions -------------------------------------------------------------
+
+CALENDAR_URL = "https://www.ecb.europa.eu/press/calendars/statscal/mfm/html/stprmp.en.html"
+WFS_URL = "https://www.ecb.europa.eu/press/pr/wfs/html/index.en.html"
+VERSION_MARKERS = ("VERSION", "VALID", "REVIS", "UPDATE", "TIMESTAMP", "LAST")
+M2_UPDATED_AFTER = "2026-10-01T00%3A00%3A00Z"
+ILM_UPDATED_AFTER = "2026-11-01T00%3A00%3A00Z"
+
+
+def page_text(raw: bytes) -> str:
+    """Visible text of an HTML page: tags dropped, entities decoded, spaces collapsed.
+
+    The page is data. Nothing in it is executed or followed.
+    """
+    import html as html_lib
+    import re
+
+    text = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", raw.decode("utf-8", errors="replace"))
+    text = re.sub(r"(?s)<[^>]+>", " ", text)
+    return re.sub(r"\s+", " ", html_lib.unescape(text)).strip()
+
+
+def calendar_entries(text: str) -> list[dict]:
+    """Release entries ``dd/mm/yyyy [hh:mm [zone]] ... Reference period: Mon-yyyy``."""
+    import re
+
+    pattern = re.compile(
+        r"(?P<date>\d{2}/\d{2}/\d{4})\s+(?:(?P<time>\d{1,2}:\d{2})\s+)?"
+        r"(?P<what>.{0,200}?)\s*Reference period:\s*(?P<ref>[A-Za-z]{3}-\d{4})"
+    )
+    return [
+        {
+            "date": m["date"],
+            "time": m["time"],
+            "what": m["what"],
+            "reference_period": m["ref"],
+            "printed": m.group(0),
+        }
+        for m in pattern.finditer(text)
+    ]
+
+
+def period_end(period: str) -> dt.date:
+    """Last calendar day of an ECB monthly period ``YYYY-MM``."""
+    year, month = int(period[:4]), int(period[5:7])
+    first_of_next = dt.date(year + (month == 12), month % 12 + 1, 1)
+    return first_of_next - dt.timedelta(days=1)
+
+
+def wfs_rule(text: str) -> str | None:
+    """The sentence that states when the weekly statement is published."""
+    import re
+
+    m = re.search(r"The weekly financial statements of the Eurosystem are published on[^.]*\.", text)
+    return m.group(0) if m else None
+
+
+def wfs_exceptions(text: str) -> list[dict]:
+    """Rows of the 'publication dates that differ from the general rule' table."""
+    import re
+
+    row = re.compile(
+        r"(?P<status>[A-Z]{3})\s+Week (?P<week>\d+)\s+(?P<reporting>\d{1,2} [A-Z][a-z]+ \d{4})\s+"
+        r"(?P<published>\d{1,2} [A-Z][a-z]+ \d{4})\s+(?P<weekday>[A-Z][a-z]+day)"
+    )
+    return [
+        {
+            "status": m["status"],
+            "week": int(m["week"]),
+            "reporting_date": m["reporting"],
+            "publication_date": m["published"],
+            "weekday": m["weekday"],
+        }
+        for m in row.finditer(text)
+    ]
+
+
+def recent_fridays(today: dt.date, count: int) -> list[dt.date]:
+    """The ``count`` most recent Fridays on or before ``today``, oldest first."""
+    last = today - dt.timedelta(days=(today.weekday() - 4) % 7)
+    return [last - dt.timedelta(days=7 * i) for i in reversed(range(count))]
+
+
+def _rows_per_period(rows: list[dict]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for row in rows:
+        counts[row["TIME_PERIOD"]] = counts.get(row["TIME_PERIOD"], 0) + 1
+    return counts
+
+
+def part_revisions() -> int:
+    bad = 0
+    today = dt.datetime.now(dt.timezone.utc).date()
+    with recorder.Recorder("ecb") as rec:
+        # 1. which observations did the latest release touch?
+        upd = rec.fetch(
+            "bsi_m2_updated_after",
+            f"{DATA}{M2_KEY}?updatedAfter={M2_UPDATED_AFTER}&format=csvdata",
+            "csv",
+        )
+        upd_rows = parse_sdmx_csv(upd.body) if upd.status == 200 else []
+        if not upd_rows:
+            print(f"bsi_m2_updated_after: HTTP {upd.status}, {len(upd_rows)} rows")
+            return 1
+        periods = sorted({r["TIME_PERIOD"] for r in upd_rows})
+        rec.fact(
+            "bsi_m2_updated_after",
+            statement=(
+                "Observations the M2 series returns when asked for those updated "
+                "after 2026-10-01T00:00:00Z: the span the latest release touched"
+            ),
+            fixture=upd.fixture,
+            value_as_published=upd_rows[-1]["OBS_VALUE"],
+            updated_after="2026-10-01T00:00:00Z",
+            observations=len(upd_rows),
+            earliest_period=periods[0],
+            latest_period=periods[-1],
+            statuses=_distinct(upd_rows, "OBS_STATUS"),
+        )
+        print(f"M2 updatedAfter: {len(upd_rows)} obs, {periods[0]} to {periods[-1]}")
+
+        # 2. includeHistory on the oldest period the update touched (it was revised)
+        oldest, latest = periods[0], periods[-1]
+        hist = {}
+        for label, period in (("old", oldest), ("latest", latest)):
+            hist[label] = rec.fetch(
+                f"bsi_m2_include_history_{label}",
+                f"{DATA}{M2_KEY}?includeHistory=true&startPeriod={period}&endPeriod={period}&format=csvdata",
+                "csv",
+            )
+        per_label, extra_columns = {}, {}
+        for label, result in hist.items():
+            rows = parse_sdmx_csv(result.body) if result.status == 200 else []
+            per_label[label] = {
+                "status": result.status,
+                "rows_per_period": _rows_per_period(rows),
+                # version-like attributes exactly as printed, one entry per row
+                "version_attributes": [
+                    {
+                        "time_period": r["TIME_PERIOD"],
+                        "ACTION": r.get("ACTION"),
+                        "VALID_FROM": r.get("VALID_FROM"),
+                        "VALID_TO": r.get("VALID_TO"),
+                        "OBS_STATUS": r.get("OBS_STATUS"),
+                    }
+                    for r in rows
+                ],
+            }
+            extra_columns[label] = [
+                c for c in (rows[0] if rows else {}) if any(m in c.upper() for m in VERSION_MARKERS)
+            ]
+        serves = any(
+            n > 1 for info in per_label.values() for n in info["rows_per_period"].values()
+        )
+        statement = (
+            "includeHistory=true returned more than one row for a period"
+            if serves
+            else (
+                "includeHistory=true returned one row per period, also for the oldest "
+                "observation the updatedAfter call showed as revised; no earlier "
+                "version was served. ECB vintages start at first fetch, as the report "
+                "assumes. The current version carries ACTION, VALID_FROM and VALID_TO "
+                "attributes (see per_fixture.version_attributes)"
+            )
+        )
+        rec.fact(
+            "include_history_serves_versions",
+            statement=statement,
+            fixture=hist["old"].fixture,
+            tested_period_old=oldest,
+            tested_period_latest=latest,
+            fixtures=[hist["old"].fixture, hist["latest"].fixture],
+            per_fixture=per_label,
+            version_like_columns=extra_columns,
+            serves_versions=serves,
+        )
+        print(f"includeHistory: {per_label} serves_versions={serves}")
+
+        # 3. weekly assets updatedAfter
+        ilm_upd = rec.fetch(
+            "ilm_updated_after",
+            f"{DATA}{ILM_KEY}?updatedAfter={ILM_UPDATED_AFTER}&format=csvdata",
+            "csv",
+        )
+        if ilm_upd.status == 200:
+            rows = parse_sdmx_csv(ilm_upd.body)
+            rec.fact(
+                "ilm_updated_after",
+                statement=(
+                    "Weeks the Eurosystem assets series returns for updatedAfter "
+                    "2026-11-01T00:00:00Z"
+                ),
+                fixture=ilm_upd.fixture,
+                value_as_published=rows[-1]["OBS_VALUE"] if rows else None,
+                updated_after="2026-11-01T00:00:00Z",
+                periods=[r["TIME_PERIOD"] for r in rows],
+                fridays=[iso_week_friday(r["TIME_PERIOD"]) for r in rows],
+            )
+        else:
+            print(f"ilm_updated_after: HTTP {ilm_upd.status}")
+            bad += 1
+
+        # 4. monetary developments release calendar (D-19)
+        cal = rec.fetch("calendar_mfm", CALENDAR_URL, "html")
+        if cal.status == 200:
+            text = page_text(cal.body)
+            entries = calendar_entries(text)
+            oct26 = next((e for e in entries if e["reference_period"] == "Oct-2026"), None)
+            if oct26 is None:
+                print("calendar_mfm: no Oct-2026 entry found")
+                bad += 1
+            else:
+                rec.fact(
+                    "ecb_calendar_oct2026",
+                    statement=(
+                        "Release date and time the ECB calendar prints for the monetary "
+                        "developments release with reference period Oct-2026"
+                    ),
+                    fixture=cal.fixture,
+                    value_as_published=oct26["date"],
+                    date_text=oct26["date"],
+                    time_text=oct26["time"],
+                    printed_text=oct26["printed"],
+                    zone_printed=any(z in oct26["printed"] for z in ("CET", "CEST", "C.E.T")),
+                    next_scheduled=[
+                        {"date": e["date"], "time": e["time"], "reference_period": e["reference_period"]}
+                        for e in entries
+                    ],
+                )
+                print(f"calendar Oct-2026: {oct26['printed']!r}")
+        else:
+            print(f"calendar_mfm: HTTP {cal.status}")
+            bad += 1
+
+        # 5. weekly financial statement publication timing
+        wfs = rec.fetch("wfs_index", WFS_URL, "html")
+        if wfs.status in (301, 302, 307, 308):
+            # The old path moved. Follow the Location once, but only within the ECB
+            # press section of the same host: a redirect target is data, not a command.
+            target = urlsplit(wfs.headers.get("location") or "")
+            if target.hostname == "www.ecb.europa.eu" and target.path.startswith("/press/"):
+                print(f"wfs_index: HTTP {wfs.status}, following once to {target.path}")
+                wfs = rec.fetch("wfs_index_moved", wfs.headers["location"], "html")
+        if wfs.status == 200:
+            wtext = page_text(wfs.body)
+            rule = wfs_rule(wtext)
+            exceptions = wfs_exceptions(wtext)
+            # Derived by the rule, not printed on the page: which Tuesdays follow the
+            # two most recent Fridays on or before today.
+            fridays = recent_fridays(today, 2)
+            rec.fact(
+                "ecb_wfs_publication",
+                statement=(
+                    "The ECB page states the weekly Eurosystem financial statement is "
+                    "published on a Tuesday and relates to the preceding Friday, with "
+                    "listed exceptions; the page lists no individual statements, so the "
+                    "latest two reporting dates and their publication dates are derived "
+                    "by the stated rule and checked against the exceptions table"
+                ),
+                fixture=wfs.fixture,
+                value_as_published=rule,
+                status=wfs.status,
+                page_url=wfs.url,
+                rule_text=rule,
+                exceptions=exceptions,
+                derived_latest_two=[
+                    {
+                        "reporting_friday": f.isoformat(),
+                        "publication_by_rule": (f + dt.timedelta(days=4)).isoformat(),
+                        "in_exceptions_table": any(
+                            e["reporting_date"] == f.strftime("%-d %B %Y") for e in exceptions
+                        ),
+                        "derived": True,
+                    }
+                    for f in fridays
+                ],
+                today_utc=today.isoformat(),
+                today_weekday=today.strftime("%A"),
+            )
+        else:
+            rec.fact(
+                "ecb_wfs_publication",
+                statement=(
+                    f"Weekly financial statement index page returned HTTP {wfs.status}; the "
+                    "publication weekday comes from the FRED mirror's update time instead "
+                    "(ECBASSETSW series page, recorded by plan 01-02 and joined in plan 01-07)"
+                ),
+                fixture=wfs.fixture,
+                status=wfs.status,
+            )
+        print(f"wfs_index: HTTP {wfs.status}")
+
+        # 6. release lags against today's UTC date
+        m2_rows = parse_sdmx_csv(Path("tests/fixtures/ecb/bsi_m2_recent.csv").read_bytes())
+        ilm_rows = parse_sdmx_csv(Path("tests/fixtures/ecb/ilm_recent.csv").read_bytes())
+        m2_last, ilm_last = m2_rows[-1], ilm_rows[-1]
+        ilm_friday = dt.date.fromisoformat(iso_week_friday(ilm_last["TIME_PERIOD"]))
+        rec.fact(
+            "ecb_release_lags",
+            statement=(
+                "Age of the latest M2 month and the latest Eurosystem assets Friday "
+                "against today's UTC date, from the recorded fixtures"
+            ),
+            fixture="tests/fixtures/ecb/bsi_m2_recent.csv",
+            value_as_published=m2_last["OBS_VALUE"],
+            today_utc=today.isoformat(),
+            m2_latest_period=m2_last["TIME_PERIOD"],
+            m2_obs_status=m2_last.get("OBS_STATUS"),
+            m2_days_since_period_end=(today - period_end(m2_last["TIME_PERIOD"])).days,
+            ilm_latest_period=ilm_last["TIME_PERIOD"],
+            ilm_latest_friday=ilm_friday.isoformat(),
+            ilm_days_since_friday=(today - ilm_friday).days,
+        )
+    return 1 if bad else 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -488,6 +805,8 @@ def main(argv=None) -> int:
         status = part_tracer() or status
     if args.part in ("data", "all"):
         status = part_data() or status
+    if args.part in ("revisions", "all"):
+        status = part_revisions() or status
     return status
 
 

@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 106491,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "ecb",
+  "fetched_utc": "2026-11-17T14:15:31Z",
+  "headers": {
+    "cache-control": "max-age=60",
+    "content-encoding": "gzip",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 14:15:31 GMT",
+    "etag": "\"myra-45f7077c\""
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "wfs_index_moved",
+  "request_form_keys": [],
+  "sha256": "f8365d0625d5aed9516c4f6df93dadc889a5cc2ee5db546a5d00576f34a8a42b",
+  "status": 200,
+  "url": "https://www.ecb.europa.eu/press/annual-reports-financial-statements/wfs/html/index.en.html",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

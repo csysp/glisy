@@ -1,0 +1,3 @@
+# ECB family allowlist (plan 01-03). Publisher-authored text in fixture bodies only.
+tests/fixtures/ecb/calendar_mfm.html	token32	47115a4199423a9cf0ff5ec5edee747d70e1bce70e56af1067a224fccf0234f2	32-hex cache-busting query value on the ECB social-default.jpg image URL in the page head (publisher-authored, not a credential)
+tests/fixtures/ecb/wfs_index_moved.html	token32	8cdb5b355bc43051bac4a09720dd5a4dbf96602921bfc5ec814bdbced202b404	32-hex cache-busting query value on the ECB social-default.jpg image URL in the page head (publisher-authored, not a credential)
