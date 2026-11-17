@@ -22,7 +22,7 @@ without the per-input ``agg.<input id>`` columns, which come from the methodolog
     z1 z2 z3 med1.. mad1.. mad_zero1..   pillar z at t and its window yardstick
     C medC madC Z mad_zeroC               composite at t and its yardstick
     score sub1 sub2 sub3 band display     headline, pillar sub-scores, band, one decimal
-    official                              score exists and period >= calendar.first_print
+    official                              score exists, period >= calendar.first_print and not in calendar.warmup_months
     C_<v> medC_<v> madC_<v> Z_<v> score_<v> band_<v>   each weights.variants entry
     weight_sensitive                      the base and variant bands are not all equal
 """
@@ -223,7 +223,8 @@ def compute_monthly(
     cols["band"] = [stages.band_of(s, edges, names) for s in score]
     cols["display"] = [stages.display_score(s) for s in score]
     first_print = stages.to_period(params["calendar"]["first_print"])
-    cols["official"] = np.array([p >= first_print for p in index], dtype=bool) & ~np.isnan(score)
+    warmup = {stages.to_period(m) for m in params["calendar"].get("warmup_months", [])}
+    cols["official"] = np.array([p >= first_print and p not in warmup for p in index], dtype=bool) & ~np.isnan(score)
 
     for name in variants:
         two = res["two"][name]
