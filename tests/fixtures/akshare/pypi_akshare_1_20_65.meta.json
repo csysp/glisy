@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 19593,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "akshare",
+  "fetched_utc": "2026-11-17T14:02:41Z",
+  "headers": {
+    "cache-control": "max-age=900, public",
+    "content-encoding": "gzip",
+    "content-length": "7997",
+    "content-type": "application/json",
+    "date": "Tue, 17 Nov 2026 14:02:41 GMT",
+    "etag": "\"v3EaMBg2lxJ8Ux8oXiaw6A\""
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "pypi_akshare_1_20_65",
+  "request_form_keys": [],
+  "sha256": "426b95ceca9ef71da417aaf8c4d3116d9589b2ee7b6a2780f87205c555b5aba0",
+  "status": 200,
+  "url": "https://pypi.org/pypi/akshare/1.20.65/json",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}
