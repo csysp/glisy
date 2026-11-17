@@ -1,0 +1,43 @@
+{
+  "contract": "1.0.0",
+  "flavor": "core",
+  "milestone": "v1.0",
+  "phases": [
+    {
+      "number": "1",
+      "name": "Source smoke tests (brief phase 0)",
+      "status": "in_progress"
+    },
+    {
+      "number": "2",
+      "name": "Notebook prototype (brief phase 1)",
+      "status": "pending"
+    },
+    {
+      "number": "3",
+      "name": "Validation (brief phase 2)",
+      "status": "pending"
+    },
+    {
+      "number": "4",
+      "name": "Core service (brief phase 3)",
+      "status": "pending"
+    },
+    {
+      "number": "5",
+      "name": "Interfaces and packaging (brief phase 4)",
+      "status": "pending"
+    },
+    {
+      "number": "6",
+      "name": "Parallel run (brief phase 5)",
+      "status": "pending"
+    }
+  ],
+  "next": {
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step",
+    "reason": "Phase 1 of 6 · executing"
+  },
+  "updated_at": "2026-11-17T01:18:57.931Z"
+}
