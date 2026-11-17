@@ -1,0 +1,20 @@
+[project]
+name = "gli-phase0-research"
+version = "0.0.0"
+description = "Brief phase 0 smoke-test tooling (recorder, scrub check, probes). Not the gli service package."
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+research = [
+    "httpx==0.28.1",
+    "httpx2==2.16.2",
+    "pytest==9.2.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["research/phase0/tests"]
+pythonpath = ["research/phase0"]
