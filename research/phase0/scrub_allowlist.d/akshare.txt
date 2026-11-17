@@ -1,0 +1,4 @@
+# Per-family scrub allowlist for fixture family 'akshare' (D-12).
+# Format: <path>\t<pattern>\t<sha256 of matched bytes>\t<reason>
+tests/fixtures/akshare/pypi_akshare_1_20_65.json	token32	834cfd9d8ea9467d77b853b6d509bd08fd4b3c11b679c01894c8f1509bd928f5	md5 file digest published in the PyPI release JSON for the akshare files, not a credential
+tests/fixtures/akshare/pypi_akshare_1_20_65.json	token32	f2d33b3ac6f30c7d77d929bbdf3d6ec7a722111e3ad638b75fb9a401da1e64c9	md5 file digest published in the PyPI release JSON for the akshare files, not a credential

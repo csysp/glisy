@@ -1,0 +1,27 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 1131,
+  "client": "httpx 0.28.1",
+  "ext": "xml",
+  "family": "bis",
+  "fetched_utc": "2026-11-17T14:00:10Z",
+  "headers": {
+    "cache-control": "private",
+    "content-disposition": "inline; filename=\"structure.xml\"",
+    "content-encoding": "gzip",
+    "content-length": "555",
+    "content-type": "application/xml;charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 14:00:10 GMT",
+    "etag": "cc126346-547e-400b-8278-99a2c6e2b4d0"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "dataflow_ws_cbta",
+  "request_form_keys": [],
+  "sha256": "29a5b2bbc2075fa9a9ee5948e83dacd3b9f877395ae4738d7ad7bfb8752d2abc",
+  "status": 200,
+  "url": "https://stats.bis.org/api/v2/structure/dataflow/BIS/WS_CBTA/1.0",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

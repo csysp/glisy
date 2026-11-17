@@ -1,0 +1,28 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": true,
+  "bytes": 1146639,
+  "client": "httpx 0.28.1",
+  "ext": "whl",
+  "family": "akshare",
+  "fetched_utc": "2026-11-17T14:02:42Z",
+  "headers": {
+    "cache-control": "max-age=365000000, immutable, public",
+    "content-length": "1146639",
+    "content-type": "application/octet-stream",
+    "date": "Tue, 17 Nov 2026 14:02:42 GMT",
+    "last-modified": "Sun, 15 Nov 2026 13:27:24 GMT"
+  },
+  "headers_dropped": {
+    "etag": "the ETag of a PyPI file is its 32-hex md5, which the secret scan cannot tell from a key and which sidecars may not allowlist; the file's identity is its sha256 in the sidecar"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "akshare_wheel",
+  "request_form_keys": [],
+  "sha256": "53b734bc6cdb24eb10ca7b5d9b013b7a9d986439a771ef51891ff228a9952d64",
+  "status": 200,
+  "url": "https://files.pythonhosted.org/packages/c2/df/d41d6716bff96bb600f5ec69f7ddc545dc6148f48b1e855191da4514b576/akshare-1.20.65-py3-none-any.whl",
+  "wire_content_encoding": null,
+  "withheld_reason": "third-party package read in memory only; not stored, installed, imported or executed"
+}

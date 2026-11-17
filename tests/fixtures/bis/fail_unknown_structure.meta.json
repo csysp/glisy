@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 54,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "bis",
+  "fetched_utc": "2026-11-17T14:00:22Z",
+  "headers": {
+    "content-disposition": "inline; filename=\"structure.json\"",
+    "content-encoding": "gzip",
+    "content-length": "72",
+    "content-type": "application/json;charset=UTF-8",
+    "date": "Tue, 17 Nov 2026 14:00:21 GMT",
+    "etag": "9191eaa6-0508-45e4-9134-7b409c5affd1"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fail_unknown_structure",
+  "request_form_keys": [],
+  "sha256": "2167dbd79ea2daf592b338eaad03ecdedd28200a37fd5d2feddd9b8c21d924fc",
+  "status": 404,
+  "url": "https://stats.bis.org/api/v2/structure/datastructure/BIS/NOPE/1.0",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}
