@@ -33,7 +33,7 @@ Requirement mapping follows the phase where each requirement is delivered and ve
   2. Every endpoint in the report's series table has been called from the build container, BOJ series codes have been discovered through `getMetadata`, and one real PBOC table has been parsed by row label. For each of the twelve inputs the units, start date, time basis (Wednesday level, month-end or monthly average), release lag and a plausibility band are recorded in a draft machine-readable series catalog.
   3. Fixtures are recorded and scrubbed of any key or secret, including failure shapes, and the recorder script is committed, so Phases 2 and 4 can run offline from them. The candidate series for Phase 3 validation targets (history length and licence) are listed, without loading any returns data.
   4. The FRED access route is decided and recorded for the US leg and the ALFRED vintage backfill from this container (v2 bulk endpoint, key-free `fredgraph.csv` or ALFRED downloads, or the owner supplying the key another way), together with what the deployed service will use. The earliest real vintage per US series is recorded, and the terms of use for each source are reviewed, with any forbidding term raised as a stop.
-**Plans**: 9/10 plans executed in 5 waves
+**Plans**: 10/10 plans executed in 5 waves
 
 Plans:
 **Wave 1**
@@ -54,7 +54,7 @@ Plans:
 - [x] 01-09-PLAN.md — docs/SOURCES.md exit-test document with generated call log and doc-lint (wave 4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 01-10-PLAN.md — docs/DECISIONS.md rows, phase gate, and the G1 owner stop (wave 5)
+- [x] 01-10-PLAN.md — docs/DECISIONS.md rows, phase gate, and the G1 owner stop (wave 5)
 **UI hint**: no
 **Notes**:
 - Research phase; no server code. Deeper per-source research is expected when planning (research flag: yes).
@@ -170,7 +170,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 (brief phases 0
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Source smoke tests (brief phase 0) | 9/10 | In Progress | - |
+| 1. Source smoke tests (brief phase 0) | 10/10 | In Progress | - |
 | 2. Notebook prototype (brief phase 1) | 0/TBD | Not started | - |
 | 3. Validation (brief phase 2) | 0/TBD | Not started | - |
 | 4. Core service (brief phase 3) | 0/TBD | Not started | - |
