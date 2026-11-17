@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 448,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "ecb",
+  "fetched_utc": "2026-11-17T14:09:58Z",
+  "headers": {
+    "cache-control": "max-age=60, proxy-revalidate, no-transform",
+    "content-disposition": "",
+    "content-type": "application/problem+json",
+    "date": "Tue, 17 Nov 2026 14:09:58 GMT",
+    "last-modified": "Tue, 17 Nov 2026 14:09:43 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fail_unknown_key",
+  "request_form_keys": [],
+  "sha256": "f113b81810b73760d4e7137f93aa4a878a31a17ff454a21504b66e076f6037fa",
+  "status": 404,
+  "url": "https://data-api.ecb.europa.eu/service/data/BSI/M.U2.N.V.M20.X.1.U2.2300.Z01.Q",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

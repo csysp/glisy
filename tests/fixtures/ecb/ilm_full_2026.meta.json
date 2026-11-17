@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 1202,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "ecb",
+  "fetched_utc": "2026-11-17T14:09:31Z",
+  "headers": {
+    "cache-control": "max-age=30",
+    "content-disposition": "attachment;filename=data.csv",
+    "content-encoding": "gzip",
+    "content-type": "text/csv",
+    "date": "Tue, 17 Nov 2026 14:09:30 GMT",
+    "last-modified": "Tue, 10 Nov 2026 14:18:41 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "ilm_full_2026",
+  "request_form_keys": [],
+  "sha256": "e5801d50cdc6cfaab04ab736590a26da3345647422a88bf16ee1f580d05271fc",
+  "status": 200,
+  "url": "https://data-api.ecb.europa.eu/service/data/ILM/W.U2.C.T000000.Z5.Z01?startPeriod=2025-W52&endPeriod=2026-W02&detail=full&format=csvdata",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

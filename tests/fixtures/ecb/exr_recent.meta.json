@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 17055,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "ecb",
+  "fetched_utc": "2026-11-17T14:08:55Z",
+  "headers": {
+    "cache-control": "max-age=30",
+    "content-disposition": "attachment;filename=data.csv",
+    "content-encoding": "gzip",
+    "content-type": "text/csv",
+    "date": "Tue, 17 Nov 2026 14:08:55 GMT",
+    "last-modified": "Mon, 16 Nov 2026 14:57:07 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "exr_recent",
+  "request_form_keys": [],
+  "sha256": "3b1a0d1e9750888ffcd47c71693065179cb3e3115df519db7f126957dc869aee",
+  "status": 200,
+  "url": "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+JPY+GBP+CAD+SEK+CHF+CNY.EUR.SP00.A?startPeriod=2026-11-02&format=csvdata",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

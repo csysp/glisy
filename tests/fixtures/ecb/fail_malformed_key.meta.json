@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 12174,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "ecb",
+  "fetched_utc": "2026-11-17T14:10:07Z",
+  "headers": {
+    "content-length": "12174",
+    "content-type": "text/html",
+    "date": "Tue, 17 Nov 2026 14:10:06 GMT",
+    "etag": "\"6af594f6-2f8e\""
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fail_malformed_key",
+  "request_form_keys": [],
+  "sha256": "6e0030d04c3d6170af6410dcbd0439020efef44342cd6d94b2c68d27bb81e450",
+  "status": 400,
+  "url": "https://data-api.ecb.europa.eu/service/data/FM/D+M..._Z.DS.EI..HSTA",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

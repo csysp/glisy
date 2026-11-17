@@ -1,0 +1,26 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 1454,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "ecb",
+  "fetched_utc": "2026-11-17T14:08:47Z",
+  "headers": {
+    "cache-control": "max-age=30",
+    "content-disposition": "attachment;filename=data.csv",
+    "content-encoding": "gzip",
+    "content-type": "text/csv",
+    "date": "Tue, 17 Nov 2026 14:08:47 GMT",
+    "last-modified": "Tue, 27 Oct 2026 09:00:00 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "bsi_m2_first",
+  "request_form_keys": [],
+  "sha256": "096a24ff2b752bd95e7bda25fabeeef5196d18d429c51534bdc8cdc14438b4d8",
+  "status": 200,
+  "url": "https://data-api.ecb.europa.eu/service/data/BSI/M.U2.N.V.M20.X.1.U2.2300.Z01.E?firstNObservations=2&format=csvdata",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

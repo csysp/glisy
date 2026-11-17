@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 131,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "ecb",
+  "fetched_utc": "2026-11-17T14:10:05Z",
+  "headers": {
+    "cache-control": "max-age=60, proxy-revalidate, no-transform",
+    "content-disposition": "",
+    "content-type": "application/problem+json",
+    "date": "Tue, 17 Nov 2026 14:10:04 GMT",
+    "last-modified": "Tue, 17 Nov 2026 14:10:00 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fail_unknown_flow",
+  "request_form_keys": [],
+  "sha256": "12b475955366bdbba504a74c13433d2359377ac43afd8bcb4718013058473dd8",
+  "status": 404,
+  "url": "https://data-api.ecb.europa.eu/service/data/NOPE/M.X",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}
