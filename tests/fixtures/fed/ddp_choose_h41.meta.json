@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 84668,
+  "client": "httpx 0.28.1",
+  "ext": "htm",
+  "family": "fed",
+  "fetched_utc": "2026-11-17T14:01:11Z",
+  "headers": {
+    "cache-control": "private",
+    "content-encoding": "gzip",
+    "content-type": "text/html; charset=utf-8",
+    "date": "Tue, 17 Nov 2026 14:01:11 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "ddp_choose_h41",
+  "request_form_keys": [],
+  "sha256": "d6521c5b2799bb7c257b23c6cbc0d178b04385b276d49b3854a40cbf93abcc87",
+  "status": 200,
+  "url": "https://www.federalreserve.gov/datadownload/Choose.aspx?rel=H41",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

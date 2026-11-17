@@ -1,0 +1,20 @@
+# Allowlist for the fed family (plan 01-06). Format as in ../scrub_allowlist.txt.
+# Every entry is a 32-character hex digest or identifier printed by the publisher inside a
+# fixture body; the generator that wrote this file checked the bytes before each entry.
+tests/fixtures/fed/ddp_choose_h10.htm	token32	21fc1143054b7fc3a4c6c404f5e3febaa8eda161cb621728d44b927d43a6543d	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h10.htm	token32	a6cb5252c1ecd26632f00111fbd492f71600e8671341bbc6463819ee40d627ec	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h10.htm	token32	cadfa7d74f0ef2f320020c84f81f51d8a4710d5186cba97522965d77b2a94cdc	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h10.htm	token32	f4d0cd6234059790d536d28e8e72fb5f0bdf7b91fbb62c9559c973405b8d41e0	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h41.htm	token32	0b19155e205ca57edc36cff366342dbedae063107961c77c0cda5775bfe33b01	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h41.htm	token32	0ddeb110af10a1515f012611b03190aa25e248295dbab559f79cd8c802e03a4b	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h41.htm	token32	272076d74848e24e6dea6373af1b036863af23f126bebf4273540f93135f59aa	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h41.htm	token32	641e1c431d187ebb920b8ac4dab6feb3ad74578d092eeed463024ca7a6121f5e	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h41.htm	token32	6fd83e4ed554814255539bd413f40ed5199426597602f83811f9671b96505e00	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h41.htm	token32	7ff1b8c23e6284c07336aed442d24ac9d69e28e6ac5bb8db6b536d3ff04a69c5	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h41.htm	token32	bd96bf1bb61aaec6190f7b2d6da7ab08c94d10cfc00b4b979b78c293f9dc7250	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h41.htm	token32	d3a5bef6ec86990639e1854631fc72d031de8ce7ce745c4252752446692cc84a	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h6.htm	token32	0b2a8306e00a5e80a0a4337f5d47f1d5c309f77d44052d6acae5d2136c6667c6	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h6.htm	token32	1f9fc3233efb9825ce1825804f30aced7bd98495a1dbd8e81854965b8fcb14a8	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h6.htm	token32	7bec93cdddf25ac80b0a9d5f4cb8caeda1ef996b283a06c167a94d352e27848d	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h6.htm	token32	82103246757d15bb0f500ec0b7f2a6beb9b184279026319814afdcfa83c67108	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
+tests/fixtures/fed/ddp_choose_h6.htm	token32	cf2bfb9c0cc37b4fc3763d9e9b64310d8e90c4491d4963418d8c91148e2bb3fc	Federal Reserve DDP series identifier hash printed in a Choose page link; not a credential
