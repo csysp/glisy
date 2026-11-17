@@ -1,0 +1,531 @@
+{
+  "methodology": "methodology-toy.toml",
+  "months": {
+    "2020-06": {
+      "C": {
+        "derivation": "C(s) = w1*z1(s) + w2*z2(s) + w3*z3(s) summed left to right, weights (0.4, 0.35, 0.25), with the in-window z of this window; C over 2020-03 to 2020-06 = [0.4*1.310988278 + 0.35*0.6468659451 + 0.25*0 = 0.7507983919; 0.4*(-1.082019286) + 0.35*(-0.6468659451) + 0.25*0 = (-0.6592107951); 0.4*(-0.2669622331) + 0.35*(-0.7021155739) + 0.25*0 = (-0.3525253441); 0.4*0.2669622331 + 0.35*3 + 0.25*0 = 1.156784893]; C(t) is the last = 1.156784893",
+        "value": 1.1567848932317206
+      },
+      "C_equal": {
+        "derivation": "C(s) = w1*z1(s) + w2*z2(s) + w3*z3(s) summed left to right, weights (0.3333333333, 0.3333333333, 0.3333333333), with the in-window z of this window; C over 2020-03 to 2020-06 = [0.3333333333*1.310988278 + 0.3333333333*0.6468659451 + 0.3333333333*0 = 0.6526180743; 0.3333333333*(-1.082019286) + 0.3333333333*(-0.6468659451) + 0.3333333333*0 = (-0.576295077); 0.3333333333*(-0.2669622331) + 0.3333333333*(-0.7021155739) + 0.3333333333*0 = (-0.3230259357); 0.3333333333*0.2669622331 + 0.3333333333*3 + 0.3333333333*0 = 1.088987411]; C(t) is the last = 1.088987411",
+        "value": 1.088987411026434
+      },
+      "C_w45_35_20": {
+        "derivation": "C(s) = w1*z1(s) + w2*z2(s) + w3*z3(s) summed left to right, weights (0.45, 0.35, 0.2), with the in-window z of this window; C over 2020-03 to 2020-06 = [0.45*1.310988278 + 0.35*0.6468659451 + 0.2*0 = 0.8163478058; 0.45*(-1.082019286) + 0.35*(-0.6468659451) + 0.2*0 = (-0.7133117594); 0.45*(-0.2669622331) + 0.35*(-0.7021155739) + 0.2*0 = (-0.3658734557); 0.45*0.2669622331 + 0.35*3 + 0.2*0 = 1.170133005]; C(t) is the last = 1.170133005",
+        "value": 1.1701330048856857
+      },
+      "D": {
+        "derivation": "daily D = 1.0 * eur^-0.5 * jpy^0.5 on days with both rates: 2020-06-01: 1 * 1^-0.5 * 25^0.5 = 5; 2020-06-02: 1 * 4^-0.5 * 100^0.5 = 5; 2020-06-03: 1 * 16^-0.5 * 400^0.5 = 5; mean of 3 days = 15 / 3 = 5",
+        "value": 5.0
+      },
+      "F": {
+        "derivation": "F = 1 * 1.0 * 106 = 106",
+        "value": 106.0
+      },
+      "M": {
+        "derivation": "M = 1 * 1.0 * 210 + 1 * 1.0 * 168 * 1.25 = 210 + 210 = 420",
+        "value": 420.0
+      },
+      "R": {
+        "derivation": "R = 1 * 1.0 * 86 * k(EUR) = 86 * 1.25 = 107.5",
+        "value": 107.5
+      },
+      "Z": {
+        "derivation": "Z = clip((C(t) - medC) / (1.4826 * madC), -3, 3) = (1.156784893 - 0.1991365239) / (1.4826 * 0.7050045935) = 0.9576483693 / 1.04523981 = 0.91619967, inside the clip, so Z = 0.91619967",
+        "value": 0.9161996699719459
+      },
+      "Z_equal": {
+        "derivation": "Z = clip((C(t) - medC) / (1.4826 * madC), -3, 3) = (1.088987411 - 0.1647960693) / (1.4826 * 0.6144565757) = 0.9241913417 / 0.9109933191 = 1.014487508, inside the clip, so Z = 1.014487508",
+        "value": 1.0144875075847715
+      },
+      "Z_w45_35_20": {
+        "derivation": "Z = clip((C(t) - medC) / (1.4826 * madC), -3, 3) = (1.170133005 - 0.225237175) / (1.4826 * 0.7648297826) = 0.9448958298 / 1.133936636 = 0.833288034, inside the clip, so Z = 0.833288034",
+        "value": 0.8332880339779359
+      },
+      "agg.toy_ea_cb": {
+        "derivation": "native input: the published monthly value for 2020-06 = 86",
+        "value": 86.0
+      },
+      "agg.toy_ea_m2": {
+        "derivation": "native input: the published monthly value for 2020-06 = 168",
+        "value": 168.0
+      },
+      "agg.toy_us_cb": {
+        "derivation": "mean of the 4 Wednesdays dated in 2020-06: (104 + 105 + 107 + 108) / 4 = 424 / 4 = 106",
+        "value": 106.0
+      },
+      "agg.toy_us_m2": {
+        "derivation": "native input: the published monthly value for 2020-06 = 210",
+        "value": 210.0
+      },
+      "band": {
+        "derivation": "band of the unrounded score 82.02189107 with lower-inclusive edges 16, 31, 69, 84: Expanding",
+        "value": "Expanding"
+      },
+      "band_equal": {
+        "derivation": "band of the unrounded score 84.48249063 with lower-inclusive edges 16, 31, 69, 84: Abundant",
+        "value": "Abundant"
+      },
+      "band_w45_35_20": {
+        "derivation": "band of the unrounded score 79.76588484 with lower-inclusive edges 16, 31, 69, 84: Expanding",
+        "value": "Expanding"
+      },
+      "display": {
+        "derivation": "score 82.02189107110958 rounded half to even to one decimal on its shortest decimal = 82.0",
+        "value": "82.0"
+      },
+      "g.D": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = D: ln(5 / 5) = ln(1) = 0; ln(5 / 5) = ln(1) = 0; g = 0.5 * 2 * 0 + 0.5 * 1 * 0 = 0 + 0 = 0",
+        "value": 0.0
+      },
+      "g.F": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = F: ln(106 / 107) = ln(0.9906542056) = -0.00938974035; ln(106 / 103) = ln(1.029126214) = 0.02871010588; g = 0.5 * 2 * (-0.00938974035) + 0.5 * 1 * 0.02871010588 = (-0.00938974035) + 0.01435505294 = 0.004965312591",
+        "value": 0.0049653125913766485
+      },
+      "g.M": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = M: ln(420 / 412.5) = ln(1.018181818) = 0.0180185055; ln(420 / 409.5) = ln(1.025641026) = 0.02531780798; g = 0.5 * 2 * 0.0180185055 + 0.5 * 1 * 0.02531780798 = 0.0180185055 + 0.01265890399 = 0.03067740949",
+        "value": 0.030677409494823105
+      },
+      "g.R": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = R: ln(107.5 / 103.75) = ln(1.036144578) = 0.03550668846; ln(107.5 / 105) = ln(1.023809524) = 0.02353049741; g = 0.5 * 2 * 0.03550668846 + 0.5 * 1 * 0.02353049741 = 0.03550668846 + 0.01176524871 = 0.04727193716",
+        "value": 0.04727193716200684
+      },
+      "mad1": {
+        "derivation": "absolute deviations from the median 0.02466013822 = [0.007162282444, 0.005911363104, 0.00145848666, 0.00145848666]; sorted [0.00145848666, 0.00145848666, 0.005911363104, 0.007162282444]; median = (0.00145848666 + 0.005911363104) / 2 = 0.003684924882 (unscaled; 1.4826 is applied in z)",
+        "value": 0.003684924881985026
+      },
+      "mad2": {
+        "derivation": "absolute deviations from the median 0.01571868946 = [0.001290439126, 0.001290439126, 0.001400657144, 0.01495872003]; sorted [0.001290439126, 0.001290439126, 0.001400657144, 0.01495872003]; median = (0.001290439126 + 0.001400657144) / 2 = 0.001345548135 (unscaled; 1.4826 is applied in z)",
+        "value": 0.0013455481350028867
+      },
+      "mad3": {
+        "derivation": "absolute deviations from the median 0 = [0, 0, 0, 0]; sorted [0, 0, 0, 0]; median = (0 + 0) / 2 = 0 (unscaled; 1.4826 is applied in z)",
+        "value": 0.0
+      },
+      "madC": {
+        "derivation": "|C - 0.1991365239| = [0.551661868, 0.8583473191, 0.551661868, 0.9576483693]; sorted [0.551661868, 0.551661868, 0.8583473191, 0.9576483693]; median = (0.551661868 + 0.8583473191) / 2 = 0.7050045935 (unscaled)",
+        "value": 0.7050045935337538
+      },
+      "madC_equal": {
+        "derivation": "|C - 0.1647960693| = [0.487822005, 0.7410911463, 0.487822005, 0.9241913417]; sorted [0.487822005, 0.487822005, 0.7410911463, 0.9241913417]; median = (0.487822005 + 0.7410911463) / 2 = 0.6144565757 (unscaled)",
+        "value": 0.6144565756563637
+      },
+      "madC_w45_35_20": {
+        "derivation": "|C - 0.225237175| = [0.5911106308, 0.9385489345, 0.5911106308, 0.9448958298]; sorted [0.5911106308, 0.5911106308, 0.9385489345, 0.9448958298]; median = (0.5911106308 + 0.9385489345) / 2 = 0.7648297826 (unscaled)",
+        "value": 0.7648297826283256
+      },
+      "mad_zero1": {
+        "derivation": "mad1 = 0.003684924882, so mad_zero1 is false",
+        "value": false
+      },
+      "mad_zero2": {
+        "derivation": "mad2 = 0.001345548135, so mad_zero2 is false",
+        "value": false
+      },
+      "mad_zero3": {
+        "derivation": "mad3 = 0, so mad_zero3 is true",
+        "value": true
+      },
+      "mad_zeroC": {
+        "derivation": "madC = 0.7050045935, so mad_zeroC is false",
+        "value": false
+      },
+      "med1": {
+        "derivation": "window of x1 over 2020-03 to 2020-06 = [0.03182242066, 0.01874877511, 0.02320165156, 0.02611862488]; sorted [0.01874877511, 0.02320165156, 0.02611862488, 0.03182242066]; median of 4 values = (second + third) / 2 = (0.02320165156 + 0.02611862488) / 2 = 0.02466013822",
+        "value": 0.024660138216344336
+      },
+      "med2": {
+        "derivation": "window of x2 over 2020-03 to 2020-06 = [0.01700912859, 0.01442825034, 0.01431803232, 0.03067740949]; sorted [0.01431803232, 0.01442825034, 0.01700912859, 0.03067740949]; median of 4 values = (second + third) / 2 = (0.01442825034 + 0.01700912859) / 2 = 0.01571868946",
+        "value": 0.015718689463645675
+      },
+      "med3": {
+        "derivation": "window of x3 over 2020-03 to 2020-06 = [0, 0, 0, 0]; sorted [0, 0, 0, 0]; median of 4 values = (second + third) / 2 = (0 + 0) / 2 = 0",
+        "value": 0.0
+      },
+      "medC": {
+        "derivation": "sorted C = [-0.6592107951, -0.3525253441, 0.7507983919, 1.156784893]; median of 4 values = ((-0.3525253441) + 0.7507983919) / 2 = 0.1991365239",
+        "value": 0.1991365239263074
+      },
+      "medC_equal": {
+        "derivation": "sorted C = [-0.576295077, -0.3230259357, 0.6526180743, 1.088987411]; median of 4 values = ((-0.3230259357) + 0.6526180743) / 2 = 0.1647960693",
+        "value": 0.1647960693386336
+      },
+      "medC_w45_35_20": {
+        "derivation": "sorted C = [-0.7133117594, -0.3658734557, 0.8163478058, 1.170133005]; median of 4 values = ((-0.3658734557) + 0.8163478058) / 2 = 0.225237175",
+        "value": 0.2252371750470495
+      },
+      "official": {
+        "derivation": "2020-06 is on or after first_print 2020-06 and not a warm-up month, and the window is complete",
+        "value": true
+      },
+      "score": {
+        "derivation": "score = 100 * 0.5 * (1 + erf(Z / sqrt(2))) = 50 * (1 + erf(0.91619967 / 1.414213562)) = 82.02189107",
+        "value": 82.02189107110958
+      },
+      "score_equal": {
+        "derivation": "score = 100 * 0.5 * (1 + erf(Z / sqrt(2))) = 50 * (1 + erf(1.014487508 / 1.414213562)) = 84.48249063",
+        "value": 84.48249063002933
+      },
+      "score_w45_35_20": {
+        "derivation": "score = 100 * 0.5 * (1 + erf(Z / sqrt(2))) = 50 * (1 + erf(0.833288034 / 1.414213562)) = 79.76588484",
+        "value": 79.7658848369085
+      },
+      "sub1": {
+        "derivation": "sub1 = 100 * 0.5 * (1 + erf(z1 / sqrt(2))) = 50 * (1 + erf(0.2669622331 / 1.414213562)) = 60.52508802",
+        "value": 60.52508801506655
+      },
+      "sub2": {
+        "derivation": "sub2 = 100 * 0.5 * (1 + erf(z2 / sqrt(2))) = 50 * (1 + erf(3 / 1.414213562)) = 99.8650102",
+        "value": 99.86501019683699
+      },
+      "sub3": {
+        "derivation": "sub3 = 100 * 0.5 * (1 + erf(z3 / sqrt(2))) = 50 * (1 + erf(0 / 1.414213562)) = 50",
+        "value": 50.0
+      },
+      "weight_sensitive": {
+        "derivation": "bands of the three variants (base, 45/35/20, equal) = ['Expanding', 'Expanding', 'Abundant']; not all the same, so true",
+        "value": true
+      },
+      "x1": {
+        "derivation": "x1 = 0.5 * g(F) + 0.5 * g(R) = 0.5 * 0.004965312591 + 0.5 * 0.04727193716 = 0.002482656296 + 0.02363596858 = 0.02611862488",
+        "value": 0.026118624876691744
+      },
+      "x2": {
+        "derivation": "x2 = 1.0 * g(M) = 0.03067740949",
+        "value": 0.030677409494823105
+      },
+      "x3": {
+        "derivation": "x3 = -1.0 * g(D) = -1 * 0 = 0",
+        "value": 0.0
+      },
+      "z1": {
+        "derivation": "in-window z1(s) = clip((x1(s) - 0.02466013822) / (1.4826 * 0.003684924882), -3, 3), divisor 1.4826 * 0.003684924882 = 0.00546326963; raw = [1.310988278, -1.082019286, -0.2669622331, 0.2669622331]; clipped = [1.310988278, -1.082019286, -0.2669622331, 0.2669622331]; z1(t) is the last: (0.02611862488 - 0.02466013822) / 0.00546326963 = 0.2669622331",
+        "value": 0.2669622330793019
+      },
+      "z2": {
+        "derivation": "in-window z2(s) = clip((x2(s) - 0.01571868946) / (1.4826 * 0.001345548135), -3, 3), divisor 1.4826 * 0.001345548135 = 0.001994909665; raw = [0.6468659451, -0.6468659451, -0.7021155739, 7.498444814]; clipped = [0.6468659451, -0.6468659451, -0.7021155739, 3]; z2(t) is the last: (0.03067740949 - 0.01571868946) / 0.001994909665 = 7.498444814 (clipped from 7.498444814)",
+        "value": 3.0
+      },
+      "z3": {
+        "derivation": "mad3 is 0, so z3 is 0 for every in-window value (flag mad_zero): in-window z = [0, 0, 0, 0]; z3(t) = 0",
+        "value": 0.0
+      }
+    }
+  },
+  "support_months": {
+    "2020-01": {
+      "D": {
+        "derivation": "daily D = 1.0 * eur^-0.5 * jpy^0.5 on days with both rates: 2020-01-02: 1 * 4^-0.5 * 100^0.5 = 5; 2020-01-03: 1 * 1^-0.5 * 25^0.5 = 5; 2020-01-06: 1 * 0.25^-0.5 * 6.25^0.5 = 5; 2020-01-07: 1 * 16^-0.5 * 400^0.5 = 5; 2020-01-08: 1 * 4^-0.5 * 100^0.5 = 5; mean of 5 days = 25 / 5 = 5",
+        "value": 5.0
+      },
+      "F": {
+        "derivation": "F = 1 * 1.0 * 100 = 100",
+        "value": 100.0
+      },
+      "M": {
+        "derivation": "M = 1 * 1.0 * 200 + 1 * 1.0 * 160 * 1.25 = 200 + 200 = 400",
+        "value": 400.0
+      },
+      "R": {
+        "derivation": "R = 1 * 1.0 * 80 * k(EUR) = 80 * 1.25 = 100",
+        "value": 100.0
+      },
+      "agg.toy_ea_cb": {
+        "derivation": "native input: the published monthly value for 2020-01 = 80",
+        "value": 80.0
+      },
+      "agg.toy_ea_m2": {
+        "derivation": "native input: the published monthly value for 2020-01 = 160",
+        "value": 160.0
+      },
+      "agg.toy_us_cb": {
+        "derivation": "mean of the 5 Wednesdays dated in 2020-01: (98 + 99 + 100 + 101 + 102) / 5 = 500 / 5 = 100",
+        "value": 100.0
+      },
+      "agg.toy_us_m2": {
+        "derivation": "native input: the published monthly value for 2020-01 = 200",
+        "value": 200.0
+      },
+      "g.D": {
+        "derivation": "no value: growth_start is 2020-03 (the lag-2 leg needs two earlier months)",
+        "value": null
+      },
+      "g.F": {
+        "derivation": "no value: growth_start is 2020-03 (the lag-2 leg needs two earlier months)",
+        "value": null
+      },
+      "g.M": {
+        "derivation": "no value: growth_start is 2020-03 (the lag-2 leg needs two earlier months)",
+        "value": null
+      },
+      "g.R": {
+        "derivation": "no value: growth_start is 2020-03 (the lag-2 leg needs two earlier months)",
+        "value": null
+      },
+      "x1": {
+        "derivation": "no value: the pillar needs g, and g starts 2020-03",
+        "value": null
+      },
+      "x2": {
+        "derivation": "no value: the pillar needs g, and g starts 2020-03",
+        "value": null
+      },
+      "x3": {
+        "derivation": "no value: the pillar needs g, and g starts 2020-03",
+        "value": null
+      }
+    },
+    "2020-02": {
+      "D": {
+        "derivation": "daily D = 1.0 * eur^-0.5 * jpy^0.5 on days with both rates: 2020-02-03: 1 * 1^-0.5 * 25^0.5 = 5; 2020-02-04: 1 * 4^-0.5 * 100^0.5 = 5; 2020-02-05: 1 * 0.25^-0.5 * 6.25^0.5 = 5; mean of 3 days = 15 / 3 = 5",
+        "value": 5.0
+      },
+      "F": {
+        "derivation": "F = 1 * 1.0 * 102 = 102",
+        "value": 102.0
+      },
+      "M": {
+        "derivation": "M = 1 * 1.0 * 202 + 1 * 1.0 * 161 * 1.25 = 202 + 201.25 = 403.25",
+        "value": 403.25
+      },
+      "R": {
+        "derivation": "R = 1 * 1.0 * 81 * k(EUR) = 81 * 1.25 = 101.25",
+        "value": 101.25
+      },
+      "agg.toy_ea_cb": {
+        "derivation": "native input: the published monthly value for 2020-02 = 81",
+        "value": 81.0
+      },
+      "agg.toy_ea_m2": {
+        "derivation": "native input: the published monthly value for 2020-02 = 161",
+        "value": 161.0
+      },
+      "agg.toy_us_cb": {
+        "derivation": "mean of the 4 Wednesdays dated in 2020-02: (100 + 101 + 103 + 104) / 4 = 408 / 4 = 102",
+        "value": 102.0
+      },
+      "agg.toy_us_m2": {
+        "derivation": "native input: the published monthly value for 2020-02 = 202",
+        "value": 202.0
+      },
+      "g.D": {
+        "derivation": "no value: growth_start is 2020-03 (the lag-2 leg needs two earlier months)",
+        "value": null
+      },
+      "g.F": {
+        "derivation": "no value: growth_start is 2020-03 (the lag-2 leg needs two earlier months)",
+        "value": null
+      },
+      "g.M": {
+        "derivation": "no value: growth_start is 2020-03 (the lag-2 leg needs two earlier months)",
+        "value": null
+      },
+      "g.R": {
+        "derivation": "no value: growth_start is 2020-03 (the lag-2 leg needs two earlier months)",
+        "value": null
+      },
+      "x1": {
+        "derivation": "no value: the pillar needs g, and g starts 2020-03",
+        "value": null
+      },
+      "x2": {
+        "derivation": "no value: the pillar needs g, and g starts 2020-03",
+        "value": null
+      },
+      "x3": {
+        "derivation": "no value: the pillar needs g, and g starts 2020-03",
+        "value": null
+      }
+    },
+    "2020-03": {
+      "D": {
+        "derivation": "daily D = 1.0 * eur^-0.5 * jpy^0.5 on days with both rates: 2020-03-02: 1 * 4^-0.5 * 100^0.5 = 5; 2020-03-03: 1 * 1^-0.5 * 25^0.5 = 5; 2020-03-04: 1 * 4^-0.5 * 100^0.5 = 5; 2020-03-05: 1 * 1^-0.5 * 25^0.5 = 5; mean of 4 days = 20 / 4 = 5; day(s) 09, 10 have only one of the two rates and are skipped (no fill)",
+        "value": 5.0
+      },
+      "F": {
+        "derivation": "F = 1 * 1.0 * 104 = 104",
+        "value": 104.0
+      },
+      "M": {
+        "derivation": "M = 1 * 1.0 * 203 + 1 * 1.0 * 163 * 1.25 = 203 + 203.75 = 406.75",
+        "value": 406.75
+      },
+      "R": {
+        "derivation": "R = 1 * 1.0 * 82 * k(EUR) = 82 * 1.25 = 102.5",
+        "value": 102.5
+      },
+      "agg.toy_ea_cb": {
+        "derivation": "native input: the published monthly value for 2020-03 = 82",
+        "value": 82.0
+      },
+      "agg.toy_ea_m2": {
+        "derivation": "native input: the published monthly value for 2020-03 = 163",
+        "value": 163.0
+      },
+      "agg.toy_us_cb": {
+        "derivation": "mean of the 4 Wednesdays dated in 2020-03: (102 + 103 + 105 + 106) / 4 = 416 / 4 = 104",
+        "value": 104.0
+      },
+      "agg.toy_us_m2": {
+        "derivation": "native input: the published monthly value for 2020-03 = 203",
+        "value": 203.0
+      },
+      "g.D": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = D: ln(5 / 5) = ln(1) = 0; ln(5 / 5) = ln(1) = 0; g = 0.5 * 2 * 0 + 0.5 * 1 * 0 = 0 + 0 = 0",
+        "value": 0.0
+      },
+      "g.F": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = F: ln(104 / 102) = ln(1.019607843) = 0.01941808586; ln(104 / 100) = ln(1.04) = 0.03922071315; g = 0.5 * 2 * 0.01941808586 + 0.5 * 1 * 0.03922071315 = 0.01941808586 + 0.01961035658 = 0.03902844243",
+        "value": 0.03902844243374218
+      },
+      "g.M": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = M: ln(406.75 / 403.25) = ln(1.008679479) = 0.008642029094; ln(406.75 / 400) = ln(1.016875) = 0.01673419899; g = 0.5 * 2 * 0.008642029094 + 0.5 * 1 * 0.01673419899 = 0.008642029094 + 0.008367099496 = 0.01700912859",
+        "value": 0.017009128589411518
+      },
+      "g.R": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = R: ln(102.5 / 101.25) = ln(1.012345679) = 0.01227009259; ln(102.5 / 100) = ln(1.025) = 0.02469261259; g = 0.5 * 2 * 0.01227009259 + 0.5 * 1 * 0.02469261259 = 0.01227009259 + 0.0123463063 = 0.02461639889",
+        "value": 0.02461639888700011
+      },
+      "x1": {
+        "derivation": "x1 = 0.5 * g(F) + 0.5 * g(R) = 0.5 * 0.03902844243 + 0.5 * 0.02461639889 = 0.01951422122 + 0.01230819944 = 0.03182242066",
+        "value": 0.031822420660371144
+      },
+      "x2": {
+        "derivation": "x2 = 1.0 * g(M) = 0.01700912859",
+        "value": 0.017009128589411518
+      },
+      "x3": {
+        "derivation": "x3 = -1.0 * g(D) = -1 * 0 = 0",
+        "value": 0.0
+      }
+    },
+    "2020-04": {
+      "D": {
+        "derivation": "daily D = 1.0 * eur^-0.5 * jpy^0.5 on days with both rates: 2020-04-01: 1 * 1^-0.5 * 25^0.5 = 5; 2020-04-02: 1 * 4^-0.5 * 100^0.5 = 5; 2020-04-03: 1 * 16^-0.5 * 400^0.5 = 5; mean of 3 days = 15 / 3 = 5",
+        "value": 5.0
+      },
+      "F": {
+        "derivation": "F = 1 * 1.0 * 103 = 103",
+        "value": 103.0
+      },
+      "M": {
+        "derivation": "M = 1 * 1.0 * 207 + 1 * 1.0 * 162 * 1.25 = 207 + 202.5 = 409.5",
+        "value": 409.5
+      },
+      "R": {
+        "derivation": "R = 1 * 1.0 * 84 * k(EUR) = 84 * 1.25 = 105",
+        "value": 105.0
+      },
+      "agg.toy_ea_cb": {
+        "derivation": "native input: the published monthly value for 2020-04 = 84",
+        "value": 84.0
+      },
+      "agg.toy_ea_m2": {
+        "derivation": "native input: the published monthly value for 2020-04 = 162",
+        "value": 162.0
+      },
+      "agg.toy_us_cb": {
+        "derivation": "mean of the 5 Wednesdays dated in 2020-04: (101 + 102 + 103 + 104 + 105) / 5 = 515 / 5 = 103",
+        "value": 103.0
+      },
+      "agg.toy_us_m2": {
+        "derivation": "native input: the published monthly value for 2020-04 = 207",
+        "value": 207.0
+      },
+      "g.D": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = D: ln(5 / 5) = ln(1) = 0; ln(5 / 5) = ln(1) = 0; g = 0.5 * 2 * 0 + 0.5 * 1 * 0 = 0 + 0 = 0",
+        "value": 0.0
+      },
+      "g.F": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = F: ln(103 / 104) = ln(0.9903846154) = -0.009661910912; ln(103 / 102) = ln(1.009803922) = 0.009756174945; g = 0.5 * 2 * (-0.009661910912) + 0.5 * 1 * 0.009756174945 = (-0.009661910912) + 0.004878087473 = (-0.004783823439)",
+        "value": -0.004783823439054531
+      },
+      "g.M": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = M: ln(409.5 / 406.75) = ln(1.00676091) = 0.006738157194; ln(409.5 / 403.25) = ln(1.01549907) = 0.01538018629; g = 0.5 * 2 * 0.006738157194 + 0.5 * 1 * 0.01538018629 = 0.006738157194 + 0.007690093144 = 0.01442825034",
+        "value": 0.014428250337879832
+      },
+      "g.R": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = R: ln(105 / 102.5) = ln(1.024390244) = 0.02409755158; ln(105 / 101.25) = ln(1.037037037) = 0.03636764417; g = 0.5 * 2 * 0.02409755158 + 0.5 * 1 * 0.03636764417 = 0.02409755158 + 0.01818382209 = 0.04228137366",
+        "value": 0.04228137366449792
+      },
+      "x1": {
+        "derivation": "x1 = 0.5 * g(F) + 0.5 * g(R) = 0.5 * (-0.004783823439) + 0.5 * 0.04228137366 = (-0.00239191172) + 0.02114068683 = 0.01874877511",
+        "value": 0.018748775112721695
+      },
+      "x2": {
+        "derivation": "x2 = 1.0 * g(M) = 0.01442825034",
+        "value": 0.014428250337879832
+      },
+      "x3": {
+        "derivation": "x3 = -1.0 * g(D) = -1 * 0 = 0",
+        "value": 0.0
+      }
+    },
+    "2020-05": {
+      "D": {
+        "derivation": "daily D = 1.0 * eur^-0.5 * jpy^0.5 on days with both rates: 2020-05-04: 1 * 4^-0.5 * 100^0.5 = 5; 2020-05-05: 1 * 1^-0.5 * 25^0.5 = 5; 2020-05-06: 1 * 0.25^-0.5 * 6.25^0.5 = 5; 2020-05-07: 1 * 1^-0.5 * 25^0.5 = 5; mean of 4 days = 20 / 4 = 5",
+        "value": 5.0
+      },
+      "F": {
+        "derivation": "F = 1 * 1.0 * 107 = 107",
+        "value": 107.0
+      },
+      "M": {
+        "derivation": "M = 1 * 1.0 * 205 + 1 * 1.0 * 166 * 1.25 = 205 + 207.5 = 412.5",
+        "value": 412.5
+      },
+      "R": {
+        "derivation": "R = 1 * 1.0 * 83 * k(EUR) = 83 * 1.25 = 103.75",
+        "value": 103.75
+      },
+      "agg.toy_ea_cb": {
+        "derivation": "native input: the published monthly value for 2020-05 = 83",
+        "value": 83.0
+      },
+      "agg.toy_ea_m2": {
+        "derivation": "native input: the published monthly value for 2020-05 = 166",
+        "value": 166.0
+      },
+      "agg.toy_us_cb": {
+        "derivation": "mean of the 4 Wednesdays dated in 2020-05: (105 + 106 + 108 + 109) / 4 = 428 / 4 = 107",
+        "value": 107.0
+      },
+      "agg.toy_us_m2": {
+        "derivation": "native input: the published monthly value for 2020-05 = 205",
+        "value": 205.0
+      },
+      "g.D": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = D: ln(5 / 5) = ln(1) = 0; ln(5 / 5) = ln(1) = 0; g = 0.5 * 2 * 0 + 0.5 * 1 * 0 = 0 + 0 = 0",
+        "value": 0.0
+      },
+      "g.F": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = F: ln(107 / 103) = ln(1.038834951) = 0.03809984623; ln(107 / 104) = ln(1.028846154) = 0.02843793532; g = 0.5 * 2 * 0.03809984623 + 0.5 * 1 * 0.02843793532 = 0.03809984623 + 0.01421896766 = 0.05231881389",
+        "value": 0.05231881389253709
+      },
+      "g.M": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = M: ln(412.5 / 409.5) = ln(1.007326007) = 0.007299302482; ln(412.5 / 406.75) = ln(1.014136447) = 0.01403745968; g = 0.5 * 2 * 0.007299302482 + 0.5 * 1 * 0.01403745968 = 0.007299302482 + 0.007018729838 = 0.01431803232",
+        "value": 0.014318032319405745
+      },
+      "g.R": {
+        "derivation": "g = 0.5 * (2 * ln(L_t / L_t-1)) + 0.5 * (1 * ln(L_t / L_t-2)) with L = R: ln(103.75 / 105) = ln(0.9880952381) = -0.01197619105; ln(103.75 / 102.5) = ln(1.012195122) = 0.01212136053; g = 0.5 * 2 * (-0.01197619105) + 0.5 * 1 * 0.01212136053 = (-0.01197619105) + 0.006060680266 = (-0.005915510781)",
+        "value": -0.005915510780543239
+      },
+      "x1": {
+        "derivation": "x1 = 0.5 * g(F) + 0.5 * g(R) = 0.5 * 0.05231881389 + 0.5 * (-0.005915510781) = 0.02615940695 + (-0.00295775539) = 0.02320165156",
+        "value": 0.023201651555996926
+      },
+      "x2": {
+        "derivation": "x2 = 1.0 * g(M) = 0.01431803232",
+        "value": 0.014318032319405745
+      },
+      "x3": {
+        "derivation": "x3 = -1.0 * g(D) = -1 * 0 = 0",
+        "value": 0.0
+      }
+    }
+  },
+  "tolerances": {
+    "abs": 1e-12,
+    "rel": 1e-09
+  }
+}
