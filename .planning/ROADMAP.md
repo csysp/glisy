@@ -33,18 +33,18 @@ Requirement mapping follows the phase where each requirement is delivered and ve
   2. Every endpoint in the report's series table has been called from the build container, BOJ series codes have been discovered through `getMetadata`, and one real PBOC table has been parsed by row label. For each of the twelve inputs the units, start date, time basis (Wednesday level, month-end or monthly average), release lag and a plausibility band are recorded in a draft machine-readable series catalog.
   3. Fixtures are recorded and scrubbed of any key or secret, including failure shapes, and the recorder script is committed, so Phases 2 and 4 can run offline from them. The candidate series for Phase 3 validation targets (history length and licence) are listed, without loading any returns data.
   4. The FRED access route is decided and recorded for the US leg and the ALFRED vintage backfill from this container (v2 bulk endpoint, key-free `fredgraph.csv` or ALFRED downloads, or the owner supplying the key another way), together with what the deployed service will use. The earliest real vintage per US series is recorded, and the terms of use for each source are reviewed, with any forbidding term raised as a stop.
-**Plans**: 1/10 plans executed in 5 waves
+**Plans**: 6/10 plans executed in 5 waves
 
 Plans:
 **Wave 1**
 - [x] 01-01-PLAN.md — Foundation: pinned clients, redacting recorder with httpx/httpx2 parity, scrub check, integrity tests, one tracer call (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 01-02-PLAN.md — FRED and ALFRED: 14 series, route evidence, vintage lists, unit-switch evidence, backfill count (wave 2)
-- [ ] 01-03-PLAN.md — ECB: Eurosystem assets, euro area M2, reference FX, break windows, revision behaviour, release calendar (wave 2)
-- [ ] 01-04-PLAN.md — BOJ: codes discovered through getMetadata, Japan M2 start, ten-day accounts, failure shapes, release timing (wave 2)
-- [ ] 01-05-PLAN.md — PBOC and China: tables found from index pages and parsed by label, BIS backfill and cross-check, akshare upstream, China verdict (wave 2)
-- [ ] 01-06-PLAN.md — Fallbacks: Treasury, NY Fed, Fed direct and DDP, DBnomics, ICE rulebook constant, PyPI versions (wave 2)
+- [x] 01-02-PLAN.md — FRED and ALFRED: 14 series, route evidence, vintage lists, unit-switch evidence, backfill count (wave 2)
+- [x] 01-03-PLAN.md — ECB: Eurosystem assets, euro area M2, reference FX, break windows, revision behaviour, release calendar (wave 2)
+- [x] 01-04-PLAN.md — BOJ: codes discovered through getMetadata, Japan M2 start, ten-day accounts, failure shapes, release timing (wave 2)
+- [x] 01-05-PLAN.md — PBOC and China: tables found from index pages and parsed by label, BIS backfill and cross-check, akshare upstream, China verdict (wave 2)
+- [x] 01-06-PLAN.md — Fallbacks: Treasury, NY Fed, Fed direct and DDP, DBnomics, ICE rulebook constant, PyPI versions (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-07-PLAN.md — Draft series catalog for the twelve inputs with bands, lags and cross-checks (wave 3)
@@ -170,7 +170,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 (brief phases 0
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Source smoke tests (brief phase 0) | 1/10 | In Progress | - |
+| 1. Source smoke tests (brief phase 0) | 6/10 | In Progress | - |
 | 2. Notebook prototype (brief phase 1) | 0/TBD | Not started | - |
 | 3. Validation (brief phase 2) | 0/TBD | Not started | - |
 | 4. Core service (brief phase 3) | 0/TBD | Not started | - |
