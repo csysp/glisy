@@ -41,6 +41,7 @@ HEADINGS = [
     "## HTTP client parity (httpx and httpx2)",
     "## Terms of use",
     "## Validation-target candidates (brief phase 2)",
+    "## K33 deeper look",
     "## Not run in this phase",
     "## Hosts not allowed",
     "## Call log",
@@ -235,3 +236,62 @@ def test_terms(text):
     assert "in connection with the development or training of any software program or system or machine learning" in fred
     assert "incorporated in any other database" in fred
     assert "Owner decision K14: accepted; listed at G1, not a stop" in fred
+
+
+def test_summary_fixture_counts_match_the_sidecars(text):
+    found = re.search(r"(\d+) calls were recorded as fixtures \((\d+) with a stored body, (\d+) with the body withheld", text)
+    assert found, "the G1 summary must state the fixture counts"
+    total, stored, withheld = (int(n) for n in found.groups())
+    sidecars = _sidecars()
+    assert total == len(sidecars) == stored + withheld
+    assert withheld == sum(1 for meta in sidecars.values() if meta.get("body_withheld"))
+
+
+K33_SUBSECTIONS = [
+    "### Time bases",
+    "### China M2: is there an independent, current machine source?",
+    "### What `pboc.io/api.html` is",
+    "### Japan M2: the two FRED series and BOJ",
+    "### Reachability, and PBOC years before 2025",
+    "### Open items from the follow-up",
+]
+
+# (fixture, quoted text as the document prints it): each must occur in the fixture's text
+K33_QUOTES = [
+    ("tests/fixtures/fed/h6_technical_qa.htm", "Release items on the monthly H.6 statistical release will be presented as monthly average levels for the most recent 17 months."),
+    ("tests/fixtures/fed/h6_about.htm", "Monthly average data are available back to January 1959"),
+    ("tests/fixtures/pboc/cn_fsr_latest.html", "10月末，广义货币(M2)余额359.06万亿元"),
+    ("tests/fixtures/terms/pboc_io_terms_page.html", "This is a static offline snapshot downloaded via wget. No warranties are provided. For the authoritative and most up-to-date terms, please refer to the official publication channels. Use at your own risk."),
+    ("tests/fixtures/terms/pboc_io_legal_page.html", "All content on this website, including but not limited to text, graphics, logos, images, and software, is the property of the People's Bank of China Digital Ledger Initiative and is protected by international copyright laws."),
+    ("tests/fixtures/terms/pboc_io_legal_page.html", "These terms and conditions are governed by and construed in accordance with the laws of the People's Republic of China."),
+    ("tests/fixtures/terms/pboc_io_api_page.html", "Integrate with the Digital Ledger Initiative using our secure, high-performance REST and WebSocket APIs."),
+    ("tests/fixtures/terms/pboc_io_api_page.html", "© 2025 People's Bank of China Digital Ledger Initiative. All rights reserved."),
+]
+
+
+def _plain(path: str) -> str:
+    import html as htmllib
+
+    raw = (ROOT / path).read_bytes().decode("utf-8")
+    raw = re.sub(r"<[^>]+>", "", raw)
+    return re.sub(r"\s+", " ", htmllib.unescape(raw))
+
+
+def test_k33_section(text):
+    section = _section(text, "## K33 deeper look")
+    assert section.strip(), "the K33 section is empty"
+    lines = section.split("\n")
+    for heading in K33_SUBSECTIONS:
+        assert lines.count(heading) == 1, f"K33 subsection missing or duplicated: {heading}"
+    # the follow-up reports findings and options, never a decision
+    assert "nothing here is a decision" in section
+    assert "33 requests were made, 28 kept as fixtures" in section
+    for path, quote in K33_QUOTES:
+        compact = re.sub(r"\s+", " ", quote)
+        assert compact in _plain(path), f"quote not in {path}: {compact[:60]}"
+        assert quote in section.replace("\u201c", '"').replace("\u201d", '"') or quote.replace("Use at your own risk.", "") in section, f"quote not in the K33 section: {quote[:60]}"
+    # the three formerly unknown time bases are answered with who states them
+    for needle in ("monthly average", "month-end balance", "stated by BIS and not by the PBOC"):
+        assert needle in section, needle
+    # the doc says the recorded evidence does not establish who runs pboc.io
+    assert "does not establish whether `pboc.io` is operated by the PBOC or by a third party" in section
