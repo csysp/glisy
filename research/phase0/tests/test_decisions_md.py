@@ -99,6 +99,37 @@ def test_fred_route_row_is_k15_and_names_both_routes(text):
     assert "override" in decision
 
 
+def test_open_owner_items_are_marked_open_not_decided(text):
+    _, below = _split(text)
+    open_rows = [(i, c) for i, c in _rows(below) if "Open (owner, G1)" in c[1]]
+    # The marker sits at the start of the Decision cell, so an open item can
+    # never read as decided.
+    for row_id, cells in open_rows:
+        assert cells[1].lstrip("* ").startswith("Open (owner, G1)"), f"{row_id}: marker is not first"
+    assert len(open_rows) >= 4
+    joined = " ".join(cells[1] for _, cells in open_rows)
+    for topic in ("httpx", "Japan M2", "Fed direct", "ICE", "PBOC", "goldens", "gli.core"):
+        assert topic in joined, f"no open row covers {topic!r}"
+
+
+def test_fred_storing_clauses_row_is_decided_by_owner(text):
+    _, below = _split(text)
+    rows = [(i, c) for i, c in _rows(below) if "item (p)" in c[1]]
+    assert len(rows) == 1
+    row_id, cells = rows[0]
+    assert "owner decision, 2026-11-17" in cells[1]
+    assert "Open (owner, G1)" not in cells[1]
+    assert "K14 is not reopened" in cells[1]
+
+
+def test_deviations_from_the_report_are_recorded(text):
+    _, below = _split(text)
+    deviations = [c[1] for _, c in _rows(below) if c[1].startswith("**Deviation:")]
+    joined = " ".join(deviations)
+    for needle in ("PBOC", "BIS", "vintages", "WTREGEN"):
+        assert needle in joined, f"no Deviation row covers {needle!r}"
+
+
 def test_no_forbidden_dollar_index_name(text):
     lowered = re.sub(r"https?://\S+", "", text).lower()
     for word in FORBIDDEN:
