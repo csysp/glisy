@@ -29,6 +29,7 @@ import io
 import json
 import re
 import sys
+import time
 from decimal import Decimal
 from pathlib import Path
 
@@ -54,9 +55,14 @@ BIS_FIXTURE = "cbta_cn_full"
 FIRST_MS_YEAR = 2002  # Money Supply tables
 FIRST_BS_YEAR = 2003  # Balance Sheet tables
 CHAIN_START = "2002-12"  # first month of the total-assets series (BIS covers it)
-PARTS = ("tracer", "years", "all", "recheck", "retry")
+PARTS = ("tracer", "years", "all", "recheck", "retry", "retry_bs")
 # Fixture-name prefixes of the attempts at one table, in the order they were made.
-ATTEMPT_PREFIXES = ("", "recheck_", "recheck2_", "retry_")
+ATTEMPT_PREFIXES = ("", "recheck_", "recheck2_", "retry_", "retry2_")
+# Follow-up 02-03b: the Balance Sheet tables that were still dead after plan 02-03. The follow-up
+# has its own budget on top of the plan's share of 110 (the phase cap of 300 still applies).
+FOLLOW_UP_BUDGET = 14
+RETRY_BS_YEARS = (2003, 2004, 2005, 2006, 2007, 2009, 2010, 2011, 2012, 2013, 2014)
+FOLLOW_UP_GAP_SECONDS = 5.0  # extra polite gap between follow-up requests (the recorder adds 2 s)
 # China M2 tables that answered 404 in the ``years`` pull and are still needed (2003-01 onward);
 # the 2005 table was recovered by recheck round 2. Balance Sheet tables are not retried: BIS
 # covers those months (D-25) and the request share is limited.
@@ -114,11 +120,16 @@ def _link_ext(url: str) -> str | None:
 class Puller:
     """Fetches through two recorders (pboc, bis), enforcing the allowlist and the request share."""
 
-    def __init__(self) -> None:
+    def __init__(self, follow_up: bool = False) -> None:
+        self.follow_up = follow_up
         self.recs = {
             "pboc": pull_history.make_recorder("pboc"),
             "bis": pull_history.make_recorder("bis"),
         }
+        if follow_up:
+            # One wire request per counted call: no hidden retries inside the budget.
+            for rec in self.recs.values():
+                rec.max_attempts = 1
         self._seen = self._recorded_keys()
         self._statements = self._recorded_statements()
 
@@ -158,8 +169,9 @@ class Puller:
         return latest
 
     def _check_share(self) -> None:
-        if pull_history.count_calls(FAMILIES) >= SHARE_LIMIT:
-            raise ShareExceeded(f"request share of {SHARE_LIMIT} for {FAMILIES} reached")
+        limit = SHARE_LIMIT + (FOLLOW_UP_BUDGET if self.follow_up else 0)
+        if pull_history.count_calls(FAMILIES) >= limit:
+            raise ShareExceeded(f"request share of {limit} for {FAMILIES} reached")
         if pull_history.count_calls() >= PHASE_CAP:
             raise ShareExceeded(f"phase cap of {PHASE_CAP} requests reached")
 
@@ -583,7 +595,7 @@ def part_recheck(puller: Puller, round_no: int = 1) -> int:
 
 def record_live_table(puller: Puller, fetched) -> None:
     """Facts (first and last value, note rows) for a re-fetched table that answered live."""
-    kind = re.sub(r"^(?:recheck\d*_|retry_)", "", fetched.name).split("_")[0]
+    kind = re.sub(r"^(?:recheck\d*_|retry\d*_)", "", fetched.name).split("_")[0]
     table = parse_live(fetched)
     series = ph.total_assets_row(table) if kind == "bs" else ph.m2_row(table)
     record_table_facts(puller, fetched.name, fetched, series, "Total Assets" if kind == "bs" else "M2")
@@ -594,7 +606,7 @@ def _record_live_refetches(puller: Puller) -> int:
     count = 0
     for sidecar in sorted(fixture_dir("pboc").glob("*.meta.json")):
         name = sidecar.name[: -len(".meta.json")]
-        if not re.match(r"(recheck\d*|retry)_(bs|ms|survey)_\d{4}$", name):
+        if not re.match(r"(recheck\d*|retry\d*)_(bs|ms|survey)_\d{4}$", name):
             continue
         fetched = load_recorded("pboc", name)
         if table_status(fetched) == "live":
@@ -628,6 +640,54 @@ def part_retry(puller: Puller) -> int:
             statement=(
                 f"Re-fetch of {first.url}: first pull HTTP {first.status} at {first.headers.get('date')}, "
                 f"this pull HTTP {again.status} ({len(again.body)} bytes) at {again.headers.get('date')}"
+            ),
+            fixture=again.fixture,
+            value_as_published=None,
+            first_status=first.status,
+            second_status=again.status,
+        )
+        if table_status(again) == "live":
+            record_live_table(puller, again)
+    print(write_inputs())
+    return 0
+
+
+def part_retry_bs(puller: Puller, attempt: int = 1) -> int:
+    """Fetch the Balance Sheet tables that are still dead, once per call of this part (02-03b).
+
+    ``attempt`` 1 fetches ``retry_bs_<yyyy>`` for every year in ``RETRY_BS_YEARS`` that has no
+    live attempt; ``attempt`` 2 fetches ``retry2_bs_<yyyy>`` for the years still dead after attempt
+    1. Each page gets at most these two attempts in the follow-up, never in a tight loop (the
+    recorder's 2 s per host plus ``FOLLOW_UP_GAP_SECONDS``). The budget (``FOLLOW_UP_BUDGET``) and
+    the phase cap are checked before every fetch; an overrun stops the part and is reported.
+    The inputs are rebuilt at the end from whatever is on disk.
+    """
+    prefix = "retry" if attempt == 1 else "retry2"
+    _record_live_refetches(puller)
+    for year in RETRY_BS_YEARS:
+        base = f"bs_{year}"
+        first = load_recorded("pboc", base)
+        if first is None:
+            print(f"retry_bs skipped: {base} was never fetched")
+            continue
+        earlier = [load_recorded("pboc", f"{p}{base}") for p in ATTEMPT_PREFIXES[: 2 + attempt]]
+        if any(f is not None and table_status(f) == "live" for f in earlier):
+            continue
+        name = f"{prefix}_{base}"
+        if load_recorded("pboc", name) is not None:
+            continue
+        if attempt == 2 and load_recorded("pboc", f"retry_{base}") is None:
+            continue
+        time.sleep(FOLLOW_UP_GAP_SECONDS)
+        again = puller.pbc(name, first.url, "htm")
+        print(f"{name}: first {first.status}, now {again.status} ({len(again.body)} bytes)")
+        puller.once(
+            "pboc",
+            "fact",
+            f"{name}_outcome",
+            statement=(
+                f"Re-fetch of {first.url}: first pull HTTP {first.status} at {first.headers.get('date')}, "
+                f"this pull ({name}) HTTP {again.status} ({len(again.body)} bytes) at {again.headers.get('date')}"
             ),
             fixture=again.fixture,
             value_as_published=None,
@@ -930,10 +990,11 @@ def write_inputs(directory: str = INPUTS_DIR, root: str = FIXTURES_ROOT) -> str:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="PBOC and BIS history pulls for brief phase 1.")
     parser.add_argument("--part", required=True, choices=PARTS)
-    parser.add_argument("--round", type=int, default=1, choices=(1, 2), help="recheck round (part recheck only)")
+    parser.add_argument("--round", type=int, default=1, choices=(1, 2),
+                        help="recheck round, or attempt number of part retry_bs")
     args = parser.parse_args(argv)
     try:
-        with Puller() as puller:
+        with Puller(follow_up=args.part == "retry_bs") as puller:
             if args.part in ("tracer", "all"):
                 code = part_tracer(puller)
                 if code != 0:
@@ -944,6 +1005,8 @@ def main(argv=None) -> int:
                 return part_recheck(puller, args.round)
             if args.part == "retry":
                 return part_retry(puller)
+            if args.part == "retry_bs":
+                return part_retry_bs(puller, args.round)
             return 0
     except ShareExceeded as exc:
         print(f"STOP: request share exceeded ({exc})")
