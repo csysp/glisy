@@ -37,7 +37,7 @@ Template fields (one per ``{{...}}``):
 ``{{sources}}``
     The text of ``research/phase1/sources_and_modifications.md``.
 
-Formats: ``.1f .2f .3f .4f``, ``pct0 pct1 pct2`` (a fraction as a percent), ``int``, ``comma``,
+Formats: ``.1f .2f .3f .4f .5f``, ``pct0 pct1 pct2`` (a fraction as a percent), ``int``, ``comma``,
 ``text``, ``len``, ``join``, ``sci2``, ``signed2``, ``yn`` (true or false as yes or no).
 A float needs an explicit format.
 """
@@ -68,7 +68,7 @@ GOLDEN_SYNTHETIC = "tests/golden/gli-v1.0/synthetic/expected_monthly.csv"
 
 _FIELD = re.compile(r"\{\{(.+?)\}\}")
 _BLOCK_LINE = re.compile(r"^\s*\{\{((?:table:|sources).*?)\}\}\s*$")
-_FLOAT_FORMATS = (".1f", ".2f", ".3f", ".4f")
+_FLOAT_FORMATS = (".1f", ".2f", ".3f", ".4f", ".5f")
 SERIES_LABELS = {
     "cn_m2": "China M2",
     "ea_m2": "Euro area M2",
@@ -106,7 +106,9 @@ class _Doc:
 
     def prereg(self) -> dict:
         if self._prereg is None:
-            self._prereg = tomllib.loads((self.root / PREREGISTERED).read_text(encoding="utf-8"))
+            self._prereg = tomllib.loads(
+                (self.root / PREREGISTERED).read_text(encoding="utf-8")
+            )
         return self._prereg
 
     def get(self, nb: str, key: str):
@@ -128,8 +130,12 @@ class _Doc:
         stored = stored_path.read_text(encoding="utf-8").split()[0]
         actual = hashlib.sha256(path.read_bytes()).hexdigest()
         if stored != actual:
-            raise ValueError(f"{rel}: stored digest {stored} differs from the file digest {actual}")
-        self.trace.append(("file", stored_path.relative_to(self.root).as_posix(), "", ""))
+            raise ValueError(
+                f"{rel}: stored digest {stored} differs from the file digest {actual}"
+            )
+        self.trace.append(
+            ("file", stored_path.relative_to(self.root).as_posix(), "", "")
+        )
         return stored
 
 
@@ -145,17 +151,27 @@ def _dig(value, path: list[str], field: str):
         elif isinstance(value, list):
             if "=" in token:
                 name, _, wanted = token.partition("=")
-                hits = [item for item in value if isinstance(item, dict) and str(item.get(name)) == wanted]
+                hits = [
+                    item
+                    for item in value
+                    if isinstance(item, dict) and str(item.get(name)) == wanted
+                ]
                 if not hits:
-                    raise ValueError(f"template field {{{{{field}}}}}: no list item with {token!r}")
+                    raise ValueError(
+                        f"template field {{{{{field}}}}}: no list item with {token!r}"
+                    )
                 value = hits[0]
             else:
                 try:
                     value = value[int(token)]
                 except (ValueError, IndexError) as exc:
-                    raise ValueError(f"template field {{{{{field}}}}}: bad list index {token!r}") from exc
+                    raise ValueError(
+                        f"template field {{{{{field}}}}}: bad list index {token!r}"
+                    ) from exc
         else:
-            raise ValueError(f"template field {{{{{field}}}}}: cannot index into {type(value).__name__} with {token!r}")
+            raise ValueError(  # noqa: TRY004 - the template contract is ValueError naming the field
+                f"template field {{{{{field}}}}}: cannot index into {type(value).__name__} with {token!r}"
+            )
     return value
 
 
@@ -173,7 +189,9 @@ def fmt(value, spec: str | None, field: str) -> str:
         elif isinstance(value, str):
             spec = "text"
         else:
-            raise ValueError(f"template field {{{{{field}}}}}: a {type(value).__name__} value needs an explicit format")
+            raise ValueError(
+                f"template field {{{{{field}}}}}: a {type(value).__name__} value needs an explicit format"
+            )
     if value is None:
         raise ValueError(f"template field {{{{{field}}}}}: the recorded value is null")
     try:
@@ -199,7 +217,9 @@ def fmt(value, spec: str | None, field: str) -> str:
         if spec == "yn":
             return "yes" if value else "no"
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"template field {{{{{field}}}}}: cannot format {value!r} as {spec}") from exc
+        raise ValueError(
+            f"template field {{{{{field}}}}}: cannot format {value!r} as {spec}"
+        ) from exc
     raise ValueError(f"template field {{{{{field}}}}}: unknown format {spec!r}")
 
 
@@ -214,7 +234,10 @@ def _md_table(headers: list[str], rows: list[list[str]]) -> str:
     def clean(text: str) -> str:
         return str(text).replace("|", "/").replace("\n", " ")
 
-    lines = ["| " + " | ".join(clean(h) for h in headers) + " |", "|" + "|".join("---" for _ in headers) + "|"]
+    lines = [
+        "| " + " | ".join(clean(h) for h in headers) + " |",
+        "|" + "|".join("---" for _ in headers) + "|",
+    ]
     lines += ["| " + " | ".join(clean(c) for c in row) + " |" for row in rows]
     return "\n".join(lines)
 
@@ -230,7 +253,11 @@ def _band_names(doc: _Doc) -> list[str]:
 def _v_monthly(doc: _Doc):
     rows = []
     for row in doc.get("01_history", "monthly_table"):
-        period = row["period"] if row["official"] else row["period"] + " (warm-up, not an official print)"
+        period = (
+            row["period"]
+            if row["official"]
+            else row["period"] + " (warm-up, not an official print)"
+        )
         rows.append(
             [
                 period,
@@ -272,8 +299,19 @@ def _v_yearly(doc: _Doc):
     for year, items in years.items():
         scores = [r["score"] for r in items]
         counts = [str(sum(1 for r in items if r["band"] == name)) for name in names]
-        rows.append([year, str(len(items)), _p1(sum(scores) / len(scores)), _p1(min(scores)), _p1(max(scores))] + counts)
-    headers = ["Year", "Prints", "Mean score", "Lowest score", "Highest score"] + [f"Prints in {n}" for n in names]
+        rows.append(
+            [
+                year,
+                str(len(items)),
+                _p1(sum(scores) / len(scores)),
+                _p1(min(scores)),
+                _p1(max(scores)),
+            ]
+            + counts
+        )
+    headers = ["Year", "Prints", "Mean score", "Lowest score", "Highest score"] + [
+        f"Prints in {n}" for n in names
+    ]
     return headers, rows
 
 
@@ -325,8 +363,16 @@ def _v_bands(doc: _Doc):
 
 def _v_correlations(doc: _Doc):
     spec = [
-        ("Pillar 1 and pillar 2 signals, x1 and x2", "r_x1_x2", "months of growth since 2004-01"),
-        ("Pillar 1 and pillar 2 scores before squashing, z1 and z2", "r_z1_z2", "official prints (the trigger statistic)"),
+        (
+            "Pillar 1 and pillar 2 signals, x1 and x2",
+            "r_x1_x2",
+            "months of growth since 2004-01",
+        ),
+        (
+            "Pillar 1 and pillar 2 scores before squashing, z1 and z2",
+            "r_z1_z2",
+            "official prints (the trigger statistic)",
+        ),
         ("Pillar 1 and pillar 3, z1 and z3", "r_z1_z3", "official prints"),
         ("Pillar 2 and pillar 3, z2 and z3", "r_z2_z3", "official prints"),
     ]
@@ -342,7 +388,13 @@ def _v_correlations(doc: _Doc):
                 basis,
             ]
         )
-    return ["Pair", "Correlation r", "95% interval (block bootstrap, blocks of 12)", "N", "Months used"], rows
+    return [
+        "Pair",
+        "Correlation r",
+        "95% interval (block bootstrap, blocks of 12)",
+        "N",
+        "Months used",
+    ], rows
 
 
 def _v_variants(doc: _Doc):
@@ -350,14 +402,20 @@ def _v_variants(doc: _Doc):
     variants = doc.get("02_variants", "variants")
     frozen = doc.get("02_variants", "frozen")
     if sorted(order) != sorted(variants):
-        raise ValueError("the variant ids in the results differ from the pre-registered grid")
+        raise ValueError(
+            "the variant ids in the results differ from the pre-registered grid"
+        )
     rows = []
     for vid in order:
         v = variants[vid]
         if v["status"] == "frozen_run":
             own, common, kind = frozen, None, "frozen choice (the reference run)"
         else:
-            own, common, kind = v["own"], v["common"], "reported alternative, not adopted"
+            own, common, kind = (
+                v["own"],
+                v["common"],
+                "reported alternative, not adopted",
+            )
         rows.append(
             [
                 vid,
@@ -369,7 +427,9 @@ def _v_variants(doc: _Doc):
                 format(own["r_z1_z2"], ".3f"),
                 "-" if common is None else format(common["mean_abs_diff"], ".2f"),
                 "-" if common is None else format(common["max_abs_diff"], ".2f"),
-                "-" if common is None else format(common["share_different_band"] * 100, ".1f") + "%",
+                "-"
+                if common is None
+                else format(common["share_different_band"] * 100, ".1f") + "%",
                 v["cell"],
             ]
         )
@@ -393,10 +453,22 @@ def _v_effective_weights(doc: _Doc):
     ew = doc.get("03_diagnostics", "effective_weights")
     labels = ["Pillar 1", "Pillar 2", "Pillar 3"]
     rows = [
-        [labels[i], format(ew["nominal"][i], ".3f"), format(ew["mean"][i], ".3f"), format(ew["min"][i], ".3f"), format(ew["max"][i], ".3f")]
+        [
+            labels[i],
+            format(ew["nominal"][i], ".3f"),
+            format(ew["mean"][i], ".3f"),
+            format(ew["min"][i], ".3f"),
+            format(ew["max"][i], ".3f"),
+        ]
         for i in range(3)
     ]
-    return ["Pillar", "Nominal weight", "Effective weight, mean over prints", "Lowest", "Highest"], rows
+    return [
+        "Pillar",
+        "Nominal weight",
+        "Effective weight, mean over prints",
+        "Lowest",
+        "Highest",
+    ], rows
 
 
 def _v_distortion(doc: _Doc):
@@ -441,7 +513,15 @@ def _v_episodes(doc: _Doc):
                 format(ep["z3"]["mean"], ".2f"),
             ]
         )
-    headers = ["Episode", "Months", "Mean score", "Score range", "Mean z1", "Mean z2", "Mean z3"]
+    headers = [
+        "Episode",
+        "Months",
+        "Mean score",
+        "Score range",
+        "Mean z1",
+        "Mean z2",
+        "Mean z3",
+    ]
     return headers, rows
 
 
@@ -463,14 +543,37 @@ def _v_modes(doc: _Doc):
                 format(s["same_band_share"] * 100, ".1f") + "%",
             ]
         )
-    headers = ["Mode", "Prints", "Mean difference", "Standard deviation", "Mean absolute difference", "5th percentile", "Median", "95th percentile", "Same band as the official print"]
+    headers = [
+        "Mode",
+        "Prints",
+        "Mean difference",
+        "Standard deviation",
+        "Mean absolute difference",
+        "5th percentile",
+        "Median",
+        "95th percentile",
+        "Same band as the official print",
+    ]
     return headers, rows
 
 
 def _v_by_monday(doc: _Doc):
     by = doc.get("04_modes", "nowcast_by_monday")
-    rows = [[k, str(v["count"]), format(v["mae"], ".2f"), format(v["same_band_share"] * 100, ".1f") + "%"] for k, v in by.items()]
-    return ["Monday number in the month", "Nowcasts", "Mean absolute difference", "Same band as the official print"], rows
+    rows = [
+        [
+            k,
+            str(v["count"]),
+            format(v["mae"], ".2f"),
+            format(v["same_band_share"] * 100, ".1f") + "%",
+        ]
+        for k, v in by.items()
+    ]
+    return [
+        "Monday number in the month",
+        "Nowcasts",
+        "Mean absolute difference",
+        "Same band as the official print",
+    ], rows
 
 
 def _v_real_cases(doc: _Doc):
@@ -522,13 +625,44 @@ def _v_seasonality(doc: _Doc):
                 format(item["r2_if_month_of_year_explains_nothing"], ".3f"),
             ]
         )
-    return ["Series", "Months of growth", "Share of variation explained by month of year (R2)", "R2 expected if month of year explained nothing"], rows
+    return [
+        "Series",
+        "Months of growth",
+        "Share of variation explained by month of year (R2)",
+        "R2 expected if month of year explained nothing",
+    ], rows
+
+
+_MONTH_ORDER = {"January": 1, "February": 2}
 
 
 def _v_seasonality_china(doc: _Doc):
     s = doc.get("03_diagnostics", "seasonality")["china_listed_separately"]
-    rows = [[month, str(v["n"]), format(v["mean"], ".3f"), format(v["effect"], "+.3f")] for month, v in s.items()]
-    return ["China M2, month", "Years", "Mean six-month growth leg (annualised)", "Effect against the overall mean"], rows
+    rows = [
+        [month, str(v["n"]), format(v["mean"], ".3f"), format(v["effect"], "+.3f")]
+        for month, v in sorted(s.items(), key=lambda kv: _MONTH_ORDER.get(kv[0], 99))
+    ]
+    return [
+        "China M2, month",
+        "Years",
+        "Mean six-month growth leg (annualised)",
+        "Effect against the overall mean",
+    ], rows
+
+
+STEP_LABELS = {
+    "china_m2": "China M2",
+    "pboc_assets": "PBOC total assets",
+    "us_m2": "US M2",
+    "ea_m2_monthly": "Euro area M2",
+    "ea_eurosystem_assets_weekly": "Eurosystem total assets",
+}
+
+
+def _step_label(path: list[str]) -> str:
+    """Series name and step date from the path to a step entry in the steps result."""
+    parts = [STEP_LABELS.get(p, p) for p in path if p not in ("result", "euro_area")]
+    return " ".join(parts)
 
 
 def _v_steps(doc: _Doc):
@@ -538,7 +672,7 @@ def _v_steps(doc: _Doc):
     def walk(obj, path):
         if isinstance(obj, dict):
             if "step_max_abs" in obj:
-                label = " ".join(path)
+                label = _step_label(path)
                 rows.append(
                     [
                         label,
@@ -550,15 +684,29 @@ def _v_steps(doc: _Doc):
                 )
                 return
             for key, value in obj.items():
-                if key not in ("adjustment_applied", "definition_notes", "months", "pre_registered_note"):
+                if key not in (
+                    "adjustment_applied",
+                    "definition_notes",
+                    "months",
+                    "pre_registered_note",
+                ):
                     walk(value, path + [key])
 
     walk(steps, [])
-    return ["Series and step date", "Frequency", "Step months", "Largest log change within two periods of the date", "Median size of the neighbouring log changes"], rows
+    return [
+        "Series and step date",
+        "Frequency",
+        "Step months",
+        "Largest log change within two periods of the date",
+        "Median size of the neighbouring log changes",
+    ], rows
 
 
 def _v_checks(doc: _Doc):
-    rows = [[c["check"].replace("_", " "), c["status"].replace("_", " ")] for c in doc.get("01_history", "working_readings_check")]
+    rows = [
+        [c["check"].replace("_", " "), c["status"].replace("_", " ")]
+        for c in doc.get("01_history", "working_readings_check")
+    ]
     return ["Check", "Outcome"], rows
 
 
@@ -583,19 +731,32 @@ VIEWS = {
 
 def _generic_table(doc: _Doc, nb: str, key: str, field: str):
     value = doc.get(nb, key)
-    if not (isinstance(value, list) and value and all(isinstance(r, dict) for r in value)):
-        raise ValueError(f"template field {{{{{field}}}}}: {nb}:{key} is not a list of row dicts and is not a named view")
+    if not (
+        isinstance(value, list) and value and all(isinstance(r, dict) for r in value)
+    ):
+        raise ValueError(
+            f"template field {{{{{field}}}}}: {nb}:{key} is not a list of row dicts and is not a named view"
+        )
     columns = [k for k in value[0] if not isinstance(value[0][k], (dict, list))]
     rows = []
     for r in value:
-        rows.append(["" if r.get(c) is None else (format(r[c], ".4g") if isinstance(r[c], float) else str(r[c])) for c in columns])
+        rows.append(
+            [
+                ""
+                if r.get(c) is None
+                else (format(r[c], ".4g") if isinstance(r[c], float) else str(r[c]))
+                for c in columns
+            ]
+        )
     return columns, rows
 
 
 def _render_table(doc: _Doc, spec: str, field: str) -> str:
     parts = spec.split(":")
     if len(parts) != 3 or parts[0] != "table":
-        raise ValueError(f"template field {{{{{field}}}}}: a table field is table:<notebook>:<key>")
+        raise ValueError(
+            f"template field {{{{{field}}}}}: a table field is table:<notebook>:<key>"
+        )
     _, nb, key = parts
     doc.results(nb)  # unknown notebook raises here
     start = len(doc.trace)
@@ -618,10 +779,20 @@ def _render_table(doc: _Doc, spec: str, field: str) -> str:
 def _d_modes_largest(doc: _Doc, args: list[str], field: str):
     """The record with the largest absolute score difference of one mode: ``kind:period|diff|official_score|mode_score``."""
     if len(args) != 2 or args[0] not in ("flash", "nowcast"):
-        raise ValueError(f"template field {{{{{field}}}}}: derive:modes_largest:<flash|nowcast>:<field>")
-    records = [r for r in doc.get("04_modes", "mode_errors")["records"] if r["kind"] == args[0]]
+        raise ValueError(
+            f"template field {{{{{field}}}}}: derive:modes_largest:<flash|nowcast>:<field>"
+        )
+    records = [
+        r for r in doc.get("04_modes", "mode_errors")["records"] if r["kind"] == args[0]
+    ]
     top = max(records, key=lambda r: abs(r["diff"]))
-    names = {"period": "ref_period", "diff": "diff", "official_score": "official_score", "mode_score": "mode_score", "asof": "asof_date"}
+    names = {
+        "period": "ref_period",
+        "diff": "diff",
+        "official_score": "official_score",
+        "mode_score": "mode_score",
+        "asof": "asof_date",
+    }
     if args[1] not in names:
         raise ValueError(f"template field {{{{{field}}}}}: unknown field {args[1]!r}")
     return top[names[args[1]]]
@@ -676,7 +847,9 @@ def _trigger(doc: _Doc, kind: str, field: str):
         return "band_trigger_met", "band_met"
     if kind == "correlation":
         return "correlation_trigger_met", "correlation_met"
-    raise ValueError(f"template field {{{{{field}}}}}: the trigger is band or correlation")
+    raise ValueError(
+        f"template field {{{{{field}}}}}: the trigger is band or correlation"
+    )
 
 
 def _field_text(doc: _Doc, field: str) -> str:
@@ -691,7 +864,9 @@ def _field_text(doc: _Doc, field: str) -> str:
             return doc.stored_hash(METHODOLOGY)
         if rest == "preregistered":
             return doc.stored_hash(PREREGISTERED)
-        raise ValueError(f"template field {{{{{field}}}}}: hash is methodology or preregistered")
+        raise ValueError(
+            f"template field {{{{{field}}}}}: hash is methodology or preregistered"
+        )
     if head == "census":
         which, _, path = rest.partition(":")
         if which not in CENSUS_FILES:
@@ -711,22 +886,30 @@ def _field_text(doc: _Doc, field: str) -> str:
         pre = doc.prereg()
         if doc.get("01_history", key):
             doc.trace.append(("prereg", PREREGISTERED, f"g2_response.{response}", ""))
-            return f"Proposal for the owner, not applied: {pre['g2_response'][response]}."
+            return (
+                f"Proposal for the owner, not applied: {pre['g2_response'][response]}."
+            )
         if rest == "band":
-            doc.trace.append(("prereg", PREREGISTERED, "band_trigger.wording_not_met", ""))
-            return f"The pre-registered wording for this outcome is \"{pre['band_trigger']['wording_not_met']}\". No change is proposed."
+            doc.trace.append(
+                ("prereg", PREREGISTERED, "band_trigger.wording_not_met", "")
+            )
+            return f'The pre-registered wording for this outcome is "{pre["band_trigger"]["wording_not_met"]}". No change is proposed.'
         return "No change is proposed under the pre-registered rule."
     if head == "derive":
         name, _, argtext = rest.partition(":")
         if name not in DERIVED:
-            raise ValueError(f"template field {{{{{field}}}}}: unknown derived value {name!r}")
+            raise ValueError(
+                f"template field {{{{{field}}}}}: unknown derived value {name!r}"
+            )
         value = DERIVED[name](doc, argtext.split(":") if argtext else [], field)
         return fmt(value, spec, field)
     if head in NOTEBOOKS:
         key, _, path = rest.partition(".")
         value = doc.get(head, key)
         return fmt(_dig(value, _split_path(path), field), spec, field)
-    raise ValueError(f"template field {{{{{field}}}}}: unknown notebook or field kind {head!r}")
+    raise ValueError(
+        f"template field {{{{{field}}}}}: unknown notebook or field kind {head!r}"
+    )
 
 
 def _named(field: str, exc: ValueError) -> ValueError:
@@ -755,7 +938,9 @@ def _render_line(doc: _Doc, line: str) -> str:
     for match in _FIELD.finditer(line):
         field = match.group(1).strip()
         if field.startswith("table:") or field == "sources":
-            raise ValueError(f"template field {{{{{field}}}}}: a table or sources field must be alone on its line")
+            raise ValueError(
+                f"template field {{{{{field}}}}}: a table or sources field must be alone on its line"
+            )
         start = len(doc.trace)
         try:
             text = _field_text(doc, field)
@@ -782,7 +967,9 @@ def _render_line(doc: _Doc, line: str) -> str:
     return out
 
 
-def render(template_path: str = TEMPLATE, *, root=None, trace: list | None = None) -> str:
+def render(
+    template_path: str = TEMPLATE, *, root=None, trace: list | None = None
+) -> str:
     """The document text: the template with every field replaced and markers added.
 
     ``trace``, if given, receives one tuple per value handed out: ``("cell", notebook, key,
@@ -804,7 +991,10 @@ def render(template_path: str = TEMPLATE, *, root=None, trace: list | None = Non
 def main(argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args:
-        print("usage: build_prototype_doc.py (no arguments; run from the repository root)", file=sys.stderr)
+        print(
+            "usage: build_prototype_doc.py (no arguments; run from the repository root)",
+            file=sys.stderr,
+        )
         return 2
     text = render()
     target = REPO_ROOT / OUTPUT
