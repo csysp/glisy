@@ -304,7 +304,9 @@ def _replay_synthetic(tmp: Path, committed: Path, params, problems):
 def _replay_edges(tmp: Path, committed: Path, params, problems):
     new_paths = build_edges(tmp, params)
     old_dir = committed / "cases"
-    old_names = sorted(p.name for p in old_dir.glob("*.json")) if old_dir.is_dir() else []
+    # Only the "edge-*" files are generated here. The mode cases (flash, nowcast, degraded) that
+    # plan 02-10 keeps in the same folder are replayed by its own tests (test_cases.py).
+    old_names = sorted(p.name for p in old_dir.glob("edge-*.json")) if old_dir.is_dir() else []
     new_names = sorted(p.name for p in new_paths)
     for name in sorted(set(old_names) ^ set(new_names)):
         problems.append(f"cases/{name}: present in only one of committed and regenerated")
