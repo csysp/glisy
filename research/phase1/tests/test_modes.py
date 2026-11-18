@@ -453,3 +453,127 @@ def test_no_observation_in_a_print_is_published_after_the_asof_date(real, params
     assert max(d for d, _ in body["series"]["ECB_EXR_USD"]) == "2025-11-17"  # published the day it refers to
     assert max(d for d, _ in body["series"]["DEXUSEU"]) == "2025-11-14"  # H.10 of the week to Friday 11-14 comes out Monday 11-17
     assert max(d for d, _ in body["series"]["us_tga"]) == "2025-11-12"  # Wednesday 11-12, out on 11-13
+
+
+# -- the mode-error results of notebook 04_modes ------------------------------------
+
+RESULTS = "research/phase1/results/04_modes.json"
+NOTEBOOK = "research/phase1/notebooks/04_modes.ipynb"
+
+
+def _percentile(values, p):
+    """Linear interpolation between order statistics, written out in plain Python (the notebook uses numpy)."""
+    ordered = sorted(values)
+    position = (len(ordered) - 1) * p / 100.0
+    low = math.floor(position)
+    high = min(low + 1, len(ordered) - 1)
+    return ordered[low] + (ordered[high] - ordered[low]) * (position - low)
+
+
+def _summary(records):
+    diffs = [r["diff"] for r in records]
+    n = len(diffs)
+    mean = math.fsum(diffs) / n
+    return {
+        "count": n,
+        "mean": mean,
+        "std": math.sqrt(math.fsum((d - mean) ** 2 for d in diffs) / (n - 1)),
+        "mae": math.fsum(abs(d) for d in diffs) / n,
+        "percentiles": {f"p{p}": _percentile(diffs, p) for p in (5, 50, 95)},
+        "same_band_share": sum(1 for r in records if r["same_band"]) / n,
+    }
+
+
+def mode_error_problems(mode_errors, params):
+    """Mismatches between the stored summaries and the per-month differences they come from."""
+    problems = []
+    records = mode_errors["records"]
+    edges = params["bands"]["edges"]
+    names = params["bands"]["names"]
+
+    def band(score):
+        return names[sum(1 for e in edges if score >= e)]
+
+    for r in records:
+        if r["diff"] != pytest.approx(r["mode_score"] - r["official_score"], abs=1e-12):
+            problems.append(f"{r['kind']} {r['ref_period']} {r['asof_date']}: diff is not mode minus official")
+        if band(r["mode_score"]) != r["mode_band"] or band(r["official_score"]) != r["official_band"]:
+            problems.append(f"{r['kind']} {r['ref_period']} {r['asof_date']}: a stored band does not follow the 16/31/69/84 edges")
+        if r["same_band"] != (r["mode_band"] == r["official_band"]):
+            problems.append(f"{r['kind']} {r['ref_period']} {r['asof_date']}: same_band does not follow the stored bands")
+    for kind in ("flash", "nowcast"):
+        chosen = [r for r in records if r["kind"] == kind]
+        want, got = _summary(chosen), mode_errors[kind]
+        for key in ("count", "mean", "std", "mae", "same_band_share"):
+            if got[key] != pytest.approx(want[key], rel=1e-9, abs=1e-12):
+                problems.append(f"{kind} {key}: stored {got[key]} recomputes to {want[key]}")
+        for key, value in want["percentiles"].items():
+            if got["percentiles"][key] != pytest.approx(value, rel=1e-9, abs=1e-12):
+                problems.append(f"{kind} {key}: stored {got['percentiles'][key]} recomputes to {value}")
+    return problems
+
+
+@pytest.fixture(scope="module")
+def results_file(repo_root):
+    return json.loads((repo_root / RESULTS).read_text(encoding="utf-8"))
+
+
+def test_the_stored_summary_statistics_recompute_from_the_per_month_differences(results_file, params):
+    mode_errors = results_file["values"]["mode_errors"]["value"]
+    assert mode_error_problems(mode_errors, params) == []
+    assert mode_errors["flash"]["count"] > 100 and mode_errors["nowcast"]["count"] > 4 * mode_errors["flash"]["count"] * 0.9
+
+
+def test_a_damaged_difference_or_summary_is_found_by_the_recomputation(results_file, params):
+    original = results_file["values"]["mode_errors"]["value"]
+    damaged = json.loads(json.dumps(original))
+    damaged["records"][0]["diff"] += 0.5
+    assert mode_error_problems(damaged, params)
+    damaged = json.loads(json.dumps(original))
+    damaged["nowcast"]["mae"] *= 1.01
+    assert any("nowcast mae" in p for p in mode_error_problems(damaged, params))
+    damaged = json.loads(json.dumps(original))
+    damaged["flash"]["percentiles"]["p95"] += 0.01
+    assert any("flash p95" in p for p in mode_error_problems(damaged, params))
+    damaged = json.loads(json.dumps(original))
+    damaged["records"][1]["same_band"] = not damaged["records"][1]["same_band"]
+    assert mode_error_problems(damaged, params)
+
+
+def test_every_month_has_its_flash_and_one_nowcast_per_monday_or_a_listed_reason(results_file):
+    import calendar
+
+    mode_errors = results_file["values"]["mode_errors"]["value"]
+    first, last = mode_errors["first_month"], mode_errors["last_month"]
+    assert first == "2016-01"  # the pre-registered first month
+    months = [str(p) for p in pd.period_range(first, last, freq="M")]
+    seen = {}
+    for item in mode_errors["records"] + mode_errors["not_computable"]:
+        seen.setdefault((item["kind"], item["ref_period"]), []).append(item["asof_date"])
+    for month in months:
+        assert len(seen.get(("flash", month), [])) == 1, month
+        year, mon = int(month[:4]), int(month[5:7])
+        mondays = [date(year, mon, d) for d in range(1, calendar.monthrange(year, mon)[1] + 1) if date(year, mon, d).weekday() == 0]
+        assert sorted(seen.get(("nowcast", month), [])) == [m.isoformat() for m in mondays], month
+        flash_day = date.fromisoformat(seen[("flash", month)][0])
+        assert flash_day.weekday() == 0 and flash_day.day <= 7 and (flash_day.year, flash_day.month) == ((year + 1, 1) if mon == 12 else (year, mon + 1))
+
+
+def test_the_results_file_cites_the_notebook_cells_that_wrote_each_value(results_file, repo_root, digest):
+    notebook = json.loads((repo_root / NOTEBOOK).read_text(encoding="utf-8"))
+    code = {c["id"]: "".join(c["source"]) if isinstance(c["source"], list) else c["source"] for c in notebook["cells"] if c["cell_type"] == "code"}
+    assert results_file["vintage"] == "current vintage" and results_file["methodology_sha256"] == digest
+    for key, item in results_file["values"].items():
+        assert f'results.record("{key}"' in code[item["cell"]], key
+    assert {"real_cases", "mode_errors"} <= set(results_file["values"])
+
+
+def test_the_recorded_real_cases_are_the_pinned_case_files(results_file, repo_root):
+    for case in cases.REAL_CASES:
+        pinned = json.loads((repo_root / "tests/golden/gli-v1.0/real/cases" / f"{case['case_id']}.json").read_text(encoding="utf-8"))
+        recorded = results_file["values"]["real_cases"]["value"][case["case_id"]]
+        assert recorded["inputs_hash"] == pinned["inputs_hash"] and recorded["label"] == "pseudo-real-time, current vintage"
+        for key in ("score", "fresh_weight_share"):
+            assert recorded[key] == pytest.approx(pinned["expected"][key], rel=1e-9)
+        for key in ("band", "display", "carried", "partial", "stale", "degraded", "yardstick_month"):
+            assert recorded[key] == pinned["expected"][key]
