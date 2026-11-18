@@ -1,0 +1,123 @@
+{
+  "methodology_sha256": "829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c",
+  "notebook": "00_calibration",
+  "preregistered_sha256": "67972ef4362cc6af9b32143c784d4d7f1d45be88bf6f852e8994206dff5c9671",
+  "values": {
+    "fallback_max_count_per_rep": {
+      "cell": "c02",
+      "value": 4
+    },
+    "fallback_rate_rho_0_5": {
+      "cell": "c04",
+      "value": null
+    },
+    "fallback_rate_rho_0_9": {
+      "cell": "c04",
+      "value": null
+    },
+    "fallback_rerun": {
+      "cell": "c04",
+      "value": false
+    },
+    "fallback_rho_0_5": {
+      "cell": "c04",
+      "value": null
+    },
+    "fallback_rho_0_9": {
+      "cell": "c04",
+      "value": null
+    },
+    "history_end": {
+      "cell": "c02",
+      "value": "2026-09"
+    },
+    "length": {
+      "cell": "c02",
+      "value": 272
+    },
+    "max_count": {
+      "cell": "c04",
+      "value": 99
+    },
+    "max_rejection_rate": {
+      "cell": "c02",
+      "value": 0.09
+    },
+    "n_prints": {
+      "cell": "c02",
+      "value": 153
+    },
+    "primary_max_count_per_rep": {
+      "cell": "c02",
+      "value": 9
+    },
+    "primary_passes": {
+      "cell": "c04",
+      "value": true
+    },
+    "primary_rho_0_5": {
+      "cell": "c03",
+      "value": {
+        "max_count": 9,
+        "rate": 0.056666666666666664,
+        "rejections": 17,
+        "reps": 300,
+        "rho": 0.5,
+        "seed": 20261118,
+        "surrogates": 199
+      }
+    },
+    "primary_rho_0_9": {
+      "cell": "c03",
+      "value": {
+        "max_count": 9,
+        "rate": 0.04,
+        "rejections": 12,
+        "reps": 300,
+        "rho": 0.9,
+        "seed": 20261118,
+        "surrogates": 199
+      }
+    },
+    "rate_rho_0_5": {
+      "cell": "c03",
+      "value": 0.056666666666666664
+    },
+    "rate_rho_0_9": {
+      "cell": "c03",
+      "value": 0.04
+    },
+    "reps": {
+      "cell": "c02",
+      "value": 300
+    },
+    "rho_values": {
+      "cell": "c02",
+      "value": [
+        0.5,
+        0.9
+      ]
+    },
+    "score_fn": {
+      "cell": "c02",
+      "value": "liqindex.pipeline.score_from_signals bound to the methodology params (full two-stage pipeline)"
+    },
+    "seed": {
+      "cell": "c02",
+      "value": 20261118
+    },
+    "selected_rule": {
+      "cell": "c04",
+      "value": "primary"
+    },
+    "surrogates_for_real_trigger": {
+      "cell": "c04",
+      "value": 2000
+    },
+    "surrogates_per_rep": {
+      "cell": "c02",
+      "value": 199
+    }
+  },
+  "vintage": "current vintage"
+}
