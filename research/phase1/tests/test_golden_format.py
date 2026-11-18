@@ -32,6 +32,7 @@ MODE_CASE_KEYS = {  # flash, nowcast and degraded cases with their inputs-hash b
 }  # fmt: skip
 MODE_KINDS = {"flash", "nowcast", "official"}
 TIER = "tests/golden/gli-v1.0"
+REAL_PLAIN = re.compile(r"^-?[0-9]+(\.[0-9]+)?$")
 
 
 def _files(base: Path):
@@ -117,8 +118,84 @@ def check_json(base: Path):
     return problems
 
 
+def check_real_inputs(base: Path):
+    """``real/inputs.csv`` holds exactly the frozen series, once each (plan 02-13, K37)."""
+    problems = []
+    for path in _files(base):
+        if path.name != "inputs.csv" or path.parent.name != "real":
+            continue
+        name = path.relative_to(base)
+        with path.open(encoding="utf-8", newline="") as fh:
+            reader = csv.reader(fh)
+            next(reader, None)
+            seen = []
+            for row in reader:
+                if not seen or seen[-1] != row[0]:
+                    seen.append(row[0])
+                if not REAL_PLAIN.match(row[2]):
+                    problems.append(f"{name}: value {row[2]!r} in {row[:2]} is not a plain decimal as published")
+                    break
+        if sorted(seen) != sorted(set(seen)) or set(seen) != set(goldens.REAL_SERIES):
+            problems.append(f"{name}: series ids {sorted(set(seen))} are not exactly the frozen set")
+    return problems
+
+
+def check_real_expected(base: Path):
+    """``real/expected_monthly.csv`` has the header ``period`` plus the stage columns and consecutive months."""
+    problems = []
+    params, _digest = load_methodology()
+    for path in _files(base):
+        if path.name != "expected_monthly.csv" or path.parent.name != "real":
+            continue
+        name = path.relative_to(base)
+        with path.open(encoding="utf-8", newline="") as fh:
+            reader = csv.reader(fh)
+            header = next(reader)
+            periods = [row[0] for row in reader]
+        if header != ["period"] + pipeline.stage_columns(params):
+            problems.append(f"{name}: header is not 'period' plus the stage columns of the methodology file")
+        months = [(int(p[:4]), int(p[5:7])) for p in periods]
+        if not months or any((y * 12 + m) != (months[0][0] * 12 + months[0][1]) + i for i, (y, m) in enumerate(months)):
+            problems.append(f"{name}: months are not consecutive")
+    return problems
+
+
+def check_case_form(base: Path):
+    """Every case file is ``dump_json`` text; the canonical inputs of a mode case are sorted-key JSON without whitespace."""
+    problems = []
+    for path in _files(base):
+        if path.suffix != ".json" or path.parent.name != "cases":
+            continue
+        name = path.relative_to(base)
+        text = path.read_text(encoding="utf-8")
+        try:
+            data = json.loads(text)
+        except ValueError:
+            continue  # check_json reports it
+        if text != goldens.dump_json(data):
+            problems.append(f"{name}: not canonical JSON (indent 2, sorted keys, one final newline)")
+        if isinstance(data, dict) and isinstance(data.get("inputs_canonical"), str):
+            canonical = data["inputs_canonical"]
+            try:
+                again = json.dumps(json.loads(canonical), sort_keys=True, separators=(",", ":"), allow_nan=False)
+            except ValueError:
+                problems.append(f"{name}: inputs_canonical is not plain JSON")
+                continue
+            if again != canonical or re.search(r"\s", canonical):
+                problems.append(f"{name}: inputs_canonical is not sorted-key JSON without whitespace")
+    return problems
+
+
 def check_all(base: Path):
-    return check_suffixes(base) + check_inputs(base) + check_expected_monthly(base) + check_json(base)
+    return (
+        check_suffixes(base)
+        + check_inputs(base)
+        + check_expected_monthly(base)
+        + check_json(base)
+        + check_real_inputs(base)
+        + check_real_expected(base)
+        + check_case_form(base)
+    )
 
 
 @pytest.fixture(scope="module")
@@ -140,6 +217,17 @@ def test_the_tiers_this_plan_writes_are_all_found_by_the_checks(tier):
         "gli-v1.0/synthetic/expected_monthly.csv",
         "gli-v1.0/synthetic/cases/edge-mad-zero.json",
         "gli-v1.0/synthetic/cases/edge-clip.json",
+        # plan 02-13
+        "gli-v1.0/manifest.json",
+        "gli-v1.0/methodology.toml",
+        "gli-v1.0/real/inputs.csv",
+        "gli-v1.0/real/expected_monthly.csv",
+        "gli-v1.0/real/cases/flash-2025-10.json",
+        "gli-v1.0/real/cases/nowcast-2025-11-17.json",
+        "gli-v1.0/real/cases/degraded-2025-10.json",
+        "gli-v1.0/synthetic/cases/flash-2015-06.json",
+        "gli-v1.0/synthetic/cases/nowcast-2015-07-13.json",
+        "gli-v1.0/synthetic/cases/degraded-2015-06.json",
     } <= names
 
 
@@ -199,10 +287,101 @@ def test_a_mode_case_is_checked_for_its_keys_and_for_the_hash_of_its_bytes(tmp_p
     }  # fmt: skip
     folder = tmp_path / "t" / "cases"
     folder.mkdir(parents=True)
-    (folder / "c.json").write_text(json.dumps(case), encoding="utf-8")
+    (folder / "c.json").write_text(goldens.dump_json(case), encoding="utf-8")
     assert check_all(tmp_path) == []
-    (folder / "c.json").write_text(json.dumps(dict(case, inputs_hash="1" * 64)), encoding="utf-8")
+    (folder / "c.json").write_text(goldens.dump_json(dict(case, inputs_hash="1" * 64)), encoding="utf-8")
     assert any("SHA-256 of inputs_canonical" in p for p in check_all(tmp_path))
     missing = {k: v for k, v in case.items() if k != "label"}
-    (folder / "c.json").write_text(json.dumps(missing), encoding="utf-8")
+    (folder / "c.json").write_text(goldens.dump_json(missing), encoding="utf-8")
     assert any("keys" in p for p in check_all(tmp_path))
+
+
+# -- plan 02-13: the real tier and the case files ---------------------------------------
+
+
+def test_the_real_tier_files_follow_the_format_rules(tier):
+    base = tier / "gli-v1.0"
+    assert check_real_inputs(tier) == [] and check_real_expected(tier) == [] and check_case_form(tier) == []
+    with (base / "real" / "expected_monthly.csv").open(encoding="utf-8", newline="") as fh:
+        header = next(csv.reader(fh))
+    params, _digest = load_methodology()
+    assert header == ["period"] + pipeline.stage_columns(params) and header[-len(pipeline.STAGE_COLUMNS) :] == pipeline.STAGE_COLUMNS
+
+
+def test_the_real_inputs_hold_the_frozen_series_in_plain_decimal_text_as_recorded(tier, repo_root):
+    from liqio import inputs as recorded
+
+    rows = {}
+    with (tier / "gli-v1.0" / "real" / "inputs.csv").open(encoding="utf-8", newline="") as fh:
+        reader = csv.reader(fh)
+        assert next(reader) == ["series_id", "obs_date", "value"]
+        for series_id, obs_date, value in reader:
+            rows.setdefault(series_id, []).append((obs_date, value))
+    assert sorted(rows) == sorted(goldens.REAL_SERIES)
+    for series_id, got in rows.items():
+        # the value text as published, untouched
+        assert got == recorded.read_series(series_id, directory=repo_root / recorded.INPUTS_DIR), series_id
+
+
+def test_every_committed_case_file_has_its_keys_a_matching_hash_and_canonical_form(tier):
+    paths = sorted((tier / "gli-v1.0").glob("*/cases/*.json"))
+    assert len(paths) == 8
+    mode = 0
+    for path in paths:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data["kind"] in MODE_KINDS:
+            mode += 1
+            assert set(data) == MODE_CASE_KEYS, path.name
+            assert hashlib.sha256(data["inputs_canonical"].encode("utf-8")).hexdigest() == data["inputs_hash"], path.name
+            assert data["methodology_sha256"] == hashlib.sha256((tier / "gli-v1.0" / "methodology.toml").read_bytes()).hexdigest()
+        else:
+            assert set(data) == CASE_KEYS, path.name
+    assert mode == 6
+
+
+@pytest.mark.parametrize(
+    "relative, content, fragment",
+    [
+        ("a/real/inputs.csv", "series_id,obs_date,value\nRRPONTSYD,2020-01-02,1.1\n", "frozen set"),
+        ("a/real/inputs.csv", "series_id,obs_date,value\nDEXUSEU,2020-01-02,1e0\n", "plain decimal"),
+        ("a/real/expected_monthly.csv", "period,score\n2020-01,1\n", "stage columns"),
+    ],
+)
+def test_a_planted_bad_real_file_fails_the_matching_check(tmp_path, relative, content, fragment):
+    target = tmp_path / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+    assert any(fragment in p for p in check_all(tmp_path)), check_all(tmp_path)
+
+
+def test_the_real_rules_apply_to_a_folder_named_real_only(tmp_path):
+    target = tmp_path / "a" / "inputs.csv"
+    target.parent.mkdir()
+    target.write_text("series_id,obs_date,value\nDEXUSEU,2020-01-02,1.1\n", encoding="utf-8")
+    assert check_all(tmp_path) == []
+
+
+def test_a_real_expected_file_with_a_missing_month_is_found(tmp_path):
+    params, _digest = load_methodology()
+    columns = ["period"] + pipeline.stage_columns(params)
+    folder = tmp_path / "real"
+    folder.mkdir()
+    (folder / "expected_monthly.csv").write_text(",".join(columns) + "\n2020-01\n2020-03\n", encoding="utf-8")
+    assert any("not consecutive" in p for p in check_real_expected(tmp_path))
+
+
+def test_a_case_file_that_is_not_canonical_json_or_has_loose_canonical_inputs_is_found(tmp_path):
+    canonical = '{"series":{}}'
+    case = {
+        "case_id": "c", "kind": "flash", "ref_period": "2015-06", "asof_date": "2015-07-06", "label": "x",
+        "methodology_sha256": "0" * 64, "inputs_canonical": canonical, "inputs_hash": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+        "expected": {},
+    }  # fmt: skip
+    folder = tmp_path / "t" / "cases"
+    folder.mkdir(parents=True)
+    (folder / "c.json").write_text(json.dumps(case, indent=2, sort_keys=True), encoding="utf-8")  # no final newline
+    assert any("not canonical JSON" in p for p in check_all(tmp_path))
+    for loose in ('{"series": {}}', '{"b":1,"a":2}'):
+        edited = dict(case, inputs_canonical=loose, inputs_hash=hashlib.sha256(loose.encode("utf-8")).hexdigest())
+        (folder / "c.json").write_text(goldens.dump_json(edited), encoding="utf-8")
+        assert any("without whitespace" in p for p in check_all(tmp_path)), loose
