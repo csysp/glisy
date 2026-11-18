@@ -1,0 +1,73 @@
+STATUS,200
+MESSAGEID,M181000I
+MESSAGE,Successfully completed
+DATE,2026-11-19T02:14:59.624+09:00
+PARAMETER,FORMAT,CSV
+PARAMETER,LANG,EN
+PARAMETER,DB,MD02
+PARAMETER,STARTDATE,200304
+PARAMETER,ENDDATE,200804
+PARAMETER,STARTPOSITION,
+NEXTPOSITION,
+SERIES_CODE,NAME_OF_TIME_SERIES,UNIT,FREQUENCY,CATEGORY,LAST_UPDATE,SURVEY_DATES,VALUES
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200304,6795761
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200305,6802107
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200306,6809617
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200307,6845347
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200308,6839739
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200309,6800998
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200310,6786648
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200311,6788660
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200312,6856807
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200401,6862889
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200402,6827466
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200403,6857265
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200404,6923308
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200405,6935948
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200406,6926729
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200407,6969292
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200408,6963747
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200409,6937824
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200410,6923164
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200411,6926439
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200412,6992728
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200501,6998192
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200502,6953380
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200503,6998948
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200504,7049924
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200505,7037365
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200506,7038706
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200507,7085073
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200508,7077933
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200509,7076685
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200510,7055691
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200511,7071888
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200512,7125337
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200601,7123631
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200602,7075584
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200603,7103071
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200604,7171009
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200605,7129812
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200606,7122571
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200607,7122757
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200608,7109086
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200609,7118375
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200610,7098702
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200611,7118683
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200612,7177771
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200701,7190874
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200702,7149406
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200703,7178824
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200704,7250297
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200705,7233933
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200706,7255130
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200707,7268632
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200708,7237192
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200709,7241613
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200710,7235210
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200711,7260911
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200712,7326547
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200801,7345348
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200802,7316715
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200803,7340702
+MAMS3ANM2C,(discontinued)M2+CDs/Average Amounts Outstanding/(Reference) Money Stock (from April 1998 to April 2008),100 million yen,MONTHLY,Money Stock,20171229,200804,7385144
