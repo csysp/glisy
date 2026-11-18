@@ -277,10 +277,6 @@ def fixture_bytes(family: str, name: str, root: str = FIXTURES_ROOT) -> bytes | 
     return (Path(root) / family / f"{meta['name']}.{meta['ext']}").read_bytes()
 
 
-def part_derive() -> int:  # replaced below once the fixtures are in
-    raise SystemExit("derive is not written yet")
-
-
 # -- part boj ---------------------------------------------------------------------------
 
 
@@ -759,6 +755,377 @@ def part_pboc(session: Session, step: str = "all") -> int:
             return code
     if step in ("candidates", "all"):
         return part_pboc_candidates(session)
+    return 0
+
+
+# -- part derive (offline) ---------------------------------------------------------------
+
+
+def month_range(first: str, last: str) -> list[str]:
+    y, m = int(first[:4]), int(first[5:])
+    out = []
+    while f"{y:04d}-{m:02d}" <= last:
+        out.append(f"{y:04d}-{m:02d}")
+        m += 1
+        if m == 13:
+            y, m = y + 1, 1
+    return out
+
+
+def exact_stats(values: list[Fraction]) -> dict:
+    """Mean, sample standard deviation, min, max, coefficient of variation, OLS slope per index step."""
+    n = len(values)
+    mean = sum(values) / n
+    var = sum((v - mean) ** 2 for v in values) / (n - 1)
+    sd = float(var) ** 0.5
+    xs = [Fraction(i) for i in range(n)]
+    xbar = sum(xs) / n
+    slope = sum((x - xbar) * (v - mean) for x, v in zip(xs, values)) / sum((x - xbar) ** 2 for x in xs)
+    return {
+        "n": n, "mean": float(mean), "sd": sd, "min": float(min(values)), "max": float(max(values)),
+        "cv": sd / float(mean), "slope_per_month": float(slope),
+        "drift_over_span": float(slope) * (n - 1),
+        "drift_over_span_pct_of_mean": float(slope) * (n - 1) / float(mean) * 100,
+    }
+
+
+def residual_stats(pred: list[Fraction], actual: list[Fraction]) -> dict:
+    pct = [float((p - a) / a * 100) for p, a in zip(pred, actual)]
+    return {
+        "rms_pct": (sum(x * x for x in pct) / len(pct)) ** 0.5,
+        "max_abs_pct": max(abs(x) for x in pct),
+        "mean_pct": sum(pct) / len(pct),
+    }
+
+
+def derive_boj() -> dict:
+    old = parse_boj_series(Path(f"tests/fixtures_history/boj2/{BOJ_OLD_NAME}.csv").read_bytes(), "MAMS3ANM2C")
+    new = parse_boj_series(Path(BOJ_NEW_FIXTURE).read_bytes(), "MAM1NAM2M2MO")
+    q1 = parse_boj_series(Path(BOJ_OLD_Q1_FIXTURE).read_bytes(), "MAMS3ANM2C")
+    overlap = month_range("2003-04", "2008-03")
+    assert len(overlap) == 60 and all(m in old and m in new for m in overlap)
+    o = [Fraction(int(old[m])) for m in overlap]
+    n = [Fraction(int(new[m])) for m in overlap]
+    ratio = [a / b for a, b in zip(o, n)]
+    gap = [a - b for a, b in zip(o, n)]
+    r_stats, g_stats = exact_stats(ratio), exact_stats(gap)
+    r_mean, g_mean = sum(ratio) / 60, sum(gap) / 60
+    mean_ratio_resid = residual_stats([b * r_mean for b in n], o)
+    mean_gap_resid = residual_stats([b + g_mean for b in n], o)
+    r0, g0 = ratio[0], gap[0]
+    anchored = {}
+    for label, sl in (("months_1_to_3_after_anchor", slice(1, 4)), ("months_1_to_59_after_anchor", slice(1, 60))):
+        anchored[label] = {
+            "ratio": residual_stats([b * r0 for b in n[sl]], o[sl]),
+            "gap": residual_stats([b + g0 for b in n[sl]], o[sl]),
+        }
+    steps_ratio = [abs(float(ratio[i + 1] - ratio[i])) for i in range(59)]
+    steps_gap_pct = [abs(float((gap[i + 1] - gap[i]) / o[i + 1] * 100)) for i in range(59)]
+    steps_ratio_pct = [abs(float((ratio[i + 1] / ratio[i] - 1) * 100)) for i in range(59)]
+    apr = "2008-04"
+    r_apr = Fraction(int(old[apr])) / Fraction(int(new[apr]))
+    g_apr = Fraction(int(old[apr])) - Fraction(int(new[apr]))
+    backcast = {}
+    for m in ("2003-01", "2003-02", "2003-03"):
+        default = Decimal(q1[m])
+        by_ratio = default * Decimal(new["2003-04"]) / Decimal(old["2003-04"])
+        by_gap = default - (Decimal(old["2003-04"]) - Decimal(new["2003-04"]))
+        by_mean_ratio = default * Decimal(r_mean.denominator) / Decimal(r_mean.numerator)
+        backcast[m] = {
+            "frozen_default_old_series": q1[m],
+            "ratio_backcast_anchored_2003_04": str(by_ratio.quantize(Decimal("0.001"))),
+            "ratio_backcast_pct_difference": float((by_ratio / default - 1) * 100),
+            "gap_backcast_anchored_2003_04": str(by_gap),
+            "gap_backcast_pct_difference": float((by_gap / default - 1) * 100),
+            "mean_ratio_backcast": str(by_mean_ratio.quantize(Decimal("0.001"))),
+            "mean_ratio_backcast_pct_difference": float((by_mean_ratio / default - 1) * 100),
+        }
+    inputs_rows = {}
+    with open("research/phase1/inputs/jp_m2.csv", encoding="utf-8", newline="") as fh:
+        for row in csv.DictReader(fh):
+            inputs_rows[row["obs_date"]] = row["value"]
+    month_table = [
+        {"month": m, "old": old[m], "new": new[m], "ratio": float(Fraction(int(old[m])) / Fraction(int(new[m]))),
+         "gap": int(old[m]) - int(new[m])}
+        for m in month_range("2003-04", "2008-04")
+    ]
+    earlier = parse_boj_series(Path("tests/fixtures/boj/data_md02_m2cds_start.csv").read_bytes(), "MAMS3ANM2C")
+    return {
+        "fixtures": {
+            "old_series": f"tests/fixtures_history/boj2/{BOJ_OLD_NAME}.csv",
+            "new_series": BOJ_NEW_FIXTURE, "old_2003q1": BOJ_OLD_Q1_FIXTURE,
+        },
+        "overlap_months": 60, "overlap_first": overlap[0], "overlap_last": overlap[-1],
+        "ratio": r_stats, "gap": g_stats,
+        "constant_at_mean": {"ratio_model": mean_ratio_resid, "gap_model": mean_gap_resid},
+        "anchored_at_2003_04": anchored,
+        "max_month_to_month_ratio_change_abs": max(steps_ratio),
+        "max_month_to_month_ratio_change_pct": max(steps_ratio_pct),
+        "max_month_to_month_gap_change_pct_of_level": max(steps_gap_pct),
+        "ratio_at_2003_04": float(r0), "gap_at_2003_04": float(g0),
+        "month_2008_04": {
+            "old": old[apr], "new": new[apr], "ratio": float(r_apr), "gap": int(g_apr),
+            "ratio_minus_mean_ratio_of_60": float(r_apr - r_mean),
+            "gap_minus_mean_gap_of_60": float(g_apr - g_mean),
+        },
+        "backcast_2003_q1": backcast,
+        "more_stable_by_cv": "ratio" if r_stats["cv"] < g_stats["cv"] else "gap",
+        "more_stable_by_level_scaled_residual": (
+            "ratio" if mean_ratio_resid["rms_pct"] < mean_gap_resid["rms_pct"] else "gap"
+        ),
+        "checks": {
+            "old_2003_04_to_06_equal_earlier_fixture": all(old[m] == earlier[m] for m in ("2003-04", "2003-05", "2003-06")),
+            "inputs_jp_m2_equals_new_series_2003_04_to_2008_04": all(
+                inputs_rows[m] == new[m] for m in month_range("2003-04", "2008-04")
+            ),
+            "inputs_jp_m2_2003_q1_equals_old_series": all(inputs_rows[m] == q1[m] for m in ("2003-01", "2003-02", "2003-03")),
+        },
+        "months": month_table,
+    }
+
+
+def _attempt_history(year: int) -> list[dict]:
+    names = [(f"bs_{year}", "pboc")] + [(f"{p}bs_{year}", "pboc") for p in ("recheck_", "recheck2_", "retry_", "retry2_")]
+    names += [(f"retry{k}_bs_{year}", "pboc2") for k in (3, 4, 5)] + [(f"crawl_bs_{year}", "pboc2")]
+    out = []
+    for name, family in names:
+        meta = sidecar_meta(family, name)
+        if meta:
+            out.append({"name": name, "family": family, "http_status": meta["status"], "bytes": meta["bytes"],
+                        "fetched_utc": meta["fetched_utc"]})
+    return out
+
+
+def derive_pboc() -> dict:
+    import math
+
+    bis = pull_pboc.bis_rows(Path(BIS_FIXTURE).read_bytes())
+    attempts = {y: _attempt_history(y) for y in PBOC_YEARS}
+    recovered = {}
+    candidates: list[dict] = []
+    for label, name in (("2002", "y2002_bs"), ("2009", "crawl_bs_2009"), ("2010", "crawl_bs_2010")):
+        body = fixture_bytes("pboc2", name)
+        if body is None or ph.is_missing(sidecar_meta("pboc2", name)["status"], body):
+            continue
+        table = ph.parse_table_any(body)
+        series = ph.total_assets_row(table)
+        worst, above, compared, exact = Decimal(0), [], 0, 0
+        for period, value in series.items():
+            if value is None:
+                continue
+            month = pull_pboc.month_key(period)
+            b10 = Decimal(pull_pboc.bis_times_10(bis[month]))
+            rel = abs(Decimal(value) - b10) / abs(Decimal(value))
+            compared += 1
+            exact += int(Decimal(value) == b10)
+            worst = max(worst, rel)
+            if rel > Decimal("1e-6"):
+                above.append(month)
+            candidates.append({"obs_date": month, "value": value,
+                               "source_fixture": f"tests/fixtures_history/pboc2/{name}.htm",
+                               "bis_x10": str(b10), "relative_difference": str(rel)})
+        recovered[label] = {
+            "fixture": f"tests/fixtures_history/pboc2/{name}.htm", "months_compared": compared,
+            "months_exactly_equal": exact, "max_relative_difference": str(worst),
+            "months_above_1e-6": above, "unit": table["unit_text"], "decoded_with": ph.decoded_with(body),
+            "first_period": table["periods"][0], "last_period": table["periods"][-1],
+        }
+    survey_body = fixture_bytes("pboc2", "y2002_survey")
+    survey = {}
+    if survey_body is not None:
+        table = ph.parse_table_any(survey_body)
+        m2 = ph.m2_row(table)
+        survey = {"fixture": "tests/fixtures_history/pboc2/y2002_survey.htm",
+                  "values": {pull_pboc.month_key(p): v for p, v in m2.items()}}
+        later = pull_pboc.load_year_tables()[2003]["survey"]["values"]
+        survey["first_2003_month_value"] = later["2003.01"]
+        survey["log_change_2002_12_to_2003_01"] = math.log(float(later["2003.01"]) / float(m2["2002.12"]))
+        logs = [math.log(float(m2[f"2002.{i + 1:02d}"]) / float(m2[f"2002.{i:02d}"])) for i in range(1, 12)]
+        survey["log_changes_within_2002_min"] = min(logs)
+        survey["log_changes_within_2002_max"] = max(logs)
+    listings = {}
+    with Session() as s:
+        crawl = crawl_links(s)
+    for y in PBOC_YEARS:
+        a, b = sidecar_meta("pboc", f"listing_{y}"), sidecar_meta("pboc2", f"crawl_listing_{y}")
+        listings[str(y)] = {
+            "fresh_status": b["status"], "fresh_bytes": b["bytes"], "recorded_bytes": a["bytes"],
+            "fresh_equals_recorded_bytes": a["sha256"] == b["sha256"],
+            "balance_sheet_link": crawl[y]["link"], "link_same_as_recorded": crawl[y]["same_as_recorded"],
+        }
+    cn = json.loads(Path("research/phase1/inputs/cn_pboc_assets.provenance.json").read_text(encoding="utf-8"))["source_chain"]
+    bis_months = sorted(m for m, v in cn.items() if v == "bis")
+    would_move = sorted(c["obs_date"] for c in candidates if c["obs_date"] in set(bis_months))
+    steps = {
+        "retries_retry3_to_retry5": sum(
+            1 for y in PBOC_YEARS for a in attempts[y] if a["name"].startswith(("retry3_", "retry4_", "retry5_"))
+        ),
+        "fresh_listing_pages": sum(1 for y in PBOC_YEARS if sidecar_meta("pboc2", f"crawl_listing_{y}")),
+        "candidate_table_pages": sum(1 for y in PBOC_YEARS if sidecar_meta("pboc2", f"crawl_bs_{y}")),
+        "pages_2002": sum(1 for n in ("y2002_bs", "y2002_survey") if sidecar_meta("pboc2", n)),
+    }
+    return {
+        "attempts": {str(y): attempts[y] for y in PBOC_YEARS},
+        "recovered": recovered, "still_missing": [y for y in PBOC_YEARS if str(y) not in recovered],
+        "steps": steps, "listings": listings, "survey_2002": survey,
+        "bis_months_in_chain": len(bis_months), "chain_months_candidates_would_replace": len(would_move),
+        "chain_months_replaced_list": would_move,
+        "bis_months_left_if_adopted": len(bis_months) - len(would_move),
+        "candidates": candidates,
+    }
+
+
+def derive_ecb() -> dict:
+    out: dict = {}
+    notes = [r for r in _records("ecb2") if r.get("name") == "dataflow_fm_all"]
+    out["references_all"] = (
+        {"url": notes[-1]["url"], "kind": notes[-1]["kind"], "reason": notes[-1].get("reason"),
+         "max_bytes": notes[-1].get("max_bytes")} if notes else None
+    )
+    flow = fixture_bytes("ecb2", "dataflow_fm_children")
+    out["structure"] = parse_fm_structure(flow)
+    out["constraints_in_children_response"] = flow.count(b"Constraint") + flow.count(b"TimeRange")
+    cl = parse_codelist(fixture_bytes("ecb2", "codelist_instrument_fm"))
+    out["instrument_codelist"] = {"id": cl["id"], "codes": len(cl["codes"]), "EI": cl["codes"].get("EI")}
+    raw_keys = fixture_bytes("ecb2", "fm_ei_serieskeys")
+    keys = read_key_listing(raw_keys)
+    rows = list(csv.DictReader(io.StringIO(raw_keys.decode("utf-8-sig"))))
+    out["keys_listing"] = {
+        "url": sidecar_meta("ecb2", "fm_ei_serieskeys")["url"], "series": len(keys), "keys": keys,
+        "values_per_dimension": {c: sorted({r[c] for r in rows}) for c in rows[0] if c != "KEY"},
+        "has_observation_columns": csv_has_observations(raw_keys),
+    }
+    phase0 = list(csv.DictReader(io.StringIO(
+        Path("tests/fixtures/validation/ecb_fm_serieskeys.csv").read_text(encoding="utf-8-sig"))))
+    ei = [r for r in phase0 if r["INSTRUMENT_FM"] == "EI"]
+    out["phase0_whole_fm_listing"] = {
+        "fixture": "tests/fixtures/validation/ecb_fm_serieskeys.csv", "series": len(phase0), "ei_series": len(ei),
+        "ei_by_frequency": {f: sum(1 for r in ei if r["FREQ"] == f) for f in sorted({r["FREQ"] for r in ei})},
+        "ei_by_area_currency": sorted({f"{r['REF_AREA']}/{r['CURRENCY']}" for r in ei}),
+    }
+    meta = sidecar_meta("ecb2", "avail_1_constraint")
+    out["availability_attempts"] = [{
+        "name": "avail_1_constraint", "url": meta["url"], "status": meta["status"],
+        "content_type": meta["headers"].get("content-type"),
+        "body": fixture_bytes("ecb2", "avail_1_constraint").decode("utf-8"),
+    }]
+    out["phase0_availability_attempts"] = [
+        {"fixture": f"tests/fixtures/validation/ecb_fm_availability_{i}.xml",
+         "status": json.loads(Path(f"tests/fixtures/validation/ecb_fm_availability_{i}.meta.json").read_text())["status"]}
+        for i in (1, 2)
+    ]
+    return out
+
+
+def _xml_zip_facts(path: str) -> dict:
+    zf = zipfile.ZipFile(path)
+    members = [{"name": i.filename, "size": i.file_size, "compressed": i.compress_size,
+                "modified": "%04d-%02d-%02d %02d:%02d:%02d" % i.date_time} for i in zf.infolist()]
+    data_name = next(m["name"] for m in members if m["name"].endswith("_data.xml"))
+    datasets: dict[str, dict] = {}
+    prepared = None
+    last_period = ""
+    series = obs = 0
+    current = None
+    with zf.open(data_name) as fh:
+        for event, el in ET.iterparse(fh, events=("start", "end")):
+            tag = _local(el.tag)
+            if event == "start" and tag == "DataSet":
+                current = el.get("id")
+                datasets[current] = {"series": 0, "obs": 0, "last_period": ""}
+            elif event == "end":
+                if tag == "Prepared" and prepared is None:
+                    prepared = el.text
+                elif tag == "Obs":
+                    period = el.get("TIME_PERIOD") or ""
+                    datasets[current]["obs"] += 1
+                    obs += 1
+                    last_period = max(last_period, period)
+                    datasets[current]["last_period"] = max(datasets[current]["last_period"], period)
+                    el.clear()
+                elif tag == "Series":
+                    datasets[current]["series"] += 1
+                    series += 1
+                    el.clear()
+    return {"members": members, "data_file": data_name, "prepared": prepared, "datasets": datasets,
+            "series": series, "obs": obs, "last_period": last_period}
+
+
+def derive_fed() -> dict:
+    out: dict = {"releases": {}}
+    ddp = {"h6": "tests/fixtures/fed/ddp_output_h6", "h10": "tests/fixtures/fed/ddp_output_h10"}
+    for key in ("h41", "h6", "h10"):
+        page = fixture_bytes("fed2", f"{key}_landing").decode("utf-8", "replace")
+        meta = sidecar_meta("fed2", f"{key}_landing")
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", page))
+        schedule = re.search(r"(?:These data are released|On Mondays)[^.]*?[ap]\.m\.", text)
+        out["releases"][key] = {
+            "landing_url": meta["url"], "status": meta["status"], "bytes": meta["bytes"],
+            "last_modified": meta["headers"].get("last-modified"),
+            "last_update_text": (re.search(r"Last Update:\s*([A-Za-z]+ \d{1,2}, \d{4})", text) or [None, None])[1],
+            "loads_release_dates_json": 'getJSON("releaseDates.json"' in page,
+            "date_folder_link_pattern": f'href="/releases/{key}/\' +' in page.replace("\n", " ").replace("  ", " ")
+            or bool(re.search(r"href=\"/releases/%s/' \+\s*date" % key, page)),
+            "release_dates_json_url": urljoin(meta["url"], "releaseDates.json"),
+            "machine_links": fed_machine_links(page.encode(), meta["url"]),
+            "schedule_sentence": schedule.group(0) if schedule else None,
+            "ddp_retirement_dates_on_page": sorted(set(re.findall(r"(?:March 31, 2027|July 1, 2027)", text))),
+        }
+    head = sidecar_meta("fed2", "h41_xml_zip_head")
+    length = int(head["headers"]["content-length"])
+    out["h41_xml_zip"] = {"url": head["url"], "method": head["method"], "status": head["status"],
+                          "content_length": length, "content_length_over_5mb": length > FIVE_MB,
+                          "etag": head["headers"].get("etag"), "last_modified": head["headers"].get("last-modified")}
+    for key in ("h6", "h10"):
+        meta = sidecar_meta("fed2", f"{key}_xml_zip")
+        facts = _xml_zip_facts(f"tests/fixtures_history/fed2/{key}_xml_zip.zip")
+        phase0 = json.loads(Path(ddp[key] + ".meta.json").read_text(encoding="utf-8"))
+        facts.update({"url": meta["url"], "bytes": meta["bytes"], "etag": meta["headers"].get("etag"),
+                      "last_modified": meta["headers"].get("last-modified"), "sha256": meta["sha256"],
+                      "same_bytes_as_phase0_ddp_package": phase0["sha256"] == meta["sha256"],
+                      "phase0_ddp_package": ddp[key] + ".zip"})
+        out[f"{key}_xml_zip"] = facts
+    return out
+
+
+def derive_requests() -> dict:
+    per = {f: own_requests(f) for f in sorted(LIMITS)}
+    return {"by_family": per, "followup_total": sum(per.values()), "limits": LIMITS, "followup_limit": TOTAL_LIMIT,
+            "phase_before_followup": prior_phase_requests(),
+            "phase_total_after": prior_phase_requests() + sum(per.values()), "phase_cap": PHASE_CAP}
+
+
+def write_candidates(pboc: dict) -> None:
+    rows = sorted(pboc["candidates"], key=lambda r: r["obs_date"])
+    with CANDIDATES_PATH.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.writer(fh, lineterminator="\n")
+        writer.writerow(["obs_date", "value_100_million_yuan", "source_fixture", "bis_x10", "relative_difference_to_bis_x10"])
+        for r in rows:
+            writer.writerow([r["obs_date"], r["value"], r["source_fixture"], r["bis_x10"],
+                             f"{float(Decimal(r['relative_difference'])):.3e}"])
+    survey = pboc["survey_2002"]
+    if survey:
+        with (FOLLOWUP_DIR / "pboc_m2_2002_candidates.csv").open("w", encoding="utf-8", newline="") as fh:
+            writer = csv.writer(fh, lineterminator="\n")
+            writer.writerow(["obs_date", "value_100_million_yuan", "source_fixture"])
+            for month in sorted(survey["values"]):
+                writer.writerow([month, survey["values"][month], survey["fixture"]])
+
+
+def build_results() -> dict:
+    return {
+        "boj": derive_boj(), "pboc": derive_pboc(), "ecb": derive_ecb(), "fed": derive_fed(),
+        "requests": derive_requests(),
+    }
+
+
+def part_derive() -> int:
+    results = build_results()
+    FOLLOWUP_DIR.mkdir(parents=True, exist_ok=True)
+    RESULTS_PATH.write_text(json.dumps(results, indent=2, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_candidates(results["pboc"])
+    print(f"results written to {RESULTS_PATH}; requests {results['requests']['followup_total']} of {TOTAL_LIMIT}, "
+          f"phase {results['requests']['phase_total_after']} of {PHASE_CAP}")
     return 0
 
 
