@@ -1,0 +1,196 @@
+"""Doc-lint for the Phase 2 (brief phase 1) results section of docs/DECISIONS.md (plan 02-15).
+
+The text above the new heading (every row K1 to K40) is frozen: its SHA-256 is pinned
+here. The rows below the heading continue the numbering from K41 without gaps, have
+exactly three cells, and each Reason cell cites evidence: ``docs/PROTOTYPE.md`` with a
+section that exists, or an existing path under ``research/phase1/``,
+``tests/fixtures_history/``, ``tests/golden/`` or ``methodology/``, and also a
+``SOURCES.md`` section or an existing ``tests/fixtures/`` path (the Phase 1 lint
+``research/phase0/tests/test_decisions_md.py`` reads these rows too).
+
+Items that belong to the owner are recorded as "Open (owner, G2)" at the start of the
+Decision cell and never as decided. The two trademarked dollar-index names are built
+from halves so this file does not contain either one (D8). Research tooling, not the
+``gli`` package (K36).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+
+import pytest
+
+HEADING = re.compile(
+    r"^## \d{4}-\d{2}-\d{2} — GSD Phase 2 \(brief phase 1\) results$", re.MULTILINE
+)
+PHASE1_HEADING = re.compile(
+    r"^## \d{4}-\d{2}-\d{2} — GSD Phase 1 \(brief phase 0\) results$", re.MULTILINE
+)
+ROW = re.compile(r"^\| (K\d+) \| ")
+FIXTURE_PATH = re.compile(r"tests/fixtures/[A-Za-z0-9_./-]+")
+EVIDENCE_PATH = re.compile(
+    r"(?:research/phase1|tests/fixtures_history|tests/golden|methodology)/[A-Za-z0-9_./-]+"
+)
+PROTOTYPE_CITE = "docs/PROTOTYPE.md § "
+OPEN_MARKER = "Open (owner, G2)"
+FORBIDDEN = ("DX" + "Y", "US" + "DX")
+
+# SHA-256 of docs/DECISIONS.md as committed at the start of plan 02-15: the whole file,
+# ending after row K40 (a single trailing newline).
+ABOVE_HEADING_SHA256 = (
+    "fdafcfff316a69f5972cdb18c3146f165a9990c8faeab7a36159e65e103ed618"
+)
+
+FIRST_NEW_ROW = 41
+
+
+@pytest.fixture(scope="module")
+def text(repo_root) -> str:
+    return (repo_root / "docs" / "DECISIONS.md").read_text(encoding="utf-8")
+
+
+@pytest.fixture(scope="module")
+def prototype_headings(repo_root) -> list[str]:
+    body = (repo_root / "docs" / "PROTOTYPE.md").read_text(encoding="utf-8")
+    return re.findall(r"^#{2,3} (.+)$", body, re.MULTILINE)
+
+
+def _split(text: str):
+    match = HEADING.search(text)
+    assert match, (
+        "the heading '## <date> — GSD Phase 2 (brief phase 1) results' is missing"
+    )
+    assert len(HEADING.findall(text)) == 1, (
+        "the Phase 2 results heading must appear once"
+    )
+    return text[: match.start()], text[match.end() :]
+
+
+def _rows(block: str) -> list[tuple[str, list[str]]]:
+    rows = []
+    for line in block.splitlines():
+        found = ROW.match(line)
+        if not found:
+            continue
+        assert line.endswith(" |"), (
+            f"row {found.group(1)} does not end with a closing bar"
+        )
+        cells = line[2:-2].split(" | ")
+        rows.append((found.group(1), cells))
+    return rows
+
+
+def _number(row_id: str) -> int:
+    return int(row_id[1:])
+
+
+def _new_rows(text: str) -> list[tuple[str, list[str]]]:
+    return _rows(_split(text)[1])
+
+
+def test_heading_appears_once_after_k40(text):
+    above, _ = _split(text)
+    assert PHASE1_HEADING.search(above), (
+        "the Phase 1 heading must stay above the Phase 2 results heading"
+    )
+    ids_above = [_number(row_id) for row_id, _ in _rows(above)]
+    assert ids_above and max(ids_above) == 40, (
+        "the last row above the new heading must be K40"
+    )
+    assert "| K40 |" in above
+
+
+def test_text_above_the_heading_is_byte_identical(text):
+    above, _ = _split(text)
+    block = above.rstrip("\n") + "\n"
+    assert hashlib.sha256(block.encode("utf-8")).hexdigest() == ABOVE_HEADING_SHA256, (
+        "rows K1 to K40 or the text above the Phase 2 results heading were edited"
+    )
+
+
+def test_row_ids_continue_from_k41_without_gaps(text):
+    ids = [_number(row_id) for row_id, _ in _new_rows(text)]
+    assert ids, "no rows under the Phase 2 results heading"
+    assert ids == list(range(FIRST_NEW_ROW, FIRST_NEW_ROW + len(ids))), (
+        f"ids not consecutive from K41: {ids}"
+    )
+
+
+def test_every_row_has_three_cells(text):
+    for row_id, cells in _new_rows(text):
+        assert len(cells) == 3, f"{row_id} has {len(cells)} cells"
+        assert all(cell.strip() for cell in cells), f"{row_id} has an empty cell"
+
+
+def test_every_reason_cites_evidence(text, repo_root, prototype_headings):
+    for row_id, cells in _new_rows(text):
+        reason = cells[2]
+        # (1) docs/PROTOTYPE.md with a section that exists, or a path that exists
+        cites = [
+            reason[m.end() :] for m in re.finditer(re.escape(PROTOTYPE_CITE), reason)
+        ]
+        for tail in cites:
+            assert any(tail.startswith(h) for h in prototype_headings), (
+                f"{row_id} cites a docs/PROTOTYPE.md section that does not exist: {tail[:40]!r}"
+            )
+        paths = [p.rstrip(".,;:)") for p in EVIDENCE_PATH.findall(reason)]
+        assert cites or paths, (
+            f"{row_id} cites neither a docs/PROTOTYPE.md section nor an evidence path"
+        )
+        for path in paths:
+            assert (repo_root / path).exists(), (
+                f"{row_id} cites a path that does not exist: {path}"
+            )
+        # (2) the Phase 1 rule: SOURCES.md or an existing tests/fixtures/ path
+        fixtures = [p.rstrip(".,;:)") for p in FIXTURE_PATH.findall(reason)]
+        assert "SOURCES.md" in reason or fixtures, (
+            f"{row_id} cites no SOURCES.md section or fixture"
+        )
+        for path in fixtures:
+            assert (repo_root / path).exists(), (
+                f"{row_id} cites a fixture that does not exist: {path}"
+            )
+
+
+def test_open_marker_is_first_in_the_decision_cell(text):
+    for row_id, cells in _new_rows(text):
+        decision = cells[1]
+        if OPEN_MARKER in decision:
+            assert decision.lstrip("* ").startswith(OPEN_MARKER), (
+                f"{row_id}: the open marker is not first"
+            )
+        assert "Open (owner, G1)" not in decision, (
+            f"{row_id} uses the marker reserved for the G1 rows"
+        )
+
+
+def test_no_forbidden_dollar_index_name(text):
+    lowered = re.sub(r"https?://\S+", "", text).lower()
+    for word in FORBIDDEN:
+        assert word.lower() not in lowered, (
+            "docs/DECISIONS.md contains a forbidden dollar-index name"
+        )
+
+
+def test_k41_is_the_china_total_assets_disclosure(text):
+    rows = dict(_new_rows(text))
+    assert "K41" in rows
+    decision, reason = rows["K41"][1], rows["K41"][2]
+    assert decision.startswith("**Disclosure (D-25): China total assets use the PBOC")
+    # the month counts, the dead years and the agreement figure come from the census file
+    for needle in (
+        "214",
+        "73",
+        "2009",
+        "2014",
+        "1.235E-6",
+        "BIS WS_CBTA times 10",
+        "not a silent substitution",
+        "D-07",
+    ):
+        assert needle in decision, f"K41 decision does not mention {needle!r}"
+    assert "docs/PROTOTYPE.md § Assumptions and gaps" in reason
+    assert "research/phase1/inputs/census_pboc.json" in reason
+    assert "SOURCES.md § Findings by source" in reason
+    assert OPEN_MARKER not in decision
