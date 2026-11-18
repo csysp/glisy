@@ -33,3 +33,9 @@ Progress log (newest last):
 - STOPPED AT GATE G2. Waiting for the owner's option: approve / approve-with-answers / change / redirect. Copy the owner's answer verbatim into `02-15-SUMMARY.md` and `docs/DECISIONS.md` under a G2 outcome row, then mark 02-15 and Phase 2 complete (verifier, `phase.complete 2`). Do not start Phase 3 (brief phase 2, validation) before that.
 
 (Where this session left off is updated at the end of each wave.)
+
+### Follow-up requested by the owner before answering G2 (2026-11-18)
+
+- The owner supplied external research on routes for the data gaps and asked for two things before G2: (1) save it in the repository, (2) run its key-free, host-allowed checks.
+- (1) Saved as `research/notes/datapoint-routes-research.md` (documentation-derived, NOT run evidence; the trademarked index name replaced by a neutral term per D8; deliberately outside the scanned roots so the legacy-level diagnostic and the naming and equity guards are unaffected). It opens with a reconciliation against recorded fixtures: settled by fixtures (FRED release ids 20/21/17/379/271/266, the TGA row layout, the NY Fed endpoints, the BOJ old-series code `MAMS3ANM2C`, the BIS x10 factor); contradicted by fixtures (the 2021-08 SDR note exists in the PBOC 2021 table; the PBOC 404s are intermittent, retries recovered 2003 to 2007).
+- (2) Bounded follow-up `02-FUD` dispatched from base ba9c43f: BOJ old M2+CDs overlap test, spaced PBOC retries and re-crawl of the six 2009 to 2014 Balance Sheet pages (www.pbc.gov.cn only; the PBOC mirrors are not on the allowed host list), ECB FM structure and availability only (no equity observation values), Fed release-file discovery; at most 45 requests; nothing applied to the frozen inputs, goldens or results. G2 stays unanswered until it reports.
