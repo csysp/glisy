@@ -4892,7 +4892,8 @@
         "files_naming_a_level_without_a_date": [
           ".planning/research/PITFALLS.md",
           ".planning/research/SUMMARY.md",
-          "docs/GLI-design-report.md"
+          "docs/GLI-design-report.md",
+          "docs/PROTOTYPE.md"
         ],
         "levels": [
           101.88,
