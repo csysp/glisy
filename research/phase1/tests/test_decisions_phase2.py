@@ -194,3 +194,68 @@ def test_k41_is_the_china_total_assets_disclosure(text):
     assert "research/phase1/inputs/census_pboc.json" in reason
     assert "SOURCES.md § Findings by source" in reason
     assert OPEN_MARKER not in decision
+
+
+TOPICS = (
+    "China total assets",
+    "Japan M2",
+    "ON RRP",
+    "first_print",
+    "methodology/gli-v1.0.toml",
+    "manifest.json",
+    "band trigger",
+    "correlation",
+    "DTWEXBGS",
+    "legacy",
+)
+
+# Disclosure-list items of docs/PROTOTYPE.md that each need a row (plan 02-15 and orchestrator note).
+DISCLOSURE_NEEDLES = (
+    "2005-12 to 2006-01",  # the seam
+    "follow-up budget of 14",  # plan 02-03b
+    "calibration",  # ordering of calibration and first look
+    "2020-03",  # flash and nowcast misses, not investigated
+    "K29",  # publisher obligations
+    "retry",  # PBOC 404 intermittency
+)
+
+
+def test_rows_cover_the_required_topics(text):
+    rows = _new_rows(text)
+    decisions = " ".join(cells[1] for _, cells in rows)
+    for topic in TOPICS:
+        assert topic in decisions, f"no row covers {topic!r}"
+    joined = " ".join(" ".join(cells) for _, cells in rows)
+    for needle in DISCLOSURE_NEEDLES:
+        assert needle in joined, f"no row covers the disclosure {needle!r}"
+
+
+def test_remaining_rows_exist_and_open_items_are_listed(text):
+    rows = _new_rows(text)
+    ids = [_number(row_id) for row_id, _ in rows]
+    assert max(ids) >= 49, "rows K42 onward are missing"
+    assert sum(1 for i in ids if i >= 42) >= 8
+    open_rows = [(i, c) for i, c in rows if OPEN_MARKER in c[1]]
+    assert len(open_rows) >= 2
+    # the last row lists the owner items still open, including the deferred ones
+    _, last_cells = rows[-1]
+    assert last_cells[1].lstrip("* ").startswith(OPEN_MARKER)
+    for item in ("K24", "K26", "K27", "K30", "K33", "K38", "K40"):
+        assert item in last_cells[1], f"the last row does not list {item}"
+
+
+def test_nothing_is_decided_for_the_owner(text):
+    for row_id, cells in _new_rows(text):
+        assert not cells[1].lstrip("* ").startswith("Decided"), (
+            f"{row_id} records a decision as if the owner made it"
+        )
+
+
+def test_deviation_rows_are_marked(text):
+    deviations = [
+        c[1] for _, c in _new_rows(text) if c[1].lstrip("* ").startswith("Deviation")
+    ]
+    assert len(deviations) >= 5
+    joined = " ".join(deviations)
+    for needle in ("PBOC", "calibration", "wave", "oracle", "follow-up"):
+        assert needle in joined, f"no Deviation row covers {needle!r}"
