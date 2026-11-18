@@ -188,8 +188,10 @@ def host_allowed(url: str) -> bool:
 class Session:
     """Fetches through one recorder per family: disk first, budget before each request."""
 
-    def __init__(self, fixtures_root: str = FIXTURES_ROOT, evidence_root: str = EVIDENCE_ROOT):
+    def __init__(self, fixtures_root: str = FIXTURES_ROOT, evidence_root: str = EVIDENCE_ROOT,
+                 transports: dict | None = None):
         self.fixtures_root, self.evidence_root = fixtures_root, evidence_root
+        self._transports = transports  # offline tests only (an httpx MockTransport)
         self._recs: dict[str, recorder.Recorder] = {}
 
     def __enter__(self) -> "Session":
@@ -203,7 +205,8 @@ class Session:
         if family not in self._recs:
             r = recorder.Recorder(
                 family, client_name="httpx", fixtures_root=self.fixtures_root,
-                evidence_root=self.evidence_root, max_bytes=FIVE_MB,
+                evidence_root=self.evidence_root, max_bytes=FIVE_MB, pause_s=0.0 if self._transports else 2.0,
+                transports=self._transports,
             )
             r.max_attempts = 1  # one wire request per counted call
             self._recs[family] = r
