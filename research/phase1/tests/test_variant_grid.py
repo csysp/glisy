@@ -332,3 +332,99 @@ def test_the_fed_broad_dollar_variant_is_not_run_without_its_inputs_file_and_run
     expected = -1.0 * stages.growth(d.to_frame("D"), _params()["growth"]["legs"])["g.D"]
     pd.testing.assert_series_equal(frame["x3"], expected, check_names=False, rtol=1e-12, atol=1e-15)
     assert not math.isnan(frame["score"].dropna().iloc[0])
+
+
+# -- the full grid, grid completeness and no adoption (plan 02-11 task 3, V-18) ------------------
+
+import re  # noqa: E402
+import subprocess  # noqa: E402
+
+RESULTS = REPO / "research/phase1/results/02_variants.json"
+NOTEBOOK = REPO / "research/phase1/notebooks/02_variants.ipynb"
+CELLS = REPO / "research/phase1/notebooks/02_variants.cells.py"
+PROTECTED = ("methodology", "research/phase1/liqindex", "research/phase1/preregistered.toml")
+
+
+def _results():
+    return json.loads(RESULTS.read_text(encoding="utf-8"))
+
+
+def _cells():
+    nb = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
+    return {cell["id"]: cell for cell in nb["cells"]}
+
+
+def _source(cell):
+    source = cell["source"]
+    return "".join(source) if isinstance(source, list) else source
+
+
+def test_the_results_file_has_one_entry_per_pre_registered_id():
+    values = _results()["values"]
+    variants = values["variants"]["value"]
+    assert set(variants) == {entry["id"] for entry in _prereg()["variants"]["grid"]}
+    assert len(variants) == 29
+    assert values["frozen"]["value"]["N"] > 0
+    for variant_id, entry in variants.items():
+        grid = {e["id"]: e for e in _prereg()["variants"]["grid"]}[variant_id]
+        assert entry["family"] == grid["family"] and entry["definition"] == grid["definition"]
+        if grid["frozen"]:
+            assert entry["status"] == "frozen_run" and entry["points_to"] == "frozen", variant_id
+        elif entry["status"] == "not_run":
+            assert entry["reason"], variant_id
+        else:
+            assert entry["status"] == "run", variant_id
+            for block in ("common", "own"):
+                assert entry[block]["N"] > 0, (variant_id, block)
+            for key in ("mean_abs_diff", "max_abs_diff", "share_different_band"):
+                assert entry["common"][key] is not None, (variant_id, key)
+
+
+def test_the_grid_ran_without_touching_the_methodology_or_the_pre_registration():
+    results = _results()
+    params, digest = load_methodology()  # raises if the stored hash differs
+    assert results["methodology_sha256"] == digest
+    stored = (REPO / "methodology/gli-v1.0.toml.sha256").read_text(encoding="utf-8").split()[0]
+    assert digest == stored
+    prereg_stored = (REPO / "research/phase1/preregistered.toml.sha256").read_text(encoding="utf-8").split()[0]
+    assert results["preregistered_sha256"] == prereg_stored
+    assert results["values"]["methodology_unchanged"]["value"] is True
+    assert params["normalisation"]["clip"] == 3.0 and params["growth"]["legs"][0]["lag"] == 6
+    if (REPO / ".git").exists():
+        for path in PROTECTED:
+            done = subprocess.run(
+                ["git", "diff", "--quiet", "HEAD", "--", path], cwd=REPO, capture_output=True, check=False
+            )
+            assert done.returncode == 0, f"{path} differs from HEAD"
+
+
+def test_every_variant_cites_a_code_cell_that_runs_it_and_no_variant_is_adopted():
+    cells = _cells()
+    variants = _results()["values"]["variants"]["value"]
+    for variant_id, entry in variants.items():
+        cell = cells[entry["cell"]]
+        assert cell["cell_type"] == "code", variant_id
+        text = _source(cell)
+        family = entry["family"]
+        assert f'"{family}"' in text, (variant_id, entry["cell"])
+        assert "variant_entry" in text
+    markdown = [_source(c) for c in cells.values() if c["cell_type"] == "markdown"]
+    assert any("not adopted" in m for m in markdown)
+    for family, ids in variant_grid.FAMILIES.items():
+        owner = {variants[i]["cell"] for i in ids}
+        assert len(owner) == 1, family  # one cell per family
+        cell_id = owner.pop()
+        index = int(cell_id[1:])
+        reading = _source(cells[f"c{index + 1:02d}"])  # the markdown cell right after the family's code cell
+        assert cells[f"c{index + 1:02d}"]["cell_type"] == "markdown", family
+        assert family in reading and cell_id in reading, (family, reading[:80])
+    # no recommendation words about a variant
+    joined = " ".join(markdown).lower()
+    assert "we recommend" not in joined and "should be adopted" not in joined and "best variant" not in joined
+
+
+def test_the_notebook_text_holds_the_canonical_hash_call_and_no_timing_in_the_results():
+    text = CELLS.read_text(encoding="utf-8")
+    assert "nbrun.print_hashes()" in text and "not adopted" in text
+    assert re.search(r"seconds|elapsed|time\.time|perf_counter", text) is None
+    assert re.search(r"seconds|elapsed", RESULTS.read_text(encoding="utf-8")) is None
