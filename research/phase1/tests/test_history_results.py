@@ -104,7 +104,9 @@ def test_distortion_2020_on_a_planted_shock():
         # the shock fattens the window's scale, so the scale with the months is larger than without
         assert last[f"log_scale_ratio{name}"] > 0.2
         assert last[f"scale_with{name}"] > last[f"scale_without{name}"] > 0
-    assert abs(last["headline_change"]) > 1.0
+    # after the shock the excluded-window yardstick moves the headline (while the shock is in, both sides clip)
+    assert abs(table.loc[pd.Period("2023-09", "M"), "headline_change"]) > 1.0
+    assert table["headline_change"].abs().max() > 10.0
     # the "with" side is the frame's own headline
     assert np.allclose(table["score_with"].to_numpy(), frame.loc[table.index, "score"].to_numpy(), rtol=1e-12, atol=1e-12)
 
@@ -124,7 +126,7 @@ def test_distortion_2020_is_the_identity_when_nothing_is_excluded():
 def test_distortion_2020_uses_apply_yardstick_for_both_stages(monkeypatch):
     """The single place a z is formed: counting calls shows both stages go through it."""
     params = _params()
-    x = _signals(months=140, shock=0.2)
+    x = _signals(months=200, shock=0.2)
     frame = _frame_from(x, params)
     calls = []
     original = stages.apply_yardstick
