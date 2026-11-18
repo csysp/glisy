@@ -407,7 +407,8 @@ def test_every_variant_cites_a_code_cell_that_runs_it_and_no_variant_is_adopted(
         text = _source(cell)
         family = entry["family"]
         assert f'"{family}"' in text, (variant_id, entry["cell"])
-        assert "variant_entry" in text
+        assert f"run_family({chr(34)}{family}{chr(34)}, {chr(34)}{entry['cell']}{chr(34)})" in text
+    assert "variant_grid.variant_entry(" in _source(cells["c01"])  # the helper every family cell calls
     markdown = [_source(c) for c in cells.values() if c["cell_type"] == "markdown"]
     assert any("not adopted" in m for m in markdown)
     for family, ids in variant_grid.FAMILIES.items():

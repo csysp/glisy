@@ -4,7 +4,7 @@
   "preregistered_sha256": "67972ef4362cc6af9b32143c784d4d7f1d45be88bf6f852e8994206dff5c9671",
   "values": {
     "frozen": {
-      "cell": "c04",
+      "cell": "c27",
       "value": {
         "N": 153,
         "band_shares": [
@@ -21,18 +21,297 @@
       }
     },
     "history_end": {
-      "cell": "c04",
+      "cell": "c27",
       "value": "2026-09"
     },
     "methodology_unchanged": {
-      "cell": "c04",
+      "cell": "c27",
       "value": true
     },
     "variants": {
-      "cell": "c04",
+      "cell": "c27",
       "value": {
+        "clip_3": {
+          "cell": "c13",
+          "definition": "clip z and Z at plus or minus 3 (frozen)",
+          "family": "clip",
+          "frozen": true,
+          "points_to": "frozen",
+          "status": "frozen_run"
+        },
+        "clip_none": {
+          "cell": "c13",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 0.4953310347923461,
+            "mean_abs_diff": 0.009982069742415571,
+            "r_z1_z2": 0.8298738695723874,
+            "share_different_band": 0.0,
+            "tv_distance": 0.29130718954248364
+          },
+          "definition": "no clipping at either stage",
+          "family": "clip",
+          "first_scored": "2013-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "no clipping at either stage (clip set to infinity in a parameter copy)",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.8298738695723874,
+            "tv_distance": 0.29130718954248364
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "cn_assets_bis_spliced": {
+          "cell": "c19",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 7.840201480036058e-05,
+            "mean_abs_diff": 1.237133737037178e-05,
+            "r_z1_z2": 0.7372527463659982,
+            "share_different_band": 0.0,
+            "tv_distance": 0.29130718954248364
+          },
+          "definition": "BIS for every month it covers",
+          "family": "china_assets",
+          "first_scored": "2013-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "BIS value (converted to the PBOC unit) for every month the BIS file covers, the PBOC table value otherwise",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.7372527463659982,
+            "tv_distance": 0.29130718954248364
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "cn_assets_pboc_else_bis": {
+          "cell": "c19",
+          "definition": "PBOC table value where the PBOC Chinese site has the month, otherwise BIS WS_CBTA converted to the PBOC unit (frozen, D-25)",
+          "family": "china_assets",
+          "frozen": true,
+          "points_to": "frozen",
+          "status": "frozen_run"
+        },
+        "dollar_fed_broad": {
+          "cell": "c21",
+          "common": {
+            "N": 117,
+            "band_shares": [
+              0.38461538461538464,
+              0.1794871794871795,
+              0.26495726495726496,
+              0.008547008547008548,
+              0.1623931623931624
+            ],
+            "first": "2017-01",
+            "frozen_band_shares": [
+              0.358974358974359,
+              0.2222222222222222,
+              0.2564102564102564,
+              0.008547008547008548,
+              0.15384615384615385
+            ],
+            "frozen_r_z1_z2": 0.7824662580343349,
+            "frozen_tv_distance": 0.2711965811965812,
+            "last": "2026-09",
+            "max_abs_diff": 8.701411404905556,
+            "mean_abs_diff": 1.9999803490352714,
+            "r_z1_z2": 0.7824662580343349,
+            "share_different_band": 0.1111111111111111,
+            "tv_distance": 0.2564957264957265
+          },
+          "definition": "x3 = -g of the monthly mean of DTWEXBGS, run only if research/phase1/inputs/DTWEXBGS.csv exists, otherwise recorded as not run; compared on its own span from 2017-01",
+          "family": "dollar_pillar",
+          "first_scored": "2016-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "reading: g(D) is the growth of the monthly mean of DTWEXBGS (same minimum days per month as the synthetic dollar index); runs only if the inputs file exists; own span starts 2017-01 as pre-registered",
+          "own": {
+            "N": 117,
+            "band_shares": [
+              0.38461538461538464,
+              0.1794871794871795,
+              0.26495726495726496,
+              0.008547008547008548,
+              0.1623931623931624
+            ],
+            "first": "2017-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.7824662580343349,
+            "tv_distance": 0.2564957264957265
+          },
+          "own_from": "2017-01",
+          "status": "run"
+        },
+        "dollar_synthetic": {
+          "cell": "c21",
+          "definition": "the synthetic dollar index built from the six-currency weights (frozen)",
+          "family": "dollar_pillar",
+          "frozen": true,
+          "points_to": "frozen",
+          "status": "frozen_run"
+        },
+        "growth_12m": {
+          "cell": "c07",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.38562091503267976,
+              0.23529411764705882,
+              0.1895424836601307,
+              0.06535947712418301,
+              0.12418300653594772
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 24.254663149572256,
+            "mean_abs_diff": 7.078846482103998,
+            "r_z1_z2": 0.7764543377104504,
+            "share_different_band": 0.30718954248366015,
+            "tv_distance": 0.31091503267973863
+          },
+          "definition": "single leg (1.0, 1, 12)",
+          "family": "growth",
+          "first_scored": "2013-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "single leg (1.0, 1, 12)",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.38562091503267976,
+              0.23529411764705882,
+              0.1895424836601307,
+              0.06535947712418301,
+              0.12418300653594772
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.7764543377104504,
+            "tv_distance": 0.31091503267973863
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "growth_3m": {
+          "cell": "c07",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.30718954248366015,
+              0.20915032679738563,
+              0.30718954248366015,
+              0.08496732026143791,
+              0.0915032679738562
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 63.89437564413687,
+            "mean_abs_diff": 14.661041084879448,
+            "r_z1_z2": 0.4871244612025042,
+            "share_different_band": 0.48366013071895425,
+            "tv_distance": 0.20633986928104575
+          },
+          "definition": "single leg (1.0, 4, 3)",
+          "family": "growth",
+          "first_scored": "2013-03",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "single leg (1.0, 4, 3); growth starts 2003-04 so windows start earlier, own span starts 2014-01",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.30718954248366015,
+              0.20915032679738563,
+              0.30718954248366015,
+              0.08496732026143791,
+              0.0915032679738562
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.4871244612025042,
+            "tv_distance": 0.20633986928104575
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
         "growth_6m": {
-          "cell": "c03",
+          "cell": "c07",
           "common": {
             "N": 153,
             "band_shares": [
@@ -78,6 +357,682 @@
             "last": "2026-09",
             "r_z1_z2": 0.6491429052037433,
             "tv_distance": 0.2586274509803922
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "growth_blend": {
+          "cell": "c07",
+          "definition": "legs (weight, annualisation, lag) = (0.5, 2, 6) and (0.5, 1, 12) (frozen)",
+          "family": "growth",
+          "frozen": true,
+          "points_to": "frozen",
+          "status": "frozen_run"
+        },
+        "jp_m2_m2cds": {
+          "cell": "c17",
+          "definition": "BOJ M2+CDs published values for 2003-01 to 2003-03, flagged definition_step (frozen, D-26; a working reading, K33 stays open for the owner)",
+          "family": "japan_m2_2003",
+          "frozen": true,
+          "points_to": "frozen",
+          "status": "frozen_run"
+        },
+        "jp_m2_no_splice": {
+          "cell": "c17",
+          "common": {
+            "N": 151,
+            "band_shares": [
+              0.36423841059602646,
+              0.24503311258278146,
+              0.2582781456953642,
+              0.013245033112582781,
+              0.11920529801324503
+            ],
+            "first": "2014-03",
+            "frozen_band_shares": [
+              0.36423841059602646,
+              0.24503311258278146,
+              0.2582781456953642,
+              0.013245033112582781,
+              0.11920529801324503
+            ],
+            "frozen_r_z1_z2": 0.7401658788645625,
+            "frozen_tv_distance": 0.2992715231788079,
+            "last": "2026-09",
+            "max_abs_diff": 0.0,
+            "mean_abs_diff": 0.0,
+            "r_z1_z2": 0.7401658788645625,
+            "share_different_band": 0.0,
+            "tv_distance": 0.2992715231788079
+          },
+          "definition": "definition_step months dropped; first computable print 2014-03; N reported",
+          "family": "japan_m2_2003",
+          "first_scored": "2014-03",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "the three definition_step months (2003-01 to 2003-03) are dropped; Japan growth is missing for 2004-01 to 2004-03",
+          "own": {
+            "N": 151,
+            "band_shares": [
+              0.36423841059602646,
+              0.24503311258278146,
+              0.2582781456953642,
+              0.013245033112582781,
+              0.11920529801324503
+            ],
+            "first": "2014-03",
+            "last": "2026-09",
+            "r_z1_z2": 0.7401658788645625,
+            "tv_distance": 0.2992715231788079
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "norm_percentile": {
+          "cell": "c03",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.3660130718954248,
+              0.2549019607843137,
+              0.23529411764705882,
+              0.026143790849673203,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 12.10306235489913,
+            "mean_abs_diff": 3.581694932241884,
+            "r_z1_z2": 0.6758999130165385,
+            "share_different_band": 0.1111111111111111,
+            "tv_distance": 0.3109150326797385
+          },
+          "definition": "mid-rank percentile (count(v < x) + 0.5 count(v == x)) / n in place of Phi(z); second stage the same rank on C",
+          "family": "normalisation",
+          "first_scored": "2013-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "reading: each pillar enters the composite as its centred mid-rank p - 0.5 in the window (no clip); the headline is 100 times the mid-rank percentile of C(t) among the window's C; the stage-two Z handed on is the normal quantile of that percentile so the shared headline function returns it; pillar z columns hold p - 0.5; sub-scores are not meaningful",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.3660130718954248,
+              0.2549019607843137,
+              0.23529411764705882,
+              0.026143790849673203,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.6758999130165385,
+            "tv_distance": 0.3109150326797385
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "norm_plain_z": {
+          "cell": "c03",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.3137254901960784,
+              0.3006535947712418,
+              0.2679738562091503,
+              0.0196078431372549,
+              0.09803921568627451
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 27.05595438914208,
+            "mean_abs_diff": 4.47118771303326,
+            "r_z1_z2": 0.8013529541563347,
+            "share_different_band": 0.13725490196078433,
+            "tv_distance": 0.30437908496732025
+          },
+          "definition": "window mean and population standard deviation (ddof 0), same clip, same two stages",
+          "family": "normalisation",
+          "first_scored": "2013-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "window mean and population standard deviation (ddof 0) replace median and 1.4826 MAD in both stages; same clip",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.3137254901960784,
+              0.3006535947712418,
+              0.2679738562091503,
+              0.0196078431372549,
+              0.09803921568627451
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.8013529541563347,
+            "tv_distance": 0.30437908496732025
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "norm_robust_z": {
+          "cell": "c03",
+          "definition": "median and 1.4826 times MAD over the window, z clipped at 3, normal CDF (frozen)",
+          "family": "normalisation",
+          "frozen": true,
+          "points_to": "frozen",
+          "status": "frozen_run"
+        },
+        "rrp_opday_average": {
+          "cell": "c23",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.3660130718954248,
+              0.24183006535947713,
+              0.2549019607843137,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 1.688671365873482,
+            "mean_abs_diff": 0.35014977611439874,
+            "r_z1_z2": 0.7339460222729071,
+            "share_different_band": 0.013071895424836602,
+            "tv_distance": 0.29784313725490197
+          },
+          "definition": "monthly mean of operation-day totals, skipping days without operations (the K40 reported variant; K38 working reading)",
+          "family": "on_rrp_rule",
+          "first_scored": "2013-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "reading: monthly mean of the operation-day totals; a month with no overnight operation counts as zero take-up (the facility had no balance); a month needs one value instead of four",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.3660130718954248,
+              0.24183006535947713,
+              0.2549019607843137,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.7339460222729071,
+            "tv_distance": 0.29784313725490197
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "rrp_wednesday_stock": {
+          "cell": "c23",
+          "definition": "ON RRP as a Wednesday stock from NY Fed overnight operations, monthly mean of Wednesday stocks (frozen, D-24)",
+          "family": "on_rrp_rule",
+          "frozen": true,
+          "points_to": "frozen",
+          "status": "frozen_run"
+        },
+        "split_50_50": {
+          "cell": "c11",
+          "definition": "x1 = 0.5 g(F) + 0.5 g(R), the US leg and the foreign central bank balance sheets weighted evenly (frozen)",
+          "family": "pillar1_split",
+          "frozen": true,
+          "points_to": "frozen",
+          "status": "frozen_run"
+        },
+        "split_dollar_sum": {
+          "cell": "c11",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.38562091503267976,
+              0.1568627450980392,
+              0.3137254901960784,
+              0.0196078431372549,
+              0.12418300653594772
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 27.531013992874513,
+            "mean_abs_diff": 6.8080197190734415,
+            "r_z1_z2": 0.775037727699073,
+            "share_different_band": 0.24183006535947713,
+            "tv_distance": 0.23248366013071897
+          },
+          "definition": "x1 = g(F + R), growth of the plain dollar sum of the US and foreign balance sheets",
+          "family": "pillar1_split",
+          "first_scored": "2013-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "x1 = g(F + R): growth of the plain dollar sum of the US and foreign balance sheets",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.38562091503267976,
+              0.1568627450980392,
+              0.3137254901960784,
+              0.0196078431372549,
+              0.12418300653594772
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.775037727699073,
+            "tv_distance": 0.23248366013071897
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "split_us_only": {
+          "cell": "c11",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.3006535947712418,
+              0.2549019607843137,
+              0.2549019607843137,
+              0.0457516339869281,
+              0.1437908496732026
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 27.692895032385785,
+            "mean_abs_diff": 7.598784944445366,
+            "r_z1_z2": 0.5818908520905892,
+            "share_different_band": 0.33986928104575165,
+            "tv_distance": 0.24555555555555553
+          },
+          "definition": "x1 = g(F), the US leg only",
+          "family": "pillar1_split",
+          "first_scored": "2013-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "x1 = g(F)",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.3006535947712418,
+              0.2549019607843137,
+              0.2549019607843137,
+              0.0457516339869281,
+              0.1437908496732026
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.5818908520905892,
+            "tv_distance": 0.24555555555555553
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "stocks_as_published": {
+          "cell": "c15",
+          "definition": "month-end stocks as published (frozen)",
+          "family": "month_end_stocks",
+          "frozen": true,
+          "points_to": "frozen",
+          "status": "frozen_run"
+        },
+        "stocks_two_month_mean": {
+          "cell": "c15",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.37254901960784315,
+              0.24183006535947713,
+              0.24836601307189543,
+              0.013071895424836602,
+              0.12418300653594772
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 10.346553648609714,
+            "mean_abs_diff": 1.9318076341079746,
+            "r_z1_z2": 0.7426711027938219,
+            "share_different_band": 0.12418300653594772,
+            "tv_distance": 0.30437908496732025
+          },
+          "definition": "ea_m2, jp_boj_assets, cn_pboc_assets and cn_m2 use the mean of the current and the previous month-end",
+          "family": "month_end_stocks",
+          "first_scored": "2014-01",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "reading: mean of the current and the previous month-end value of ea_m2, jp_boj_assets, cn_pboc_assets and cn_m2; a month whose previous month-end is not in the inputs file is missing (cn_m2 starts 2003-01, so 2003-01 is missing)",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.37254901960784315,
+              0.24183006535947713,
+              0.24836601307189543,
+              0.013071895424836602,
+              0.12418300653594772
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.7426711027938219,
+            "tv_distance": 0.30437908496732025
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "weights_40_35_25": {
+          "cell": "c09",
+          "definition": "pillar weights 0.40, 0.35, 0.25 (frozen)",
+          "family": "weights",
+          "frozen": true,
+          "points_to": "frozen",
+          "status": "frozen_run"
+        },
+        "weights_45_35_20": {
+          "cell": "c09",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.37254901960784315,
+              0.2549019607843137,
+              0.22875816993464052,
+              0.0196078431372549,
+              0.12418300653594772
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 6.740250705593766,
+            "mean_abs_diff": 1.6446265769163295,
+            "r_z1_z2": 0.7372528449038781,
+            "share_different_band": 0.0784313725490196,
+            "tv_distance": 0.31745098039215686
+          },
+          "definition": "pillar weights 0.45, 0.35, 0.20, same clipped z, separate second stage",
+          "family": "weights",
+          "first_scored": "2013-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "pillar weights 0.45, 0.35, 0.20 as the base weights; own second stage",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.37254901960784315,
+              0.2549019607843137,
+              0.22875816993464052,
+              0.0196078431372549,
+              0.12418300653594772
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.7372528449038781,
+            "tv_distance": 0.31745098039215686
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "weights_equal": {
+          "cell": "c09",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.35294117647058826,
+              0.2222222222222222,
+              0.28104575163398693,
+              0.026143790849673203,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 11.571550366881496,
+            "mean_abs_diff": 2.9105246144523584,
+            "r_z1_z2": 0.7372528449038781,
+            "share_different_band": 0.1437908496732026,
+            "tv_distance": 0.26516339869281047
+          },
+          "definition": "equal pillar weights, same clipped z, separate second stage",
+          "family": "weights",
+          "first_scored": "2013-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "equal pillar weights as the base weights; own second stage",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.35294117647058826,
+              0.2222222222222222,
+              0.28104575163398693,
+              0.026143790849673203,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.7372528449038781,
+            "tv_distance": 0.26516339869281047
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "window_120": {
+          "cell": "c05",
+          "definition": "120 months ending at t, inclusive of t (frozen)",
+          "family": "window",
+          "frozen": true,
+          "points_to": "frozen",
+          "status": "frozen_run"
+        },
+        "window_180": {
+          "cell": "c05",
+          "common": {
+            "N": 94,
+            "band_shares": [
+              0.4787234042553192,
+              0.14893617021276595,
+              0.1702127659574468,
+              0.010638297872340425,
+              0.19148936170212766
+            ],
+            "first": "2018-12",
+            "frozen_band_shares": [
+              0.3404255319148936,
+              0.20212765957446807,
+              0.2553191489361702,
+              0.010638297872340425,
+              0.19148936170212766
+            ],
+            "frozen_r_z1_z2": 0.7920129458170626,
+            "frozen_tv_distance": 0.26404255319148934,
+            "last": "2026-09",
+            "max_abs_diff": 16.353824741152213,
+            "mean_abs_diff": 5.698010861557386,
+            "r_z1_z2": 0.7882076373089967,
+            "share_different_band": 0.22340425531914893,
+            "tv_distance": 0.3502127659574469
+          },
+          "definition": "180 months ending at t; prints exist from 2018-12 at the earliest, so 2014 to 2018 cannot be covered",
+          "family": "window",
+          "first_scored": "2018-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "180 months ending at t",
+          "own": {
+            "N": 94,
+            "band_shares": [
+              0.4787234042553192,
+              0.14893617021276595,
+              0.1702127659574468,
+              0.010638297872340425,
+              0.19148936170212766
+            ],
+            "first": "2018-12",
+            "last": "2026-09",
+            "r_z1_z2": 0.7882076373089967,
+            "tv_distance": 0.3502127659574469
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        },
+        "window_60": {
+          "cell": "c05",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.24183006535947713,
+              0.17647058823529413,
+              0.39869281045751637,
+              0.0784313725490196,
+              0.10457516339869281
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 28.639028338565936,
+            "mean_abs_diff": 9.688438258530562,
+            "r_z1_z2": 0.7003057619572977,
+            "share_different_band": 0.37254901960784315,
+            "tv_distance": 0.1269934640522876
+          },
+          "definition": "60 months ending at t; prints exist from 2008-12 at the earliest",
+          "family": "window",
+          "first_scored": "2008-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "60 months ending at t; own span starts at the first scored month",
+          "own": {
+            "N": 214,
+            "band_shares": [
+              0.20093457943925233,
+              0.19158878504672897,
+              0.411214953271028,
+              0.07476635514018691,
+              0.12149532710280374
+            ],
+            "first": "2008-12",
+            "last": "2026-09",
+            "r_z1_z2": 0.6651704647214709,
+            "tv_distance": 0.11373831775700935
+          },
+          "own_from": null,
+          "status": "run"
+        },
+        "window_expanding": {
+          "cell": "c05",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.5228758169934641,
+              0.1895424836601307,
+              0.1437908496732026,
+              0.026143790849673203,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 36.00443951326922,
+            "mean_abs_diff": 7.447708267348113,
+            "r_z1_z2": 0.7671141929771378,
+            "share_different_band": 0.28104575163398693,
+            "tv_distance": 0.4024183006535948
+          },
+          "definition": "expanding window from 2004-01 (the first growth month), at least 120 values",
+          "family": "window",
+          "first_scored": "2013-12",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "reading: windows from 2004-01 (the first growth month) to t with at least 120 values, through the same stage kernels called on one window at a time",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.5228758169934641,
+              0.1895424836601307,
+              0.1437908496732026,
+              0.026143790849673203,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.7671141929771378,
+            "tv_distance": 0.4024183006535948
           },
           "own_from": "2014-01",
           "status": "run"
