@@ -12,6 +12,7 @@ Research tooling, not the ``gli`` package (K36).
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import math
 import re
@@ -25,7 +26,11 @@ from liqio.methodology_file import load_methodology
 ALLOWED_SUFFIXES = {".csv", ".json", ".toml"}
 DECIMAL = re.compile(r"^-?[0-9]+(\.[0-9]+)?$")
 FLOAT_TEXT = re.compile(r"^-?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$")
-CASE_KEYS = {"case_id", "kind", "window", "weights", "x", "expected"}
+CASE_KEYS = {"case_id", "kind", "window", "weights", "x", "expected"}  # signal-level cases (plan 02-08)
+MODE_CASE_KEYS = {  # flash, nowcast and degraded cases with their inputs-hash bytes (plan 02-10)
+    "case_id", "kind", "ref_period", "asof_date", "label", "methodology_sha256", "inputs_canonical", "inputs_hash", "expected",
+}  # fmt: skip
+MODE_KINDS = {"flash", "nowcast", "official"}
 TIER = "tests/golden/gli-v1.0"
 
 
@@ -103,8 +108,12 @@ def check_json(base: Path):
         except ValueError as error:
             problems.append(f"{name}: does not parse as plain JSON ({error})")
             continue
-        if path.parent.name == "cases" and set(data) != CASE_KEYS:
-            problems.append(f"{name}: keys {sorted(data)} are not {sorted(CASE_KEYS)}")
+        if path.parent.name == "cases":
+            wanted = MODE_CASE_KEYS if isinstance(data, dict) and data.get("kind") in MODE_KINDS else CASE_KEYS
+            if set(data) != wanted:
+                problems.append(f"{name}: keys {sorted(data)} are not {sorted(wanted)}")
+            elif wanted is MODE_CASE_KEYS and hashlib.sha256(data["inputs_canonical"].encode("utf-8")).hexdigest() != data["inputs_hash"]:
+                problems.append(f"{name}: inputs_hash is not the SHA-256 of inputs_canonical")
     return problems
 
 
@@ -179,3 +188,21 @@ def test_a_flag_that_is_not_true_or_false_and_an_unordered_period_fail(tmp_path)
     assert any("not true or false" in p for p in check_expected_monthly(tmp_path))
     (folder / "expected_monthly.csv").write_text(header + "2020-03," + ",".join(row) + "\n2020-02," + ",".join(row) + "\n", encoding="utf-8")
     assert any("out-of-order" in p for p in check_expected_monthly(tmp_path))
+
+
+def test_a_mode_case_is_checked_for_its_keys_and_for_the_hash_of_its_bytes(tmp_path):
+    canonical = '{"series":{}}'
+    case = {
+        "case_id": "c", "kind": "flash", "ref_period": "2015-06", "asof_date": "2015-07-06", "label": "x",
+        "methodology_sha256": "0" * 64, "inputs_canonical": canonical, "inputs_hash": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
+        "expected": {},
+    }  # fmt: skip
+    folder = tmp_path / "t" / "cases"
+    folder.mkdir(parents=True)
+    (folder / "c.json").write_text(json.dumps(case), encoding="utf-8")
+    assert check_all(tmp_path) == []
+    (folder / "c.json").write_text(json.dumps(dict(case, inputs_hash="1" * 64)), encoding="utf-8")
+    assert any("SHA-256 of inputs_canonical" in p for p in check_all(tmp_path))
+    missing = {k: v for k, v in case.items() if k != "label"}
+    (folder / "c.json").write_text(json.dumps(missing), encoding="utf-8")
+    assert any("keys" in p for p in check_all(tmp_path))

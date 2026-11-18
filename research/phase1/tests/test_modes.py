@@ -285,6 +285,8 @@ def test_a_nowcast_uses_only_the_28_days_ending_on_the_asof_date(synth, params, 
     assert moved("us_tga", "2015-07-08")["score"] != base["score"]
     # the ECB reference rates follow the same window: 06-12 is outside, 06-18 and 07-08 are inside
     assert moved("ECB_EXR_JPY", "2015-06-12")["score"] == base["score"]
+    assert moved("ECB_EXR_JPY", "2015-06-15")["score"] == base["score"]  # the 29th day back: just outside
+    assert moved("ECB_EXR_JPY", "2015-06-16")["score"] != base["score"]  # the 28th day back: the first day inside
     assert moved("ECB_EXR_JPY", "2015-06-18")["score"] != base["score"]
     assert moved("ECB_EXR_JPY", "2015-07-08")["score"] != base["score"]
     # H.10 is not a nowcast rate source: an H.10 day inside the window changes nothing
