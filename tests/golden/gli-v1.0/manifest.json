@@ -1,0 +1,384 @@
+{
+  "cases": [
+    "real/cases/degraded-2025-10.json",
+    "real/cases/flash-2025-10.json",
+    "real/cases/nowcast-2025-11-17.json",
+    "synthetic/cases/degraded-2015-06.json",
+    "synthetic/cases/edge-clip.json",
+    "synthetic/cases/edge-mad-zero.json",
+    "synthetic/cases/flash-2015-06.json",
+    "synthetic/cases/nowcast-2015-07-13.json"
+  ],
+  "comparator": "A float a equals the reference b when both are missing, or when abs(a - b) <= abs + rel * abs(b) with rel and abs from tolerances; one missing value is a mismatch. The exact fields (bands, flags, display text, lists of series ids, inputs hashes) compare equal as written. The one-decimal display compares exactly except within display_boundary of a rounding boundary (xx.x5), where either neighbouring text is accepted. Reference implementation: research/phase1/liqindex/compare.py.",
+  "exact_fields": [
+    "band",
+    "band_w45_35_20",
+    "band_equal",
+    "display",
+    "official",
+    "weight_sensitive",
+    "mad_zero1",
+    "mad_zero2",
+    "mad_zero3",
+    "mad_zeroC",
+    "degraded",
+    "carried",
+    "partial",
+    "stale",
+    "inputs_hash"
+  ],
+  "files": {
+    "hand/expected.json": "475fc04e4908630e05cd649142aac1a6d6f71214da5423b7c31654ddd03a20ff",
+    "hand/inputs.csv": "4ee4374cf6fe27b3bfcc5909807135af1b6f33939ff2ab930fc54bb22b0c4169",
+    "hand/methodology-toy.toml": "5a87d4330dabc325f8d655d744e3021bc6dbb0b4f5a1b24ae85d1a172057d989",
+    "methodology.toml": "829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c",
+    "real/cases/degraded-2025-10.json": "b49f5e039ec9e703bfd70f72e198dc2104f0ec8006d306c38cc2ed8cdaec81e6",
+    "real/cases/flash-2025-10.json": "376b58de58e24b8245873e6b6e972fa577a23c945ee1247250ebecb199b6edb4",
+    "real/cases/nowcast-2025-11-17.json": "44588eb4733e844401af023a7cf192def961db176c0f67725d42c11ef9cb7a4b",
+    "real/expected_monthly.csv": "b4d611b952681f9b493d3eade26dd422a44ff363212ebc89d5fd78570c11eeb3",
+    "real/inputs.csv": "f435be7029bdeca2cf6bd04087b94663c391be8ceba9e156e3ce5ae3c5e198ed",
+    "synthetic/cases/degraded-2015-06.json": "a81d1c4ff4e8866b277211924510a2b2af1bb6e737d0cc1462b109f00c882697",
+    "synthetic/cases/edge-clip.json": "3e00914bc696a45954c84e7b2f699d09b8117f4ac5a1f934302392a7beebe739",
+    "synthetic/cases/edge-mad-zero.json": "ca5f02a362f0aece0f28fcf8ddab743ec229015c78be5d141480b5e9f3decf05",
+    "synthetic/cases/flash-2015-06.json": "0cb9d52f28ddc1d9adfba8875b27a61330971abc7b08c0b063379286daacb833",
+    "synthetic/cases/nowcast-2015-07-13.json": "390bfdf7291851c070d3a55b62796064c12edc45b9dc09c034cd18c3884254fe",
+    "synthetic/expected_monthly.csv": "d4e04b386e5cf94a3f420f70075d45476e7ced9e4d2313bfc89892a0d14ef886",
+    "synthetic/inputs.csv": "c02fc4878ef1ebdd52d1f6e7a552263a21db757278b04a95c784ecfa5c10d355"
+  },
+  "format_version": 1,
+  "methodology_file": "methodology.toml",
+  "methodology_sha256": "829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c",
+  "methodology_version": "1.0",
+  "tiers": {
+    "hand": {
+      "expected": "hand/expected.json",
+      "inputs": "hand/inputs.csv",
+      "kind": "hand-derived values for a toy methodology (window 4, two-member dollar index)",
+      "methodology": "hand/methodology-toy.toml"
+    },
+    "real": {
+      "cases": "real/cases/",
+      "expected": "real/expected_monthly.csv",
+      "first_period": "2003-01",
+      "history_end": "2026-09",
+      "inputs": "real/inputs.csv",
+      "kind": "recorded publisher inputs (K37), every stage for every month, current vintage",
+      "last_period": "2026-09",
+      "notes": [
+        "Values are as recorded in research/phase1/inputs/ on the pull date; history is current vintage, not point in time (D-13).",
+        "DEXCHUS is listed because the k constant for CNY in the methodology file is computed from it; the formula reads the constant, not the series.",
+        "Mode FX series (ECB reference rates) and variant series are not part of this tier; each mode case carries its own canonical input bytes.",
+        "Open owner items (K24, K26, K27, K30, K33) are not decided by this file; the readings K38 and K40 are working readings, not decisions."
+      ],
+      "obligations": [
+        {
+          "basis": "K29 item 1; docs/SOURCES.md, Terms of use, BOJ",
+          "obligations": [
+            "Credit the Bank of Japan as the source when the content is copied or reproduced.",
+            "Show the credit line when a service uses the API.",
+            "Notify the Research and Statistics Department of the Bank of Japan by e-mail, with the subject line the notice gives, if the service releases a service which uses the API ('release' is undefined in the notice; whether a private single-owner service triggers it is not decided here).",
+            "Do not alter or erase the BOJ contents; no commercial copying."
+          ],
+          "publisher": "Bank of Japan",
+          "series": [
+            "jp_boj_assets",
+            "jp_m2"
+          ],
+          "wording": "This service uses the API provided by the \"Bank of Japan Time-Series Data Search.\" The Bank of Japan does not guarantee the content of the service."
+        },
+        {
+          "basis": "K29 item 2; docs/SOURCES.md, Terms of use, ECB",
+          "obligations": [
+            "Cite the ECB as the source when the information is distributed or reproduced.",
+            "State explicitly that index values built on ECB levels are modified information (growth rates are named as an example of a modification)."
+          ],
+          "publisher": "European Central Bank",
+          "series": [
+            "ea_eurosystem_assets",
+            "ea_m2"
+          ],
+          "wording": "If the information is modified by the user (e.g. by seasonal adjustment of statistical data or calculation of growth rates) this must be stated explicitly."
+        },
+        {
+          "basis": "K29 item 3; docs/SOURCES.md, Terms of use, NY Fed",
+          "obligations": [
+            "Keep the copyright notices and source identifiers the New York Fed includes with the content.",
+            "Do not state or imply that the New York Fed endorses the use or any product derived from it.",
+            "If the content is distributed, make it available with the same permissions, conditions and restrictions.",
+            "Include the notice and disclaimer for reference-rate data; whether the reverse repo series counts as reference-rate data is not stated, so under K29 the notice goes with it unless the New York Fed says otherwise."
+          ],
+          "publisher": "Federal Reserve Bank of New York",
+          "series": [
+            "us_on_rrp"
+          ],
+          "wording": null
+        },
+        {
+          "basis": "docs/SOURCES.md, Terms of use, BIS; K29",
+          "obligations": [
+            "Cite the BIS as the source of the statistics wherever they are reproduced (the BIS series supplies the months the PBOC Chinese site does not have; the source chain is in the series provenance of the recorded inputs).",
+            "Use for non-commercial purposes under the terms set out under 'About BIS statistics'."
+          ],
+          "publisher": "Bank for International Settlements",
+          "series": [
+            "cn_pboc_assets"
+          ],
+          "wording": null
+        },
+        {
+          "basis": "K28; K29; docs/SOURCES.md, Terms of use, PBOC",
+          "obligations": [
+            "No licence or terms for statistics were found on www.pbc.gov.cn; use is per owner decisions K28 and K29. The owner's reading in K28 is the owner's and is not established by any recorded page."
+          ],
+          "publisher": "People's Bank of China",
+          "series": [
+            "cn_pboc_assets",
+            "cn_m2"
+          ],
+          "wording": null
+        },
+        {
+          "basis": "K29 item 4; K37; docs/SOURCES.md, Terms of use, FRED and Board of Governors",
+          "obligations": [
+            "These series are tagged 'public domain: citation requested' and are committed as downloaded (K37); cite the series and the Board as the source of the information.",
+            "The three FRED series tagged 'copyrighted: citation required' (RRPONTSYD, ECBASSETSW, JPNASSETS) are not part of this tier: their publishers' own values are used instead (K37)."
+          ],
+          "publisher": "Federal Reserve Bank of St. Louis (FRED), originator Board of Governors of the Federal Reserve System",
+          "series": [
+            "us_fed_total_assets",
+            "us_tga",
+            "us_m2",
+            "DEXUSEU",
+            "DEXJPUS",
+            "DEXUSUK",
+            "DEXCAUS",
+            "DEXSDUS",
+            "DEXSZUS",
+            "DEXCHUS"
+          ],
+          "wording": "Please cite to the Board as the source of the information."
+        }
+      ],
+      "series": {
+        "DEXCAUS": {
+          "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexcaus_recent.json)",
+          "count": 14015,
+          "first": "1971-01-04",
+          "frequency": "daily",
+          "last": "2026-11-13",
+          "role": "input",
+          "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.10)",
+          "time_basis": "daily",
+          "unit": "Canadian Dollars to One U.S. Dollar",
+          "vintage": "current vintage"
+        },
+        "DEXCHUS": {
+          "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexchus_recent.json)",
+          "count": 11449,
+          "first": "1981-01-02",
+          "frequency": "daily",
+          "last": "2026-11-13",
+          "role": "input",
+          "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.10)",
+          "time_basis": "daily",
+          "unit": "Chinese Yuan Renminbi to One U.S. Dollar",
+          "vintage": "current vintage"
+        },
+        "DEXJPUS": {
+          "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexjpus_recent.json)",
+          "count": 14003,
+          "first": "1971-01-04",
+          "frequency": "daily",
+          "last": "2026-11-13",
+          "role": "input",
+          "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.10)",
+          "time_basis": "daily",
+          "unit": "Japanese Yen to One U.S. Dollar",
+          "vintage": "current vintage"
+        },
+        "DEXSDUS": {
+          "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexsdus_recent.json)",
+          "count": 14008,
+          "first": "1971-01-04",
+          "frequency": "daily",
+          "last": "2026-11-13",
+          "role": "input",
+          "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.10)",
+          "time_basis": "daily",
+          "unit": "Swedish Kronor to One U.S. Dollar",
+          "vintage": "current vintage"
+        },
+        "DEXSZUS": {
+          "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexszus_recent.json)",
+          "count": 14009,
+          "first": "1971-01-04",
+          "frequency": "daily",
+          "last": "2026-11-13",
+          "role": "input",
+          "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.10)",
+          "time_basis": "daily",
+          "unit": "Swiss Francs to One U.S. Dollar",
+          "vintage": "current vintage"
+        },
+        "DEXUSEU": {
+          "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexuseu_recent.json)",
+          "count": 6988,
+          "first": "1999-01-04",
+          "frequency": "daily",
+          "last": "2026-11-13",
+          "role": "input",
+          "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.10)",
+          "time_basis": "daily",
+          "unit": "U.S. Dollars to One Euro",
+          "vintage": "current vintage"
+        },
+        "DEXUSUK": {
+          "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel17_dexusuk_recent.json)",
+          "count": 14009,
+          "first": "1971-01-04",
+          "frequency": "daily",
+          "last": "2026-11-13",
+          "role": "input",
+          "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.10)",
+          "time_basis": "daily",
+          "unit": "U.S. Dollars to One U.K. Pound Sterling",
+          "vintage": "current vintage"
+        },
+        "cn_m2": {
+          "copyright_tag": "no licence or terms for statistics stated on www.pbc.gov.cn; use per owner K28 and K29",
+          "count": 286,
+          "first": "2003-01",
+          "frequency": "monthly",
+          "last": "2026-10",
+          "role": "input",
+          "source": "People's Bank of China Money Supply tables (www.pbc.gov.cn)",
+          "time_basis": "month_end_stock",
+          "unit": "100 million yuan",
+          "vintage": "current vintage"
+        },
+        "cn_pboc_assets": {
+          "copyright_tag": "PBOC: no licence or terms for statistics stated on www.pbc.gov.cn; use per owner K28 and K29; BIS: BIS Material may be downloaded, displayed, printed and redistributed for non-commercial purposes (bis.org terms-conditions, docs/SOURCES.md)",
+          "count": 287,
+          "first": "2002-12",
+          "frequency": "monthly",
+          "last": "2026-10",
+          "role": "input",
+          "source": "People's Bank of China Balance Sheet of Monetary Authority (www.pbc.gov.cn) where the Chinese site has the month, else BIS WS_CBTA",
+          "time_basis": "month_end_stock",
+          "unit": "100 million yuan",
+          "vintage": "current vintage"
+        },
+        "ea_eurosystem_assets": {
+          "copyright_tag": "no copyright tag on the response; ECB terms allow free use if the ECB is cited and modification is stated (docs/SOURCES.md, Terms of use, ECB)",
+          "count": 1298,
+          "first": "2002-01-04",
+          "frequency": "weekly",
+          "last": "2026-11-13",
+          "role": "input",
+          "source": "European Central Bank, Data Portal, ILM dataset (Eurosystem weekly financial statement)",
+          "time_basis": "weekly_friday_position",
+          "unit": "EUR millions (UNIT=EUR, UNIT_MULT=6)",
+          "vintage": "current vintage"
+        },
+        "ea_m2": {
+          "copyright_tag": "no copyright tag on the response; ECB terms allow free use if the ECB is cited and modification is stated (docs/SOURCES.md, Terms of use, ECB)",
+          "count": 297,
+          "first": "2002-01",
+          "frequency": "monthly",
+          "last": "2026-09",
+          "role": "input",
+          "source": "European Central Bank, Data Portal, BSI dataset (monetary aggregate M2, euro area changing composition)",
+          "time_basis": "month_end_stock",
+          "unit": "EUR millions (UNIT=EUR, UNIT_MULT=6)",
+          "vintage": "current vintage"
+        },
+        "jp_boj_assets": {
+          "copyright_tag": "no copyright tag on the response; BOJ terms require the credit line and notification (docs/SOURCES.md, Terms of use, BOJ; K29)",
+          "count": 287,
+          "first": "2002-12",
+          "frequency": "monthly",
+          "last": "2026-10",
+          "role": "input",
+          "source": "Bank of Japan, Time-Series Data Search (BS01, MABJMTA)",
+          "time_basis": "month_end_stock",
+          "unit": "100 million yen",
+          "vintage": "current vintage"
+        },
+        "jp_m2": {
+          "copyright_tag": "no copyright tag on the response; BOJ terms require the credit line and notification (docs/SOURCES.md, Terms of use, BOJ; K29)",
+          "count": 286,
+          "first": "2003-01",
+          "frequency": "monthly",
+          "last": "2026-10",
+          "role": "input",
+          "source": "Bank of Japan, Time-Series Data Search (MD02, MAM1NAM2M2MO; MAMS3ANM2C for 2003-01 to 2003-03)",
+          "time_basis": "monthly_average",
+          "unit": "100 million yen",
+          "vintage": "current vintage"
+        },
+        "us_fed_total_assets": {
+          "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel20_walcl_recent.json)",
+          "count": 1248,
+          "first": "2002-12-18",
+          "frequency": "weekly",
+          "last": "2026-11-11",
+          "role": "input",
+          "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.4.1)",
+          "time_basis": "wednesday_level",
+          "unit": "Millions of U.S. Dollars",
+          "vintage": "current vintage"
+        },
+        "us_m2": {
+          "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel21_m2ns_recent.json)",
+          "count": 813,
+          "first": "1959-01",
+          "frequency": "monthly",
+          "last": "2026-09",
+          "role": "input",
+          "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.6)",
+          "time_basis": "monthly_average",
+          "unit": "Billions of Dollars",
+          "vintage": "current vintage"
+        },
+        "us_on_rrp": {
+          "copyright_tag": "no copyright tag on the response; the NY Fed terms of use permit use with source identifiers kept (docs/SOURCES.md, Terms of use, NY Fed)",
+          "count": 1246,
+          "first": "2003-01-01",
+          "frequency": "weekly",
+          "last": "2026-11-11",
+          "role": "input",
+          "source": "Federal Reserve Bank of New York, Markets Data API (reverse repo operation results)",
+          "time_basis": "wednesday_level",
+          "unit": "US dollars",
+          "vintage": "current vintage"
+        },
+        "us_tga": {
+          "copyright_tag": "public domain: citation requested (as recorded in tests/fixtures/fred/v2_rel20_wdtgal_recent.json)",
+          "count": 1248,
+          "first": "2002-12-18",
+          "frequency": "weekly",
+          "last": "2026-11-11",
+          "role": "input",
+          "source": "Federal Reserve Bank of St. Louis, FRED (fredgraph.csv); originator Board of Governors of the Federal Reserve System (H.4.1)",
+          "time_basis": "wednesday_level",
+          "unit": "Millions of U.S. Dollars",
+          "vintage": "current vintage"
+        }
+      },
+      "vintage": "current vintage"
+    },
+    "synthetic": {
+      "cases": "synthetic/cases/",
+      "expected": "synthetic/expected_monthly.csv",
+      "first_period": "2003-01",
+      "inputs": "synthetic/inputs.csv",
+      "kind": "synthetic tier (made-up inputs, not real data), seeded generator",
+      "last_period": "2016-12"
+    }
+  },
+  "tolerances": {
+    "abs": 1e-12,
+    "display_boundary": 1e-09,
+    "rel": 1e-09
+  }
+}
