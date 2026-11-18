@@ -19,8 +19,9 @@ the committed files: floats within the shared tolerances (relative 1e-9, absolut
 flags, lists, texts and inputs hashes exactly, ``inputs.csv`` and the methodology copy byte for
 byte, and the manifest field by field with every listed file hash recomputed.
 
-The hand tier (``hand/``) is derived by hand against a toy methodology and is not regenerated: it
-is listed in the manifest by hash and the formula is checked against it by ``test_hand_tier_formula``.
+The hand tier (``hand/``) is derived by hand against a toy methodology and cannot be regenerated: it
+is listed in the manifest by hash, and ``check`` recomputes every one of its values with the formula
+on the toy methodology (``goldens.replay("hand")``) and compares them with ``hand/expected.json``.
 """
 
 from __future__ import annotations
@@ -293,6 +294,8 @@ _PERIOD = re.compile(r"^\d{4}-\d{2} ")
 
 def _label(tier: str, message: str) -> str:
     """Name the file in a replay message: monthly rows start with the period, the others with a file name."""
+    if tier == "hand":
+        return message if message.startswith("hand/") else f"hand/expected.json: {message}"
     if tier in ("synthetic", "real") and _PERIOD.match(message):
         return f"{tier}/expected_monthly.csv: {message}"
     if tier in ("synthetic", "real"):

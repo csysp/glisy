@@ -250,6 +250,7 @@ def _edit_json(path, edit):
 
 def test_the_hand_tier_replays_from_its_toy_methodology_and_a_changed_value_is_found(tmp_path, repo_root):
     assert hand_replay_problems(repo_root / TIERS) == []
+    assert goldens.replay("hand") == []  # the replay function used by freeze.check
     shutil.copytree(repo_root / TIERS / "hand", tmp_path / "hand")
 
     def bump(d):
@@ -258,6 +259,9 @@ def test_the_hand_tier_replays_from_its_toy_methodology_and_a_changed_value_is_f
     _edit_json(tmp_path / "hand" / "expected.json", bump)
     problems = hand_replay_problems(tmp_path)
     assert len(problems) == 1 and problems[0].startswith("2020-07 Z: expected ")
+    assert goldens.replay("hand", tiers_dir=tmp_path) == problems  # the same finding from the shared replay
+    (tmp_path / "hand" / "expected.json").unlink()
+    assert goldens.replay("hand", tiers_dir=tmp_path) == ["hand/expected.json: committed file is missing"]
 
 
 def test_the_committed_real_tier_replays_from_the_methodology_file_and_the_recorded_inputs(params):
@@ -342,7 +346,7 @@ def test_the_long_canonical_input_text_is_cut_in_a_mismatch_message(cases_copy, 
 def test_every_tier_and_case_replays_in_one_call(params):
     assert goldens.replay("all", params=params) == []
     with pytest.raises(ValueError):
-        goldens.replay("hand", params=params)
+        goldens.replay("bogus", params=params)
 
 
 def test_the_freeze_check_is_empty_on_the_committed_tree():

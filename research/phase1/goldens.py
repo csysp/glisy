@@ -437,11 +437,36 @@ def _replay_cases(tmp: Path, tiers_dir, params, digest, problems):
                 _compare_json(f"{tier}/cases/{path.name}", want, got, problems)
 
 
-REPLAY_TIERS = ("synthetic", "edges", "real", "cases")
+HAND_END = "2020-09"
+
+
+def _replay_hand(committed: Path, problems):
+    """Recompute the hand tier with the formula on its toy methodology and compare with ``expected.json``.
+
+    The hand tier is derived by hand, so it is not regenerated; the formula must reproduce every
+    value (``months`` and ``support_months``) within the shared tolerances, bands and flags exactly.
+    """
+    base = committed / "hand"
+    expected_path = base / "expected.json"
+    if not expected_path.is_file():
+        problems.append("hand/expected.json: committed file is missing")
+        return
+    toy, _digest = load_methodology(base / "methodology-toy.toml", check_hash=False, require_modes=False)
+    expected = json.loads(expected_path.read_text(encoding="utf-8"))
+    records = dict(frame_to_records(pipeline.compute_monthly(read_inputs(base / "inputs.csv"), toy, end=HAND_END)))
+    for group in ("months", "support_months"):
+        for month, entries in expected[group].items():
+            want = {name: entry["value"] for name, entry in entries.items()}
+            exact_keys, float_keys = comparison_keys(list(want))
+            for message in compare.compare_rows(want, records[month], exact_keys=exact_keys, float_keys=float_keys):
+                problems.append(f"{month} {message}")
+
+
+REPLAY_TIERS = ("hand", "synthetic", "edges", "real", "cases")
 
 
 def replay(tier, *, params=None, tiers_dir=TIERS_DIR):
-    """Regenerate ``tier`` (``synthetic``, ``edges``, ``real``, ``cases`` or ``all``) and compare.
+    """Regenerate ``tier`` (``hand``, ``synthetic``, ``edges``, ``real``, ``cases`` or ``all``) and compare.
 
     Regeneration happens in a temporary directory. Returns a list of mismatch strings (empty
     when the committed files are reproduced from the methodology file within the tolerances;
@@ -460,6 +485,8 @@ def replay(tier, *, params=None, tiers_dir=TIERS_DIR):
     problems: list[str] = []
     with tempfile.TemporaryDirectory(prefix="gli-golden-replay-") as tmp:
         wanted = REPLAY_TIERS if tier == "all" else (tier,)
+        if "hand" in wanted:
+            _replay_hand(committed, problems)
         if "synthetic" in wanted:
             _replay_synthetic(Path(tmp) / "synthetic", committed / "synthetic", params, problems)
         if "edges" in wanted:
