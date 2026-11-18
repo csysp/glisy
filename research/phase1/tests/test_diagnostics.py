@@ -412,3 +412,150 @@ def test_legacy_check_computes_the_synthetic_index_when_a_sentence_gives_a_date(
     assert abs(entry["synthetic_level"] - 50.14348112 * daily.loc[day]) < 1e-9
     assert entry["not_relied_on"] is True
     assert "rulebook constant" in result["note"]
+
+
+# -- the executed notebook and the coverage of the pre-registered list (Task 3) ---------
+
+import hashlib  # noqa: E402
+import re  # noqa: E402
+import tomllib  # noqa: E402
+
+import pytest  # noqa: E402
+
+NOTEBOOK = REPO / "research" / "phase1" / "notebooks" / "03_diagnostics.ipynb"
+CELLS = REPO / "research" / "phase1" / "notebooks" / "03_diagnostics.cells.py"
+PREREGISTERED = REPO / "research" / "phase1" / "preregistered.toml"
+POINTERS = {"distortion_2020": "01_history", "sanity_episodes": "01_history", "mode_errors": "04_modes"}
+
+
+def _prereg():
+    return tomllib.loads(PREREGISTERED.read_text(encoding="utf-8"))["diagnostics"]
+
+
+def _values():
+    return json.loads(RESULTS.read_text(encoding="utf-8"))["values"]
+
+
+def _notebook():
+    return json.loads(NOTEBOOK.read_text(encoding="utf-8"))
+
+
+def _source(cell):
+    text = cell["source"]
+    return "".join(text) if isinstance(text, list) else text
+
+
+def test_every_preregistered_diagnostic_is_reported_or_points_to_its_notebook():
+    values = _values()
+    names = list(_prereg())
+    assert len(names) == 14
+    for name in names:
+        assert name in values, f"{name} is neither reported nor pointed to"
+    for name, notebook in POINTERS.items():
+        assert values[name]["value"]["reported_in"] == notebook
+        assert values[name]["value"]["results_file"] == f"research/phase1/results/{notebook}.json"
+    for name in set(names) - set(POINTERS):
+        assert values[name]["value"], name
+
+
+def test_the_steps_entry_covers_the_four_families_and_quotes_the_census_definition_notes():
+    steps = _values()["steps"]["value"]
+    assert set(steps) == {"euro_area", "us_m2", "china_m2", "pboc_assets"}
+    prereg = _prereg()["steps"]
+    euro = steps["euro_area"]
+    assert [e["month"] for e in euro["ea_m2_monthly"]["steps"]] == prereg["euro_area"]
+    assert [e["month"] for e in euro["ea_eurosystem_assets_weekly"]["steps"]] == prereg["euro_area"]
+    assert steps["us_m2"]["months"] == ["2020-04", "2020-05", "2020-06", "2020-07"]
+    assert [e["month"] for e in steps["china_m2"]["series"]["steps"]] == prereg["china_m2"]
+    assert [e["month"] for e in steps["pboc_assets"]["series"]["steps"]] == prereg["pboc_assets"]
+    census = json.loads((REPO / "research/phase1/inputs/census_pboc.json").read_text(encoding="utf-8"))
+    topics = census["definition_checks"]["notes_by_topic"]
+    for key, topic in (
+        ("china_m2", "housing_fund_deposits_2011_10"),
+        ("china_m2", "money_market_funds_2018_01"),
+        ("pboc_assets", "net_basis_2017"),
+        ("pboc_assets", "sdr_allocation_2021_08"),
+    ):
+        assert topics[topic]["first_match"] in steps[key]["definition_notes"].values()
+    for family in (euro["ea_m2_monthly"], steps["china_m2"]["series"]):
+        assert family["adjustment"] == "none"
+
+
+def test_thresholds_come_from_the_preregistered_file_and_nothing_is_applied_to_the_index():
+    values = _values()
+    assert values["mad_floor"]["value"]["threshold"] == _prereg()["mad_floor"]["flag_threshold"] == 0.002
+    assert values["effective_weights"]["value"]["nominal"] == _prereg()["effective_weights"]["nominal"]
+    doc = json.loads(RESULTS.read_text(encoding="utf-8"))
+    assert doc["preregistered_sha256"] == hashlib.sha256(PREREGISTERED.read_bytes()).hexdigest()
+    methodology = REPO / "methodology" / "gli-v1.0.toml"
+    assert doc["methodology_sha256"] == hashlib.sha256(methodology.read_bytes()).hexdigest()
+    nb = _notebook()
+    code = [_source(c) for c in nb["cells"] if c["cell_type"] == "code"]
+    assert all(not re.search(r"\bparams\[[^\]]*\]\s*=[^=]", s) for s in code), "a cell writes into the parameters"
+    purpose = _source(nb["cells"][0])
+    assert "reported, not applied" in purpose and "(D-05)" in purpose
+
+
+def test_the_notebook_was_executed_opens_with_the_hashes_and_carries_the_sources_and_vintage():
+    nb = _notebook()
+    code = [c for c in nb["cells"] if c["cell_type"] == "code"]
+    assert "nbrun.print_hashes()" in _source(code[0])
+    assert all(c["execution_count"] is not None for c in code)
+    assert not [o for c in code for o in c["outputs"] if o["output_type"] == "error"]
+    assert _source(code[0]) == "import nbrun\n\nnbrun.print_hashes()"
+    sources = (REPO / "research/phase1/sources_and_modifications.md").read_text(encoding="utf-8")
+    assert any(c["cell_type"] == "markdown" and _source(c) == sources for c in nb["cells"])
+    assert json.loads(RESULTS.read_text(encoding="utf-8"))["vintage"] == "current vintage"
+
+
+def test_every_recorded_value_names_the_code_cell_that_recorded_it():
+    nb = _notebook()
+    code = {c["id"]: _source(c) for c in nb["cells"] if c["cell_type"] == "code"}
+    for key, entry in _values().items():
+        assert entry["cell"] in code, (key, entry["cell"])
+        assert f'results.record(\n    "{key}"' in code[entry["cell"]] or f'results.record("{key}"' in code[entry["cell"]], (
+            key,
+            entry["cell"],
+        )
+
+
+def test_every_finding_cites_a_cell_that_exists_and_states_numbers_that_match_the_results():
+    nb = _notebook()
+    ids = {c["id"] for c in nb["cells"] if c["cell_type"] == "code"}
+    findings = [_source(c) for c in nb["cells"] if c["cell_type"] == "markdown" and _source(c).startswith("**Finding")]
+    assert len(findings) == 8
+    for text in findings:
+        cited = set(re.findall(r"\bc\d{2}\b", " ".join(text.split())))
+        assert cited and cited <= ids, text[:60]
+    text = " ".join(" ".join(findings).split())
+    values = _values()
+    ew = values["effective_weights"]["value"]
+    assert "{:.3f}, {:.3f} and {:.3f} for pillars 1, 2 and 3".format(*ew["mean"]) in text
+    assert f"{values['clip_share']['value']['Z_count']} of the 153 print months" in text
+    ws = values["weight_sensitivity"]["value"]
+    assert f"{ws['n_flagged']} of the {ws['n_print']} print months ({100 * ws['share']:.1f} percent)" in text
+    jp = values["japan_m2_step"]["value"]
+    assert f"a ratio of {jp['ratio']:.6f}" in text
+    assert values["legacy_level_check"]["value"]["status"] == "not run" and "Not run." in text
+    china = values["china_dominance"]["value"]["headline_without_china"]
+    assert f"{china['mean_abs_score_difference']:.1f} score" in text
+    assert f"{100 * china['share_of_months_in_a_different_band']:.1f} percent of print months" in text
+
+
+def test_the_pipeline_and_methodology_are_untouched_by_the_diagnostics_module():
+    source = (REPO / "research" / "phase1" / "diagnostics.py").read_text(encoding="utf-8")
+    assert "deepcopy" in source
+    assert "stages.stage_one" in source and "stages.stage_two" in source
+    assert not re.search(r"open\([^)]*methodology", source)
+
+
+@pytest.mark.slow
+def test_re_executing_the_notebook_reproduces_the_committed_notebook_and_results(tmp_path, monkeypatch):
+    import nbrun
+
+    redirect = tmp_path / "results"
+    monkeypatch.setenv("NBRUN_RESULTS_DIR", str(redirect))
+    out = tmp_path / "03_diagnostics.ipynb"
+    assert nbrun.main([str(CELLS), str(out)]) == 0
+    assert out.read_bytes() == NOTEBOOK.read_bytes()
+    assert (redirect / "03_diagnostics.json").read_bytes() == RESULTS.read_bytes()

@@ -621,15 +621,19 @@ def _dates_in(sentence) -> list[str]:
     return out
 
 
-def _text_files(repo_root, roots):
+def _text_files(repo_root, roots, skip=()):
+    skipped = {Path(repo_root) / s for s in skip}
     for root in roots:
         path = Path(repo_root) / root
         if path.is_file():
-            yield path
+            candidates = [path]
         elif path.is_dir():
-            for sub in sorted(path.rglob("*")):
-                if sub.is_file() and sub.suffix in {".md", ".txt"}:
-                    yield sub
+            candidates = [s for s in sorted(path.rglob("*")) if s.is_file() and s.suffix in {".md", ".txt"}]
+        else:
+            candidates = []
+        for candidate in candidates:
+            if candidate not in skipped:
+                yield candidate
 
 
 def _clean_sentence(sentence) -> str:
@@ -639,7 +643,9 @@ def _clean_sentence(sentence) -> str:
     return text[:300]
 
 
-def legacy_level_check(repo_root, *, obs=None, params=None, levels=(101.88, 103.41), roots=LEGACY_ROOTS) -> dict:
+def legacy_level_check(
+    repo_root, *, obs=None, params=None, levels=(101.88, 103.41), roots=LEGACY_ROOTS, skip=()
+) -> dict:
     """D-11: the synthetic dollar index against the legacy transcript's levels, if their dates are in the repository.
 
     Searches only repository text files under ``roots`` for a sentence that holds one of
@@ -649,12 +655,13 @@ def legacy_level_check(repo_root, *, obs=None, params=None, levels=(101.88, 103.
     of the methodology file) times the rulebook constant printed in
     ``docs/GLI-design-report.md`` is reported beside the legacy level. The constant was read
     visually from an image (K27) and is not relied on (D-28): the comparison is shown, never
-    used.
+    used. ``skip`` lists repository-relative files left out of the search (a document built
+    from this notebook's own results would otherwise feed back into it).
     """
     tokens = {f"{level:.2f}": float(level) for level in levels}
     pattern = re.compile(r"(?<![\d.])(" + "|".join(re.escape(t) for t in tokens) + r")(?!\d)")
     comparisons, undated, searched = [], [], 0
-    for path in _text_files(repo_root, roots):
+    for path in _text_files(repo_root, roots, skip):
         searched += 1
         rel = path.relative_to(repo_root).as_posix()
         for sentence in _SENTENCE.split(path.read_text(encoding="utf-8", errors="replace")):
