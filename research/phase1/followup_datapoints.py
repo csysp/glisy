@@ -89,6 +89,7 @@ ECB_STRUCTURE_ACCEPT = {"Accept": "application/vnd.sdmx.structure+xml;version=2.
 # Real FM dimension order is read from the stored dataflow structure by derive; the series-key
 # listing below uses the order recorded in the FM structure: FREQ.REF_AREA.CURRENCY.PROVIDER_FM.
 # INSTRUMENT_FM.PROVIDER_FM_ID.DATA_TYPE_FM (7 dimensions), so the owner's key fits as written.
+ECB_CHILDREN_URL = f"{ECB_BASE}dataflow/ECB/FM?references=children"
 ECB_KEYS_URL = f"{ECB_BASE}data/FM/M..EUR.DS.EI..HSTA?detail=serieskeysonly&format=csvdata"
 
 FED_LANDING = {
@@ -180,7 +181,7 @@ def host_allowed(url: str) -> bool:
         and port is None
         and not parts.username
         and not parts.password
-        and ".." not in parts.path
+        and ".." not in parts.path.split("/")
     )
 
 
@@ -370,13 +371,91 @@ def _remove_unsafe(session: Session, family: str, name: str) -> None:
         value_as_published=None)
 
 
+def _local(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
+
+
+def _safe_xml(raw: bytes):
+    """Parse untrusted XML; a body with a DOCTYPE or ENTITY is refused (data, not instructions)."""
+    if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+        raise ValueError("XML with a DOCTYPE or ENTITY is not parsed")
+    return ET.fromstring(raw)
+
+
+def parse_fm_structure(raw: bytes) -> dict:
+    """Dimensions of the first DataStructure in a structure message, in listed order.
+
+    Returns ``{"dimensions": [{"id", "position", "codelist": {"agency", "id", "version"} | None}],
+    "time_dimensions": [ids], "datastructure": id}``.
+    """
+    root = _safe_xml(raw)
+    dims, time_dims, dsd = [], [], None
+    for element in root.iter():
+        name = _local(element.tag)
+        if name == "DataStructure" and dsd is None:
+            dsd = element.get("id")
+        elif name == "Dimension" and element.get("id"):
+            ref = None
+            for sub in element.iter():
+                if _local(sub.tag) == "Enumeration":
+                    for r in sub:
+                        if _local(r.tag) == "Ref":
+                            ref = {"agency": r.get("agencyID"), "id": r.get("id"), "version": r.get("version")}
+            dims.append({"id": element.get("id"), "position": element.get("position"), "codelist": ref})
+        elif name == "TimeDimension" and element.get("id"):
+            time_dims.append(element.get("id"))
+    return {"datastructure": dsd, "dimensions": dims, "time_dimensions": time_dims}
+
+
+def parse_codelist(raw: bytes) -> dict:
+    """``{"id", "codes": {code: English name (else first name)}}`` of the first Codelist in a message."""
+    root = _safe_xml(raw)
+    for element in root.iter():
+        if _local(element.tag) != "Codelist":
+            continue
+        codes = {}
+        for code in element:
+            if _local(code.tag) != "Code":
+                continue
+            names = {n.get("{http://www.w3.org/XML/1998/namespace}lang"): (n.text or "")
+                     for n in code if _local(n.tag) == "Name"}
+            codes[code.get("id")] = names.get("en") or next(iter(names.values()), "")
+        return {"id": element.get("id"), "codes": codes}
+    raise ValueError("no Codelist in the message")
+
+
 def part_ecb(session: Session) -> int:
+    def show(label: str, res: Result) -> None:
+        print(f"ecb {label}: status {res.status}, error {res.error}, {len(res.body)} bytes")
+
+    # 1. the owner's request: structure with all references (over the 5 MB cap in the first run)
     flow = session.get("ecb2", "dataflow_fm_all", ECB_DATAFLOW_URL, "xml", headers=ECB_STRUCTURE_ACCEPT)
-    print(f"ecb dataflow: status {flow.status}, error {flow.error}, {len(flow.body)} bytes")
+    show("dataflow references=all", flow)
     if flow.denied:
         return 3
+    # 2. the same structure without the code lists (references=children: dataflow and its DSD)
+    children = session.get("ecb2", "dataflow_fm_children", ECB_CHILDREN_URL, "xml", headers=ECB_STRUCTURE_ACCEPT)
+    show("dataflow references=children", children)
+    if children.denied:
+        return 3
+    # 3. the instrument code list, taken from the DSD's own reference (never a constructed id)
+    structure = None
+    if children.ok:
+        try:
+            structure = parse_fm_structure(children.body)
+        except (ValueError, ET.ParseError) as exc:
+            print(f"ecb: structure not parsed: {exc}")
+    inst = next((d for d in (structure or {}).get("dimensions", []) if d["id"] == "INSTRUMENT_FM"), None)
+    if inst and inst["codelist"] and inst["codelist"]["id"]:
+        ref = inst["codelist"]
+        url = f"{ECB_BASE}codelist/{ref['agency']}/{ref['id']}"
+        cl = session.get("ecb2", "codelist_instrument_fm", url, "xml", headers=ECB_STRUCTURE_ACCEPT)
+        show("codelist instrument", cl)
+        if cl.denied:
+            return 3
+    # 4. the series keys (no observation values)
     keys_res = session.get("ecb2", "fm_ei_serieskeys", ECB_KEYS_URL, "csv")
-    print(f"ecb keys: status {keys_res.status}, error {keys_res.error}, {len(keys_res.body)} bytes")
+    show("series keys", keys_res)
     if keys_res.denied:
         return 3
     if keys_res.ok and csv_has_observations(keys_res.body):
@@ -388,43 +467,14 @@ def part_ecb(session: Session) -> int:
     if not picks:
         print("ecb: no monthly key to probe availability for")
         return 0
-    attempts = []
-    # Attempt 1: the documented availableconstraint form (the plain form answered 404 in Phase 0,
-    # tests/fixtures/validation/ecb_fm_availability_1.xml).
-    k1 = picks[0].split(".", 1)[1] if picks[0].startswith("FM.") else picks[0]
-    attempts.append(("avail_1_constraint", f"{ECB_BASE}availableconstraint/FM/{k1}/ECB/all?mode=available&references=none", "xml"))
-    k2 = (picks[1] if len(picks) > 1 else picks[0]).split(".", 1)[1]
-    k3 = (picks[-1]).split(".", 1)[1]
-    first = session.get("ecb2", *attempts[0][:1], attempts[0][1], attempts[0][2])
-    print(f"ecb {attempts[0][0]}: status {first.status}, error {first.error}")
-    if first.denied:
+    # 5. availability: the documented availableconstraint form for one monthly key (the plain form
+    # answered 404 in Phase 0, tests/fixtures/validation/ecb_fm_availability_1.xml)
+    k1 = picks[0].split(".", 1)[1]
+    name, url = "avail_1_constraint", f"{ECB_BASE}availableconstraint/FM/{k1}/ECB/all?mode=available&references=none"
+    res = session.get("ecb2", name, url, "xml")
+    show(name, res)
+    if res.denied:
         return 3
-    if first.ok:
-        second_url = f"{ECB_BASE}availableconstraint/FM/{k2}/ECB/all?mode=available&references=none"
-        third_url = f"{ECB_BASE}availableconstraint/FM/{k3}/ECB/all?mode=available&references=none"
-        plan = [("avail_2_constraint", second_url, "xml"), ("avail_3_constraint", third_url, "xml")]
-    else:
-        # The route does not answer: try the equivalent without values, ``detail=nodata``.
-        plan = [
-            ("avail_2_nodata_csv", f"{ECB_BASE}data/FM/{k2}?detail=nodata&format=csvdata", "csv"),
-            ("avail_3_nodata_json", f"{ECB_BASE}data/FM/{k3}?detail=nodata&format=jsondata", "json"),
-        ]
-    for name, url, ext in plan:
-        res = session.get("ecb2", name, url, ext)
-        print(f"ecb {name}: status {res.status}, error {res.error}, {len(res.body)} bytes")
-        if res.denied:
-            return 3
-        if res.ok and ext == "csv" and csv_has_observations(res.body):
-            _remove_unsafe(session, "ecb2", name)
-            print(f"ecb {name}: observation cells present; removed unread")
-            break
-        if res.ok and ext == "json" and b'"observations"' in res.body:
-            body = res.body
-            # a nodata JSON message must not list observations; any non-empty observations block is unsafe
-            if re.search(rb'"observations"\s*:\s*\{\s*"[^"]', body):
-                _remove_unsafe(session, "ecb2", name)
-                print(f"ecb {name}: observations present; removed unread")
-                break
     print(f"ecb: requests {own_requests('ecb2')} of {LIMITS['ecb2']}")
     return 0
 
