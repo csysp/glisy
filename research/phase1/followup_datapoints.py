@@ -631,64 +631,78 @@ def fixture_page_links(body: bytes, base: str) -> list[tuple[str, str]]:
 
 
 def part_pboc_recrawl(session: Session) -> int:
-    """Re-crawl from the year and listing pages for the years still missing (link text only)."""
-    urls = pboc_dead_urls()
+    """Fresh year-listing pages for the years still missing (at most 6 index pages)."""
     missing = [y for y in PBOC_YEARS if y not in pboc_live_names(session)]
     if not missing:
         print("pboc recrawl: nothing missing")
         return 0
-    index_used = table_used = 0
-    found_links: dict[int, str | None] = {}
+    index_used = 0
     for year in missing:
-        year_meta = sidecar_meta("pboc", f"year_{year}")
         listing_meta = sidecar_meta("pboc", f"listing_{year}")
         if listing_meta is None:
             print(f"pboc recrawl {year}: no recorded listing page, skipped")
             continue
-        name = f"crawl_listing_{year}"
         if index_used >= PBOC_RECRAWL_INDEX_LIMIT:
             break
+        name = f"crawl_listing_{year}"
         try:
             res = session.get("pboc2", name, listing_meta["url"], "html")
         except BudgetExceeded as exc:
             print(f"STOP at {name}: {exc}")
-            break
+            return 2
         index_used += 1
         print(f"{name}: HTTP {res.status} ({len(res.body)} bytes) error={res.error}")
         if res.denied:
             return 3
-        link = None
-        if res.ok:
-            try:
-                link = ph.find_tables(res.body, listing_meta["url"])["balance_sheet"]
-            except ValueError:
-                link = None
-        found_links[year] = link
-        _ = year_meta
-    for year, link in found_links.items():
-        if link is None:
-            print(f"pboc recrawl {year}: no Balance Sheet link by text on the fresh listing")
+    print(f"pboc recrawl done; requests {own_requests('pboc2')} of {LIMITS['pboc2']}")
+    return 0
+
+
+def crawl_links(session: Session) -> dict[int, dict]:
+    """Per missing year: the Balance Sheet link the fresh listing page gives (text match), offline."""
+    urls = pboc_dead_urls()
+    out = {}
+    for year in PBOC_YEARS:
+        res = session.recorded("pboc2", f"crawl_listing_{year}")
+        if res is None or not res.ok:
+            out[year] = {"listing_status": None if res is None else res.status, "link": None, "same_as_recorded": None}
             continue
-        if table_used >= PBOC_RECRAWL_TABLE_LIMIT:
+        link = ph.find_tables(res.body, res.url)["balance_sheet"]
+        out[year] = {
+            "listing_status": res.status,
+            "link": link,
+            "same_as_recorded": None if link is None else ph.to_https(link) == urls[year],
+        }
+    return out
+
+
+def part_pboc_candidates(session: Session) -> int:
+    """Fetch the Balance Sheet links the fresh listings give (at most 7), a changed link before a repeated one."""
+    links = crawl_links(session)
+    missing = [y for y in PBOC_YEARS if y not in pboc_live_names(session) and links[y]["link"]]
+    missing.sort(key=lambda y: bool(links[y]["same_as_recorded"]))  # changed links first
+    used = 0
+    for year in missing:
+        if used >= PBOC_RECRAWL_TABLE_LIMIT:
             break
         name = f"crawl_bs_{year}"
         wait_for_spacing_crawl(session, year)
         try:
-            res = session.get("pboc2", name, link, "htm")
+            res = session.get("pboc2", name, links[year]["link"], "htm")
         except BudgetExceeded as exc:
             print(f"STOP at {name}: {exc}")
-            break
-        table_used += 1
-        print(f"{name}: HTTP {res.status} ({len(res.body)} bytes) same_url_as_recorded={link == urls[year] or ph.to_https(link) == urls[year]}")
+            return 2
+        used += 1
+        print(f"{name}: HTTP {res.status} ({len(res.body)} bytes) same_url_as_recorded={links[year]['same_as_recorded']}")
         if res.denied:
             return 3
         session.fact(
             "pboc2", f"{name}_outcome",
-            statement=(f"Balance Sheet link located by the text 货币当局资产负债表 on the fresh listing page of {year}: {link}; "
-                       f"HTTP {res.status}, {len(res.body)} bytes"),
-            fixture=res.fixture, value_as_published=None, status=res.status, link=link,
+            statement=(f"Balance Sheet link located by the text 货币当局资产负债表 on the fresh listing page of {year}: "
+                       f"{links[year]['link']}; HTTP {res.status}, {len(res.body)} bytes"),
+            fixture=res.fixture, value_as_published=None, status=res.status, link=links[year]["link"],
         )
-    print(f"pboc recrawl done; index pages {index_used}, table pages {table_used}; requests {own_requests('pboc2')} of {LIMITS['pboc2']}")
+    print(f"pboc candidates done; table pages {used}; requests {own_requests('pboc2')} of {LIMITS['pboc2']}")
     return 0
 
 
@@ -740,14 +754,18 @@ def part_pboc(session: Session, step: str = "all") -> int:
         if code:
             return code
     if step in ("2002", "all"):
-        return part_pboc_2002(session)
+        code = part_pboc_2002(session)
+        if code:
+            return code
+    if step in ("candidates", "all"):
+        return part_pboc_candidates(session)
     return 0
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Owner follow-up before G2 (plan 02-FUD).")
     parser.add_argument("--part", required=True, choices=("boj", "pboc", "ecb", "fed", "derive"))
-    parser.add_argument("--step", default="all", choices=("all", "retries", "recrawl", "2002"),
+    parser.add_argument("--step", default="all", choices=("all", "retries", "recrawl", "2002", "candidates"),
                         help="step of part pboc")
     args = parser.parse_args(argv)
     if args.part == "derive":
