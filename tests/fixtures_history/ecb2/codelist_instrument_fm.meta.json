@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 53406,
+  "client": "httpx 0.28.1",
+  "ext": "xml",
+  "family": "ecb2",
+  "fetched_utc": "2026-11-18T17:15:58Z",
+  "headers": {
+    "cache-control": "no-cache, no-store, max-age=0, must-revalidate",
+    "content-disposition": "attachment;filename=data.xml",
+    "content-encoding": "gzip",
+    "content-type": "application/vnd.sdmx.structure+xml;version=2.1",
+    "date": "Wed, 18 Nov 2026 17:15:57 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "codelist_instrument_fm",
+  "request_form_keys": [],
+  "sha256": "f2f05dac2053cdf977f618b568a42990d8b5423639fa836cb3339f9f48a1f88e",
+  "status": 200,
+  "url": "https://data-api.ecb.europa.eu/service/codelist/ECB/CL_INSTRUMENT_FM",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

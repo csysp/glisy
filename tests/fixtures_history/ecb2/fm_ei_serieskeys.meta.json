@@ -1,0 +1,27 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 802,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "ecb2",
+  "fetched_utc": "2026-11-18T17:16:00Z",
+  "headers": {
+    "cache-control": "max-age=30",
+    "content-disposition": "attachment;filename=data.csv",
+    "content-encoding": "gzip",
+    "content-type": "text/csv",
+    "date": "Wed, 18 Nov 2026 17:16:00 GMT",
+    "etag": "\"myra-e246ab82\"",
+    "last-modified": "Mon, 2 Nov 2026 08:18:26 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fm_ei_serieskeys",
+  "request_form_keys": [],
+  "sha256": "462ade0c65fa2ea10eb5e46282cbc7f2ce8d0d0ca2d215b4e8008e10e889d1a5",
+  "status": 200,
+  "url": "https://data-api.ecb.europa.eu/service/data/FM/M..EUR.DS.EI..HSTA?detail=serieskeysonly&format=csvdata",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

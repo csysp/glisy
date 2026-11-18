@@ -1,0 +1,13 @@
+obs_date,value_100_million_yuan,source_fixture
+2002-01,157853.45,tests/fixtures_history/pboc2/y2002_survey.htm
+2002-02,159182.97,tests/fixtures_history/pboc2/y2002_survey.htm
+2002-03,162300.93,tests/fixtures_history/pboc2/y2002_survey.htm
+2002-04,162825.22,tests/fixtures_history/pboc2/y2002_survey.htm
+2002-05,164268.36,tests/fixtures_history/pboc2/y2002_survey.htm
+2002-06,167869.41,tests/fixtures_history/pboc2/y2002_survey.htm
+2002-07,169122.95,tests/fixtures_history/pboc2/y2002_survey.htm
+2002-08,171524.20,tests/fixtures_history/pboc2/y2002_survey.htm
+2002-09,175254.87,tests/fixtures_history/pboc2/y2002_survey.htm
+2002-10,175534.74,tests/fixtures_history/pboc2/y2002_survey.htm
+2002-11,178018.43,tests/fixtures_history/pboc2/y2002_survey.htm
+2002-12,183246.94,tests/fixtures_history/pboc2/y2002_survey.htm

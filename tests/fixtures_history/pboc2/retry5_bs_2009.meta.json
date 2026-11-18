@@ -1,0 +1,23 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 146,
+  "client": "httpx 0.28.1",
+  "ext": "htm",
+  "family": "pboc2",
+  "fetched_utc": "2026-11-18T17:19:28Z",
+  "headers": {
+    "content-length": "146",
+    "content-type": "text/html",
+    "date": "Wed, 18 Nov 2026 17:19:28 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "retry5_bs_2009",
+  "request_form_keys": [],
+  "sha256": "55f7d9e99b8e2d4e0e193b2f0275501e6d9c1ebd29cadbea6a0da48a8587e3e0",
+  "status": 404,
+  "url": "https://www.pbc.gov.cn/eportal/fileDir/defaultCurSite/resource/cms/2015/07/2009s04.htm",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

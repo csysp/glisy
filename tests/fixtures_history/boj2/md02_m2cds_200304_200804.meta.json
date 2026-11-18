@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 11068,
+  "client": "httpx 0.28.1",
+  "ext": "csv",
+  "family": "boj2",
+  "fetched_utc": "2026-11-18T17:14:59Z",
+  "headers": {
+    "cache-control": "max-age=0, no-cache, no-store",
+    "content-encoding": "gzip",
+    "content-length": "902",
+    "content-type": "text/csv; charset=utf-8",
+    "date": "Wed, 18 Nov 2026 17:14:59 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "md02_m2cds_200304_200804",
+  "request_form_keys": [],
+  "sha256": "d31d3b62baef93f3a80da029a350620948b98b5633fb72c37436b564f5ca1016",
+  "status": 200,
+  "url": "https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=csv&lang=en&db=MD02&code=MAMS3ANM2C&startDate=200304&endDate=200804",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

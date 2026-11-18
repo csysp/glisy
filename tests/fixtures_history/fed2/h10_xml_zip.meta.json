@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 2088268,
+  "client": "httpx 0.28.1",
+  "ext": "zip",
+  "family": "fed2",
+  "fetched_utc": "2026-11-18T17:16:30Z",
+  "headers": {
+    "content-length": "2088268",
+    "content-type": "application/x-zip-compressed",
+    "date": "Wed, 18 Nov 2026 17:16:29 GMT",
+    "etag": "\"d9334e91f76dd1:0\"",
+    "last-modified": "Mon, 16 Nov 2026 21:15:12 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "h10_xml_zip",
+  "request_form_keys": [],
+  "sha256": "c424bcdfe0947e48d9bc3937fd3a9e82bf144e5ac6454ae95a68346196394c77",
+  "status": 200,
+  "url": "https://www.federalreserve.gov/releases/h10/data/FRB_h10_xml.zip",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

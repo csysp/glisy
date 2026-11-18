@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 56041,
+  "client": "httpx 0.28.1",
+  "ext": "htm",
+  "family": "pboc2",
+  "fetched_utc": "2026-11-18T17:20:17Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-type": "text/html",
+    "date": "Wed, 18 Nov 2026 17:20:17 GMT",
+    "etag": "W/\"6a2a6c38-dae9\"",
+    "last-modified": "Thu, 11 Jun 2026 08:05:12 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "y2002_bs",
+  "request_form_keys": [],
+  "sha256": "84f27d8822022ce5170fc709ba0c89684b6655c86948e8b04e10cf24a66526c8",
+  "status": 200,
+  "url": "https://www.pbc.gov.cn/eportal/fileDir/defaultCurSite/resource/cms/2015/07/2002S2.htm",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

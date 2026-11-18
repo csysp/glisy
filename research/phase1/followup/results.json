@@ -1,0 +1,1618 @@
+{
+  "boj": {
+    "anchored_at_2003_04": {
+      "months_1_to_3_after_anchor": {
+        "gap": {
+          "max_abs_pct": 0.052561250729875345,
+          "mean_pct": -0.04649810514719197,
+          "rms_pct": 0.0469573043788153
+        },
+        "ratio": {
+          "max_abs_pct": 0.04971259692936479,
+          "mean_pct": -0.045251965234681675,
+          "rms_pct": 0.045613267377305616
+        }
+      },
+      "months_1_to_59_after_anchor": {
+        "gap": {
+          "max_abs_pct": 0.18558170121064538,
+          "mean_pct": -0.09514856857637309,
+          "rms_pct": 0.10887902647840836
+        },
+        "ratio": {
+          "max_abs_pct": 0.16802346724899417,
+          "mean_pct": -0.07997237208683446,
+          "rms_pct": 0.09202466158378723
+        }
+      }
+    },
+    "backcast_2003_q1": {
+      "2003-01": {
+        "frozen_default_old_series": "6756623",
+        "gap_backcast_anchored_2003_04": "6727929",
+        "gap_backcast_pct_difference": -0.42467960695749934,
+        "mean_ratio_backcast": "6722801.871",
+        "mean_ratio_backcast_pct_difference": -0.5005626185063732,
+        "ratio_backcast_anchored_2003_04": "6728094.254",
+        "ratio_backcast_pct_difference": -0.4222338013358622
+      },
+      "2003-02": {
+        "frozen_default_old_series": "6714952",
+        "gap_backcast_anchored_2003_04": "6686258",
+        "gap_backcast_pct_difference": -0.42731504260938874,
+        "mean_ratio_backcast": "6681339.460",
+        "mean_ratio_backcast_pct_difference": -0.5005626185063732,
+        "ratio_backcast_anchored_2003_04": "6686599.203",
+        "ratio_backcast_pct_difference": -0.4222338013358622
+      },
+      "2003-03": {
+        "frozen_default_old_series": "6740837",
+        "gap_backcast_anchored_2003_04": "6712143",
+        "gap_backcast_pct_difference": -0.4256741410599307,
+        "mean_ratio_backcast": "6707094.890",
+        "mean_ratio_backcast_pct_difference": -0.5005626185063732,
+        "ratio_backcast_anchored_2003_04": "6712374.908",
+        "ratio_backcast_pct_difference": -0.4222338013358622
+      }
+    },
+    "checks": {
+      "inputs_jp_m2_2003_q1_equals_old_series": true,
+      "inputs_jp_m2_equals_new_series_2003_04_to_2008_04": true,
+      "old_2003_04_to_06_equal_earlier_fixture": true
+    },
+    "constant_at_mean": {
+      "gap_model": {
+        "max_abs_pct": 0.09821833542017344,
+        "mean_pct": 0.0011069489811516586,
+        "rms_pct": 0.055761545146719764
+      },
+      "ratio_model": {
+        "max_abs_pct": 0.08943286569993426,
+        "mean_pct": 2.1467959272253275e-05,
+        "rms_pct": 0.04633142996533771
+      }
+    },
+    "fixtures": {
+      "new_series": "tests/fixtures_history/boj/md02_m2_full.csv",
+      "old_2003q1": "tests/fixtures_history/boj/md02_m2cds_2003q1.csv",
+      "old_series": "tests/fixtures_history/boj2/md02_m2cds_200304_200804.csv"
+    },
+    "gap": {
+      "cv": 0.11227319150174708,
+      "drift_over_span": 12168.65081967213,
+      "drift_over_span_pct_of_mean": 34.40515640627127,
+      "max": 41899.0,
+      "mean": 35368.683333333334,
+      "min": 28694.0,
+      "n": 60,
+      "sd": 3970.954957047984,
+      "slope_per_month": 206.24831897749374
+    },
+    "gap_at_2003_04": 28694.0,
+    "max_month_to_month_gap_change_pct_of_level": 0.07388694119844955,
+    "max_month_to_month_ratio_change_abs": 0.0007129155615544438,
+    "max_month_to_month_ratio_change_pct": 0.0708750115783344,
+    "month_2008_04": {
+      "gap": 39225,
+      "gap_minus_mean_gap_of_60": 3856.3166666666666,
+      "new": "7345919",
+      "old": "7385144",
+      "ratio": 1.0053396994984563,
+      "ratio_minus_mean_ratio_of_60": 0.0003088909664727472
+    },
+    "months": [
+      {
+        "gap": 28694,
+        "month": "2003-04",
+        "new": "6767067",
+        "old": "6795761",
+        "ratio": 1.004240241747274
+      },
+      {
+        "gap": 31238,
+        "month": "2003-05",
+        "new": "6770869",
+        "old": "6802107",
+        "ratio": 1.0046135880047302
+      },
+      {
+        "gap": 32067,
+        "month": "2003-06",
+        "new": "6777550",
+        "old": "6809617",
+        "ratio": 1.0047313557258892
+      },
+      {
+        "gap": 32292,
+        "month": "2003-07",
+        "new": "6813055",
+        "old": "6845347",
+        "ratio": 1.0047397239564337
+      },
+      {
+        "gap": 32395,
+        "month": "2003-08",
+        "new": "6807344",
+        "old": "6839739",
+        "ratio": 1.0047588310507005
+      },
+      {
+        "gap": 32539,
+        "month": "2003-09",
+        "new": "6768459",
+        "old": "6800998",
+        "ratio": 1.0048074458307275
+      },
+      {
+        "gap": 30917,
+        "month": "2003-10",
+        "new": "6755731",
+        "old": "6786648",
+        "ratio": 1.0045764107540693
+      },
+      {
+        "gap": 31376,
+        "month": "2003-11",
+        "new": "6757284",
+        "old": "6788660",
+        "ratio": 1.0046432856751322
+      },
+      {
+        "gap": 30967,
+        "month": "2003-12",
+        "new": "6825840",
+        "old": "6856807",
+        "ratio": 1.0045367310103959
+      },
+      {
+        "gap": 29770,
+        "month": "2004-01",
+        "new": "6833119",
+        "old": "6862889",
+        "ratio": 1.0043567220181588
+      },
+      {
+        "gap": 29699,
+        "month": "2004-02",
+        "new": "6797767",
+        "old": "6827466",
+        "ratio": 1.0043689346810505
+      },
+      {
+        "gap": 31349,
+        "month": "2004-03",
+        "new": "6825916",
+        "old": "6857265",
+        "ratio": 1.00459264368328
+      },
+      {
+        "gap": 31425,
+        "month": "2004-04",
+        "new": "6891883",
+        "old": "6923308",
+        "ratio": 1.0045597117652751
+      },
+      {
+        "gap": 32105,
+        "month": "2004-05",
+        "new": "6903843",
+        "old": "6935948",
+        "ratio": 1.00465030853106
+      },
+      {
+        "gap": 31905,
+        "month": "2004-06",
+        "new": "6894824",
+        "old": "6926729",
+        "ratio": 1.0046273842523028
+      },
+      {
+        "gap": 31417,
+        "month": "2004-07",
+        "new": "6937875",
+        "old": "6969292",
+        "ratio": 1.0045283318018845
+      },
+      {
+        "gap": 30058,
+        "month": "2004-08",
+        "new": "6933689",
+        "old": "6963747",
+        "ratio": 1.004335066080985
+      },
+      {
+        "gap": 30542,
+        "month": "2004-09",
+        "new": "6907282",
+        "old": "6937824",
+        "ratio": 1.0044217103051534
+      },
+      {
+        "gap": 32658,
+        "month": "2004-10",
+        "new": "6890506",
+        "old": "6923164",
+        "ratio": 1.00473956484473
+      },
+      {
+        "gap": 31653,
+        "month": "2004-11",
+        "new": "6894786",
+        "old": "6926439",
+        "ratio": 1.0045908603979876
+      },
+      {
+        "gap": 32106,
+        "month": "2004-12",
+        "new": "6960622",
+        "old": "6992728",
+        "ratio": 1.0046125188237487
+      },
+      {
+        "gap": 32480,
+        "month": "2005-01",
+        "new": "6965712",
+        "old": "6998192",
+        "ratio": 1.0046628399221789
+      },
+      {
+        "gap": 32878,
+        "month": "2005-02",
+        "new": "6920502",
+        "old": "6953380",
+        "ratio": 1.0047508114295756
+      },
+      {
+        "gap": 33829,
+        "month": "2005-03",
+        "new": "6965119",
+        "old": "6998948",
+        "ratio": 1.0048569162996355
+      },
+      {
+        "gap": 34568,
+        "month": "2005-04",
+        "new": "7015356",
+        "old": "7049924",
+        "ratio": 1.004927476239267
+      },
+      {
+        "gap": 34196,
+        "month": "2005-05",
+        "new": "7003169",
+        "old": "7037365",
+        "ratio": 1.0048829322839417
+      },
+      {
+        "gap": 31887,
+        "month": "2005-06",
+        "new": "7006819",
+        "old": "7038706",
+        "ratio": 1.004550852533796
+      },
+      {
+        "gap": 34469,
+        "month": "2005-07",
+        "new": "7050604",
+        "old": "7085073",
+        "ratio": 1.0048888010161967
+      },
+      {
+        "gap": 34186,
+        "month": "2005-08",
+        "new": "7043747",
+        "old": "7077933",
+        "ratio": 1.0048533827237123
+      },
+      {
+        "gap": 30501,
+        "month": "2005-09",
+        "new": "7046184",
+        "old": "7076685",
+        "ratio": 1.0043287260168057
+      },
+      {
+        "gap": 33945,
+        "month": "2005-10",
+        "new": "7021746",
+        "old": "7055691",
+        "ratio": 1.0048342677163202
+      },
+      {
+        "gap": 35874,
+        "month": "2005-11",
+        "new": "7036014",
+        "old": "7071888",
+        "ratio": 1.0050986254433263
+      },
+      {
+        "gap": 35438,
+        "month": "2005-12",
+        "new": "7089899",
+        "old": "7125337",
+        "ratio": 1.0049983786793013
+      },
+      {
+        "gap": 35836,
+        "month": "2006-01",
+        "new": "7087795",
+        "old": "7123631",
+        "ratio": 1.005056015305183
+      },
+      {
+        "gap": 37623,
+        "month": "2006-02",
+        "new": "7037961",
+        "old": "7075584",
+        "ratio": 1.0053457244221728
+      },
+      {
+        "gap": 41876,
+        "month": "2006-03",
+        "new": "7061195",
+        "old": "7103071",
+        "ratio": 1.0059304409522751
+      },
+      {
+        "gap": 41899,
+        "month": "2006-04",
+        "new": "7129110",
+        "old": "7171009",
+        "ratio": 1.0058771712036987
+      },
+      {
+        "gap": 36631,
+        "month": "2006-05",
+        "new": "7093181",
+        "old": "7129812",
+        "ratio": 1.0051642556421443
+      },
+      {
+        "gap": 36683,
+        "month": "2006-06",
+        "new": "7085888",
+        "old": "7122571",
+        "ratio": 1.0051769093725444
+      },
+      {
+        "gap": 37571,
+        "month": "2006-07",
+        "new": "7085186",
+        "old": "7122757",
+        "ratio": 1.0053027542255066
+      },
+      {
+        "gap": 36016,
+        "month": "2006-08",
+        "new": "7073070",
+        "old": "7109086",
+        "ratio": 1.0050919897583368
+      },
+      {
+        "gap": 36442,
+        "month": "2006-09",
+        "new": "7081933",
+        "old": "7118375",
+        "ratio": 1.0051457702296815
+      },
+      {
+        "gap": 38927,
+        "month": "2006-10",
+        "new": "7059775",
+        "old": "7098702",
+        "ratio": 1.0055139151035266
+      },
+      {
+        "gap": 40432,
+        "month": "2006-11",
+        "new": "7078251",
+        "old": "7118683",
+        "ratio": 1.0057121455568614
+      },
+      {
+        "gap": 39837,
+        "month": "2006-12",
+        "new": "7137934",
+        "old": "7177771",
+        "ratio": 1.00558102666682
+      },
+      {
+        "gap": 39451,
+        "month": "2007-01",
+        "new": "7151423",
+        "old": "7190874",
+        "ratio": 1.005516524473521
+      },
+      {
+        "gap": 40483,
+        "month": "2007-02",
+        "new": "7108923",
+        "old": "7149406",
+        "ratio": 1.00569467414403
+      },
+      {
+        "gap": 40409,
+        "month": "2007-03",
+        "new": "7138415",
+        "old": "7178824",
+        "ratio": 1.0056607804393551
+      },
+      {
+        "gap": 39330,
+        "month": "2007-04",
+        "new": "7210967",
+        "old": "7250297",
+        "ratio": 1.0054541922047349
+      },
+      {
+        "gap": 38741,
+        "month": "2007-05",
+        "new": "7195192",
+        "old": "7233933",
+        "ratio": 1.0053842899536245
+      },
+      {
+        "gap": 38763,
+        "month": "2007-06",
+        "new": "7216367",
+        "old": "7255130",
+        "ratio": 1.0053715394463725
+      },
+      {
+        "gap": 39821,
+        "month": "2007-07",
+        "new": "7228811",
+        "old": "7268632",
+        "ratio": 1.0055086514227582
+      },
+      {
+        "gap": 39036,
+        "month": "2007-08",
+        "new": "7198156",
+        "old": "7237192",
+        "ratio": 1.0054230555714547
+      },
+      {
+        "gap": 39692,
+        "month": "2007-09",
+        "new": "7201921",
+        "old": "7241613",
+        "ratio": 1.0055113073303636
+      },
+      {
+        "gap": 41774,
+        "month": "2007-10",
+        "new": "7193436",
+        "old": "7235210",
+        "ratio": 1.005807238710402
+      },
+      {
+        "gap": 40249,
+        "month": "2007-11",
+        "new": "7220662",
+        "old": "7260911",
+        "ratio": 1.0055741426478624
+      },
+      {
+        "gap": 40959,
+        "month": "2007-12",
+        "new": "7285588",
+        "old": "7326547",
+        "ratio": 1.005621920976042
+      },
+      {
+        "gap": 40891,
+        "month": "2008-01",
+        "new": "7304457",
+        "old": "7345348",
+        "ratio": 1.005598088947611
+      },
+      {
+        "gap": 40098,
+        "month": "2008-02",
+        "new": "7276617",
+        "old": "7316715",
+        "ratio": 1.0055105277631076
+      },
+      {
+        "gap": 41228,
+        "month": "2008-03",
+        "new": "7299474",
+        "old": "7340702",
+        "ratio": 1.0056480782039912
+      },
+      {
+        "gap": 39225,
+        "month": "2008-04",
+        "new": "7345919",
+        "old": "7385144",
+        "ratio": 1.0053396994984563
+      }
+    ],
+    "more_stable_by_cv": "ratio",
+    "more_stable_by_level_scaled_residual": "ratio",
+    "overlap_first": "2003-04",
+    "overlap_last": "2008-03",
+    "overlap_months": 60,
+    "ratio": {
+      "cv": 0.0004672666201753555,
+      "drift_over_span": 0.001361276718823938,
+      "drift_over_span_pct_of_mean": 0.1354462676435075,
+      "max": 1.0059304409522751,
+      "mean": 1.0050308085319835,
+      "min": 1.004240241747274,
+      "n": 60,
+      "sd": 0.00046961734907484474,
+      "slope_per_month": 2.3072486759727762e-05
+    },
+    "ratio_at_2003_04": 1.004240241747274
+  },
+  "ecb": {
+    "availability_attempts": [
+      {
+        "body": "{\"detail\":\"No static resource service/availableconstraint/FM/M.U2.EUR.DS.EI.DJES50I.HSTA/ECB/all.\",\"instance\":\"/service/availableconstraint/FM/M.U2.EUR.DS.EI.DJES50I.HSTA/ECB/all\",\"status\":404,\"title\":\"Not Found\"}",
+        "content_type": "application/problem+json",
+        "name": "avail_1_constraint",
+        "status": 404,
+        "url": "https://data-api.ecb.europa.eu/service/availableconstraint/FM/M.U2.EUR.DS.EI.DJES50I.HSTA/ECB/all?mode=available&references=none"
+      }
+    ],
+    "constraints_in_children_response": 0,
+    "instrument_codelist": {
+      "EI": "Equity/index",
+      "codes": 257,
+      "id": "CL_INSTRUMENT_FM"
+    },
+    "keys_listing": {
+      "has_observation_columns": false,
+      "keys": [
+        "FM.M.U2.EUR.DS.EI.DJES50I.HSTA",
+        "FM.M.U2.EUR.DS.EI.DJEURST.HSTA",
+        "FM.M.U2.EUR.DS.EI.S1ESBME.HSTA",
+        "FM.M.U2.EUR.DS.EI.S1ESCGE.HSTA",
+        "FM.M.U2.EUR.DS.EI.S1ESCSE.HSTA",
+        "FM.M.U2.EUR.DS.EI.S1ESFNE.HSTA",
+        "FM.M.U2.EUR.DS.EI.S1ESG1E.HSTA",
+        "FM.M.U2.EUR.DS.EI.S1ESH1E.HSTA",
+        "FM.M.U2.EUR.DS.EI.S1ESIDE.HSTA",
+        "FM.M.U2.EUR.DS.EI.S1ESO1E.HSTA",
+        "FM.M.U2.EUR.DS.EI.S1EST1E.HSTA",
+        "FM.M.U2.EUR.DS.EI.S1ESU1E.HSTA"
+      ],
+      "series": 12,
+      "url": "https://data-api.ecb.europa.eu/service/data/FM/M..EUR.DS.EI..HSTA?detail=serieskeysonly&format=csvdata",
+      "values_per_dimension": {
+        "CURRENCY": [
+          "EUR"
+        ],
+        "DATA_TYPE_FM": [
+          "HSTA"
+        ],
+        "FREQ": [
+          "M"
+        ],
+        "INSTRUMENT_FM": [
+          "EI"
+        ],
+        "PROVIDER_FM": [
+          "DS"
+        ],
+        "PROVIDER_FM_ID": [
+          "DJES50I",
+          "DJEURST",
+          "S1ESBME",
+          "S1ESCGE",
+          "S1ESCSE",
+          "S1ESFNE",
+          "S1ESG1E",
+          "S1ESH1E",
+          "S1ESIDE",
+          "S1ESO1E",
+          "S1EST1E",
+          "S1ESU1E"
+        ],
+        "REF_AREA": [
+          "U2"
+        ]
+      }
+    },
+    "phase0_availability_attempts": [
+      {
+        "fixture": "tests/fixtures/validation/ecb_fm_availability_1.xml",
+        "status": 404
+      },
+      {
+        "fixture": "tests/fixtures/validation/ecb_fm_availability_2.xml",
+        "status": 404
+      }
+    ],
+    "phase0_whole_fm_listing": {
+      "ei_by_area_currency": [
+        "JP/JPY",
+        "U2/EUR",
+        "US/USD"
+      ],
+      "ei_by_frequency": {
+        "A": 14,
+        "M": 14,
+        "Q": 14
+      },
+      "ei_series": 42,
+      "fixture": "tests/fixtures/validation/ecb_fm_serieskeys.csv",
+      "series": 115
+    },
+    "references_all": {
+      "kind": "not_run",
+      "max_bytes": 5000000,
+      "reason": "response larger than max_bytes",
+      "url": "https://data-api.ecb.europa.eu/service/dataflow/ECB/FM?references=all"
+    },
+    "structure": {
+      "datastructure": "ECB_FMD2",
+      "dimensions": [
+        {
+          "codelist": {
+            "agency": "ECB",
+            "id": "CL_FREQ",
+            "version": "1.0"
+          },
+          "id": "FREQ",
+          "position": "1"
+        },
+        {
+          "codelist": {
+            "agency": "ECB",
+            "id": "CL_AREA_EE",
+            "version": "1.0"
+          },
+          "id": "REF_AREA",
+          "position": "2"
+        },
+        {
+          "codelist": {
+            "agency": "ECB",
+            "id": "CL_CURRENCY",
+            "version": "1.0"
+          },
+          "id": "CURRENCY",
+          "position": "3"
+        },
+        {
+          "codelist": {
+            "agency": "ECB",
+            "id": "CL_PROVIDER_FM",
+            "version": "1.0"
+          },
+          "id": "PROVIDER_FM",
+          "position": "4"
+        },
+        {
+          "codelist": {
+            "agency": "ECB",
+            "id": "CL_INSTRUMENT_FM",
+            "version": "1.0"
+          },
+          "id": "INSTRUMENT_FM",
+          "position": "5"
+        },
+        {
+          "codelist": {
+            "agency": "ECB",
+            "id": "CL_PROVIDER_FM_ID",
+            "version": "1.0"
+          },
+          "id": "PROVIDER_FM_ID",
+          "position": "6"
+        },
+        {
+          "codelist": {
+            "agency": "ECB",
+            "id": "CL_DATA_TYPE_FM",
+            "version": "1.0"
+          },
+          "id": "DATA_TYPE_FM",
+          "position": "7"
+        }
+      ],
+      "time_dimensions": [
+        "TIME_PERIOD"
+      ]
+    }
+  },
+  "fed": {
+    "h10_xml_zip": {
+      "bytes": 2088268,
+      "data_file": "H10_data.xml",
+      "datasets": {
+        "H10": {
+          "last_period": "2026-11-13",
+          "obs": 348366,
+          "series": 87
+        }
+      },
+      "etag": "\"d9334e91f76dd1:0\"",
+      "last_modified": "Mon, 16 Nov 2026 21:15:12 GMT",
+      "last_period": "2026-11-13",
+      "members": [
+        {
+          "compressed": 3843,
+          "modified": "2026-11-16 11:47:00",
+          "name": "H10_H10.xsd",
+          "size": 34088
+        },
+        {
+          "compressed": 2065150,
+          "modified": "2026-11-16 14:15:58",
+          "name": "H10_data.xml",
+          "size": 27426691
+        },
+        {
+          "compressed": 9531,
+          "modified": "2019-05-28 16:37:08",
+          "name": "H10_struct.xml",
+          "size": 131344
+        },
+        {
+          "compressed": 9316,
+          "modified": "2026-05-25 08:44:52",
+          "name": "frb_common.xsd",
+          "size": 139952
+        }
+      ],
+      "obs": 348366,
+      "phase0_ddp_package": "tests/fixtures/fed/ddp_output_h10.zip",
+      "prepared": "2026-11-16T16:47:01",
+      "same_bytes_as_phase0_ddp_package": true,
+      "series": 87,
+      "sha256": "c424bcdfe0947e48d9bc3937fd3a9e82bf144e5ac6454ae95a68346196394c77",
+      "url": "https://www.federalreserve.gov/releases/h10/data/FRB_h10_xml.zip"
+    },
+    "h41_xml_zip": {
+      "content_length": 9105650,
+      "content_length_over_5mb": true,
+      "etag": "\"837a271ed72dd1:0\"",
+      "last_modified": "Thu, 12 Nov 2026 21:30:14 GMT",
+      "method": "HEAD",
+      "status": 200,
+      "url": "https://www.federalreserve.gov/releases/h41/data/FRB_h41_xml.zip"
+    },
+    "h6_xml_zip": {
+      "bytes": 1419790,
+      "data_file": "H6_data.xml",
+      "datasets": {
+        "H6M3_DISCONTINUED": {
+          "last_period": "2006-03-13",
+          "obs": 31828,
+          "series": 32
+        },
+        "H6_M1": {
+          "last_period": "2026-10-05",
+          "obs": 44738,
+          "series": 32
+        },
+        "H6_M2": {
+          "last_period": "2026-10-05",
+          "obs": 99732,
+          "series": 68
+        },
+        "H6_MBASE": {
+          "last_period": "2026-09-30",
+          "obs": 2439,
+          "series": 3
+        },
+        "H6_MEMO": {
+          "last_period": "2026-09-30",
+          "obs": 34838,
+          "series": 30
+        }
+      },
+      "etag": "\"8083a4f0f73dd1:0\"",
+      "last_modified": "Fri, 13 Nov 2026 01:40:19 GMT",
+      "last_period": "2026-10-05",
+      "members": [
+        {
+          "compressed": 9316,
+          "modified": "2026-05-25 08:44:52",
+          "name": "frb_common.xsd",
+          "size": 139952
+        },
+        {
+          "compressed": 1397615,
+          "modified": "2026-11-12 20:40:18",
+          "name": "H6_data.xml",
+          "size": 16516486
+        },
+        {
+          "compressed": 538,
+          "modified": "2021-12-01 14:10:24",
+          "name": "H6_H6M3_DISCONTINUED.xsd",
+          "size": 2437
+        },
+        {
+          "compressed": 526,
+          "modified": "2021-12-01 14:10:24",
+          "name": "H6_H6_M1.xsd",
+          "size": 2413
+        },
+        {
+          "compressed": 526,
+          "modified": "2021-12-01 14:10:24",
+          "name": "H6_H6_M2.xsd",
+          "size": 2413
+        },
+        {
+          "compressed": 529,
+          "modified": "2021-12-01 14:10:24",
+          "name": "H6_H6_MBASE.xsd",
+          "size": 2419
+        },
+        {
+          "compressed": 528,
+          "modified": "2021-12-01 14:10:24",
+          "name": "H6_H6_MEMO.xsd",
+          "size": 2417
+        },
+        {
+          "compressed": 9352,
+          "modified": "2021-12-01 14:10:24",
+          "name": "H6_struct.xml",
+          "size": 114669
+        }
+      ],
+      "obs": 213575,
+      "phase0_ddp_package": "tests/fixtures/fed/ddp_output_h6.zip",
+      "prepared": "2026-10-19T15:17:34",
+      "same_bytes_as_phase0_ddp_package": false,
+      "series": 165,
+      "sha256": "2df42c592d99e33bad64e6f58bcaabeea7994ae09f5c82b1addbf70bdf5b3c38",
+      "url": "https://www.federalreserve.gov/releases/h6/data/FRB_h6_xml.zip"
+    },
+    "releases": {
+      "h10": {
+        "bytes": 79898,
+        "date_folder_link_pattern": true,
+        "ddp_retirement_dates_on_page": [
+          "July 1, 2027",
+          "March 31, 2027"
+        ],
+        "landing_url": "https://www.federalreserve.gov/releases/h10/default.htm",
+        "last_modified": "Tue, 17 Nov 2026 12:18:22 GMT",
+        "last_update_text": "November 16, 2026",
+        "loads_release_dates_json": true,
+        "machine_links": [
+          "https://www.federalreserve.gov/releases/h10/data/FRB_h10_xml.zip"
+        ],
+        "release_dates_json_url": "https://www.federalreserve.gov/releases/h10/releaseDates.json",
+        "schedule_sentence": "On Mondays at 4:15 p.m.",
+        "status": 200
+      },
+      "h41": {
+        "bytes": 78755,
+        "date_folder_link_pattern": true,
+        "ddp_retirement_dates_on_page": [
+          "July 1, 2027",
+          "March 31, 2027"
+        ],
+        "landing_url": "https://www.federalreserve.gov/releases/h41/default.htm",
+        "last_modified": "Thu, 12 Nov 2026 23:51:27 GMT",
+        "last_update_text": "November 12, 2026",
+        "loads_release_dates_json": true,
+        "machine_links": [
+          "https://www.federalreserve.gov/releases/h41/data/FRB_h41_xml.zip"
+        ],
+        "release_dates_json_url": "https://www.federalreserve.gov/releases/h41/releaseDates.json",
+        "schedule_sentence": "These data are released each Thursday, generally at 4:30 p.m.",
+        "status": 200
+      },
+      "h6": {
+        "bytes": 80170,
+        "date_folder_link_pattern": true,
+        "ddp_retirement_dates_on_page": [
+          "July 1, 2027",
+          "March 31, 2027"
+        ],
+        "landing_url": "https://www.federalreserve.gov/releases/h6/default.htm",
+        "last_modified": "Thu, 12 Nov 2026 23:51:24 GMT",
+        "last_update_text": "October 27, 2026",
+        "loads_release_dates_json": true,
+        "machine_links": [
+          "https://www.federalreserve.gov/releases/h6/data/FRB_h6_xml.zip"
+        ],
+        "release_dates_json_url": "https://www.federalreserve.gov/releases/h6/releaseDates.json",
+        "schedule_sentence": "These data are released on the fourth Tuesday of every month, generally at 1:00 p.m.",
+        "status": 200
+      }
+    }
+  },
+  "pboc": {
+    "attempts": {
+      "2009": [
+        {
+          "bytes": 146,
+          "family": "pboc",
+          "fetched_utc": "2026-11-17T20:45:07Z",
+          "http_status": 404,
+          "name": "bs_2009"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc",
+          "fetched_utc": "2026-11-17T21:00:30Z",
+          "http_status": 404,
+          "name": "retry_bs_2009"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:17:24Z",
+          "http_status": 404,
+          "name": "retry3_bs_2009"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:18:26Z",
+          "http_status": 404,
+          "name": "retry4_bs_2009"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:19:28Z",
+          "http_status": 404,
+          "name": "retry5_bs_2009"
+        },
+        {
+          "bytes": 38290,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:20:30Z",
+          "http_status": 200,
+          "name": "crawl_bs_2009"
+        }
+      ],
+      "2010": [
+        {
+          "bytes": 146,
+          "family": "pboc",
+          "fetched_utc": "2026-11-17T20:45:15Z",
+          "http_status": 404,
+          "name": "bs_2010"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc",
+          "fetched_utc": "2026-11-17T21:00:36Z",
+          "http_status": 404,
+          "name": "retry_bs_2010"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:17:25Z",
+          "http_status": 404,
+          "name": "retry3_bs_2010"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:18:27Z",
+          "http_status": 404,
+          "name": "retry4_bs_2010"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:19:29Z",
+          "http_status": 404,
+          "name": "retry5_bs_2010"
+        },
+        {
+          "bytes": 57778,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:20:32Z",
+          "http_status": 200,
+          "name": "crawl_bs_2010"
+        }
+      ],
+      "2011": [
+        {
+          "bytes": 146,
+          "family": "pboc",
+          "fetched_utc": "2026-11-17T20:45:23Z",
+          "http_status": 404,
+          "name": "bs_2011"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc",
+          "fetched_utc": "2026-11-17T21:00:42Z",
+          "http_status": 404,
+          "name": "retry_bs_2011"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:17:27Z",
+          "http_status": 404,
+          "name": "retry3_bs_2011"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:18:29Z",
+          "http_status": 404,
+          "name": "retry4_bs_2011"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:19:31Z",
+          "http_status": 404,
+          "name": "retry5_bs_2011"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:20:33Z",
+          "http_status": 404,
+          "name": "crawl_bs_2011"
+        }
+      ],
+      "2012": [
+        {
+          "bytes": 146,
+          "family": "pboc",
+          "fetched_utc": "2026-11-17T20:45:31Z",
+          "http_status": 404,
+          "name": "bs_2012"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc",
+          "fetched_utc": "2026-11-17T21:00:48Z",
+          "http_status": 404,
+          "name": "retry_bs_2012"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:17:29Z",
+          "http_status": 404,
+          "name": "retry3_bs_2012"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:18:31Z",
+          "http_status": 404,
+          "name": "retry4_bs_2012"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:19:33Z",
+          "http_status": 404,
+          "name": "retry5_bs_2012"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:20:35Z",
+          "http_status": 404,
+          "name": "crawl_bs_2012"
+        }
+      ],
+      "2013": [
+        {
+          "bytes": 146,
+          "family": "pboc",
+          "fetched_utc": "2026-11-17T20:45:39Z",
+          "http_status": 404,
+          "name": "bs_2013"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc",
+          "fetched_utc": "2026-11-17T21:00:55Z",
+          "http_status": 404,
+          "name": "retry_bs_2013"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:17:31Z",
+          "http_status": 404,
+          "name": "retry3_bs_2013"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:18:33Z",
+          "http_status": 404,
+          "name": "retry4_bs_2013"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:19:35Z",
+          "http_status": 404,
+          "name": "retry5_bs_2013"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:20:37Z",
+          "http_status": 404,
+          "name": "crawl_bs_2013"
+        }
+      ],
+      "2014": [
+        {
+          "bytes": 146,
+          "family": "pboc",
+          "fetched_utc": "2026-11-17T20:45:47Z",
+          "http_status": 404,
+          "name": "bs_2014"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc",
+          "fetched_utc": "2026-11-17T21:01:01Z",
+          "http_status": 404,
+          "name": "retry_bs_2014"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:17:33Z",
+          "http_status": 404,
+          "name": "retry3_bs_2014"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:18:35Z",
+          "http_status": 404,
+          "name": "retry4_bs_2014"
+        },
+        {
+          "bytes": 146,
+          "family": "pboc2",
+          "fetched_utc": "2026-11-18T17:19:37Z",
+          "http_status": 404,
+          "name": "retry5_bs_2014"
+        }
+      ]
+    },
+    "bis_months_in_chain": 73,
+    "bis_months_left_if_adopted": 48,
+    "candidates": [
+      {
+        "bis_x10": "45311.030",
+        "obs_date": "2002-01",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/y2002_bs.htm",
+        "value": "45311.03"
+      },
+      {
+        "bis_x10": "45952.950",
+        "obs_date": "2002-02",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/y2002_bs.htm",
+        "value": "45952.95"
+      },
+      {
+        "bis_x10": "47048.170",
+        "obs_date": "2002-03",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/y2002_bs.htm",
+        "value": "47048.17"
+      },
+      {
+        "bis_x10": "47449.110",
+        "obs_date": "2002-04",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/y2002_bs.htm",
+        "value": "47449.11"
+      },
+      {
+        "bis_x10": "46768.10",
+        "obs_date": "2002-05",
+        "relative_difference": "0",
+        "source_fixture": "tests/fixtures_history/pboc2/y2002_bs.htm",
+        "value": "46768.10"
+      },
+      {
+        "bis_x10": "46612.820",
+        "obs_date": "2002-06",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/y2002_bs.htm",
+        "value": "46612.82"
+      },
+      {
+        "bis_x10": "47127.080",
+        "obs_date": "2002-07",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/y2002_bs.htm",
+        "value": "47127.08"
+      },
+      {
+        "bis_x10": "47747.360",
+        "obs_date": "2002-08",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/y2002_bs.htm",
+        "value": "47747.36"
+      },
+      {
+        "bis_x10": "48263.90",
+        "obs_date": "2002-09",
+        "relative_difference": "0",
+        "source_fixture": "tests/fixtures_history/pboc2/y2002_bs.htm",
+        "value": "48263.90"
+      },
+      {
+        "bis_x10": "48624.320",
+        "obs_date": "2002-10",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/y2002_bs.htm",
+        "value": "48624.32"
+      },
+      {
+        "bis_x10": "49096.170",
+        "obs_date": "2002-11",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/y2002_bs.htm",
+        "value": "49096.17"
+      },
+      {
+        "bis_x10": "51107.580",
+        "obs_date": "2002-12",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/y2002_bs.htm",
+        "value": "51107.58"
+      },
+      {
+        "bis_x10": "208255.12160",
+        "obs_date": "2009-01",
+        "relative_difference": "7.682884339170148613873214737769712456529E-9",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2009.htm",
+        "value": "208255.12"
+      },
+      {
+        "bis_x10": "209616.54690",
+        "obs_date": "2009-02",
+        "relative_difference": "1.478890860478335322282520154062262736411E-8",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2009.htm",
+        "value": "209616.55"
+      },
+      {
+        "bis_x10": "210642.67130",
+        "obs_date": "2009-03",
+        "relative_difference": "6.171589070723419903479195359610661980310E-9",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2009.htm",
+        "value": "210642.67"
+      },
+      {
+        "bis_x10": "212274.57910",
+        "obs_date": "2009-04",
+        "relative_difference": "4.239791688670400384257031623852465047864E-9",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2009.htm",
+        "value": "212274.58"
+      },
+      {
+        "bis_x10": "216022.7780",
+        "obs_date": "2009-05",
+        "relative_difference": "9.258282853317599190233548517429504425413E-9",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2009.htm",
+        "value": "216022.78"
+      },
+      {
+        "bis_x10": "215785.39450",
+        "obs_date": "2009-06",
+        "relative_difference": "2.085405318682604044694592159367230561810E-8",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2009.htm",
+        "value": "215785.39"
+      },
+      {
+        "bis_x10": "217326.30010",
+        "obs_date": "2009-07",
+        "relative_difference": "4.601375903422641438242863381008189068695E-10",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2009.htm",
+        "value": "217326.30"
+      },
+      {
+        "bis_x10": "218565.67760",
+        "obs_date": "2009-08",
+        "relative_difference": "1.098068095594880220902019017807370306262E-8",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2009.htm",
+        "value": "218565.68"
+      },
+      {
+        "bis_x10": "222550.90680",
+        "obs_date": "2009-09",
+        "relative_difference": "1.437873248866967113277586687917834171067E-8",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2009.htm",
+        "value": "222550.91"
+      },
+      {
+        "bis_x10": "224991.53630",
+        "obs_date": "2009-10",
+        "relative_difference": "1.644506277880492750971880987169562019976E-8",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2009.htm",
+        "value": "224991.54"
+      },
+      {
+        "bis_x10": "227607.140",
+        "obs_date": "2009-11",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2009.htm",
+        "value": "227607.14"
+      },
+      {
+        "bis_x10": "227535.020",
+        "obs_date": "2009-12",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2009.htm",
+        "value": "227535.02"
+      },
+      {
+        "bis_x10": "230214.710",
+        "obs_date": "2010-01",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2010.htm",
+        "value": "230214.71"
+      },
+      {
+        "bis_x10": "231763.940",
+        "obs_date": "2010-02",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2010.htm",
+        "value": "231763.94"
+      },
+      {
+        "bis_x10": "236090.670",
+        "obs_date": "2010-03",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2010.htm",
+        "value": "236090.67"
+      },
+      {
+        "bis_x10": "239920.530",
+        "obs_date": "2010-04",
+        "relative_difference": "0.0",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2010.htm",
+        "value": "239920.53"
+      },
+      {
+        "bis_x10": "241295.99880",
+        "obs_date": "2010-05",
+        "relative_difference": "4.973145016908693057489556395464491744579E-9",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2010.htm",
+        "value": "241296.00"
+      },
+      {
+        "bis_x10": "242932.03970",
+        "obs_date": "2010-06",
+        "relative_difference": "1.234913270394469169237618883042352091556E-9",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2010.htm",
+        "value": "242932.04"
+      },
+      {
+        "bis_x10": "244769.85490",
+        "obs_date": "2010-07",
+        "relative_difference": "2.001880542068396087181489060029247883267E-8",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2010.htm",
+        "value": "244769.85"
+      },
+      {
+        "bis_x10": "246123.44930",
+        "obs_date": "2010-08",
+        "relative_difference": "2.844101202059373050394019749032446928564E-9",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2010.htm",
+        "value": "246123.45"
+      },
+      {
+        "bis_x10": "248683.86630",
+        "obs_date": "2010-09",
+        "relative_difference": "1.487832725138144263236694844744051956406E-8",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2010.htm",
+        "value": "248683.87"
+      },
+      {
+        "bis_x10": "253688.59620",
+        "obs_date": "2010-10",
+        "relative_difference": "1.497899393193072136469671873312399532340E-8",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2010.htm",
+        "value": "253688.60"
+      },
+      {
+        "bis_x10": "256453.73860",
+        "obs_date": "2010-11",
+        "relative_difference": "5.459074217439761260646851942966400100073E-9",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2010.htm",
+        "value": "256453.74"
+      },
+      {
+        "bis_x10": "259274.88990",
+        "obs_date": "2010-12",
+        "relative_difference": "3.856910324019422011904045162260024485981E-10",
+        "source_fixture": "tests/fixtures_history/pboc2/crawl_bs_2010.htm",
+        "value": "259274.89"
+      }
+    ],
+    "chain_months_candidates_would_replace": 25,
+    "chain_months_replaced_list": [
+      "2002-12",
+      "2009-01",
+      "2009-02",
+      "2009-03",
+      "2009-04",
+      "2009-05",
+      "2009-06",
+      "2009-07",
+      "2009-08",
+      "2009-09",
+      "2009-10",
+      "2009-11",
+      "2009-12",
+      "2010-01",
+      "2010-02",
+      "2010-03",
+      "2010-04",
+      "2010-05",
+      "2010-06",
+      "2010-07",
+      "2010-08",
+      "2010-09",
+      "2010-10",
+      "2010-11",
+      "2010-12"
+    ],
+    "listings": {
+      "2009": {
+        "balance_sheet_link": "https://www.pbc.gov.cn/eportal/fileDir/defaultCurSite/resource/cms/2015/07/2009s04.htm",
+        "fresh_bytes": 28622,
+        "fresh_equals_recorded_bytes": true,
+        "fresh_status": 200,
+        "link_same_as_recorded": true,
+        "recorded_bytes": 28622
+      },
+      "2010": {
+        "balance_sheet_link": "https://www.pbc.gov.cn/eportal/fileDir/defaultCurSite/resource/cms/2015/07/2010s04.htm",
+        "fresh_bytes": 28789,
+        "fresh_equals_recorded_bytes": true,
+        "fresh_status": 200,
+        "link_same_as_recorded": true,
+        "recorded_bytes": 28789
+      },
+      "2011": {
+        "balance_sheet_link": "https://www.pbc.gov.cn/eportal/fileDir/defaultCurSite/resource/cms/2015/07/2011s04.htm",
+        "fresh_bytes": 28789,
+        "fresh_equals_recorded_bytes": true,
+        "fresh_status": 200,
+        "link_same_as_recorded": true,
+        "recorded_bytes": 28789
+      },
+      "2012": {
+        "balance_sheet_link": "https://www.pbc.gov.cn/eportal/fileDir/defaultCurSite/resource/cms/2015/07/2012s04.htm",
+        "fresh_bytes": 28795,
+        "fresh_equals_recorded_bytes": true,
+        "fresh_status": 200,
+        "link_same_as_recorded": true,
+        "recorded_bytes": 28795
+      },
+      "2013": {
+        "balance_sheet_link": "https://www.pbc.gov.cn/eportal/fileDir/defaultCurSite/resource/cms/2015/07/2013s04.htm",
+        "fresh_bytes": 28795,
+        "fresh_equals_recorded_bytes": true,
+        "fresh_status": 200,
+        "link_same_as_recorded": true,
+        "recorded_bytes": 28795
+      },
+      "2014": {
+        "balance_sheet_link": "https://www.pbc.gov.cn/eportal/fileDir/defaultCurSite/resource/cms/2015/07/2014s04.htm",
+        "fresh_bytes": 29844,
+        "fresh_equals_recorded_bytes": true,
+        "fresh_status": 200,
+        "link_same_as_recorded": true,
+        "recorded_bytes": 29844
+      }
+    },
+    "recovered": {
+      "2002": {
+        "decoded_with": "utf-8-sig",
+        "first_period": "2002.01",
+        "fixture": "tests/fixtures_history/pboc2/y2002_bs.htm",
+        "last_period": "2002.12",
+        "max_relative_difference": "0",
+        "months_above_1e-6": [],
+        "months_compared": 12,
+        "months_exactly_equal": 12,
+        "unit": [
+          "单位：亿元",
+          "Unit: 100 million yuan"
+        ]
+      },
+      "2009": {
+        "decoded_with": "gb18030",
+        "first_period": "2009.01",
+        "fixture": "tests/fixtures_history/pboc2/crawl_bs_2009.htm",
+        "last_period": "2009.12",
+        "max_relative_difference": "2.085405318682604044694592159367230561810E-8",
+        "months_above_1e-6": [],
+        "months_compared": 12,
+        "months_exactly_equal": 2,
+        "unit": [
+          "单位：亿元人民币",
+          "Unit: 100 Million Yuan"
+        ]
+      },
+      "2010": {
+        "decoded_with": "gb18030",
+        "first_period": "2010.01",
+        "fixture": "tests/fixtures_history/pboc2/crawl_bs_2010.htm",
+        "last_period": "2010.12",
+        "max_relative_difference": "2.001880542068396087181489060029247883267E-8",
+        "months_above_1e-6": [],
+        "months_compared": 12,
+        "months_exactly_equal": 4,
+        "unit": [
+          "单位：亿元人民币",
+          "Unit: 100 Million Yuan"
+        ]
+      }
+    },
+    "steps": {
+      "candidate_table_pages": 5,
+      "fresh_listing_pages": 6,
+      "pages_2002": 2,
+      "retries_retry3_to_retry5": 18
+    },
+    "still_missing": [
+      2011,
+      2012,
+      2013,
+      2014
+    ],
+    "survey_2002": {
+      "first_2003_month_value": "188918.38",
+      "fixture": "tests/fixtures_history/pboc2/y2002_survey.htm",
+      "log_change_2002_12_to_2003_01": 0.030480427804903162,
+      "log_changes_within_2002_max": 0.028947557869919753,
+      "log_changes_within_2002_min": 0.001595657632972464,
+      "values": {
+        "2002-01": "157853.45",
+        "2002-02": "159182.97",
+        "2002-03": "162300.93",
+        "2002-04": "162825.22",
+        "2002-05": "164268.36",
+        "2002-06": "167869.41",
+        "2002-07": "169122.95",
+        "2002-08": "171524.20",
+        "2002-09": "175254.87",
+        "2002-10": "175534.74",
+        "2002-11": "178018.43",
+        "2002-12": "183246.94"
+      }
+    }
+  },
+  "requests": {
+    "by_family": {
+      "boj2": 1,
+      "ecb2": 5,
+      "fed2": 6,
+      "pboc2": 31
+    },
+    "followup_limit": 45,
+    "followup_total": 43,
+    "limits": {
+      "boj2": 3,
+      "ecb2": 5,
+      "fed2": 6,
+      "pboc2": 31
+    },
+    "phase_before_followup": 143,
+    "phase_cap": 300,
+    "phase_total_after": 186
+  }
+}
