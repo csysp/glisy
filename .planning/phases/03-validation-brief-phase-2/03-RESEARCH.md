@@ -686,3 +686,36 @@ adj = multipletests(p_raw, alpha=0.05, method="holm")[1]      # also "fdr_bh", "
 
 **Research date:** 2026-11-18
 **Valid until:** 2026-12-18 for the tooling and lock (narwhals is moving; re-run the dry run), until the first fetch for the data-source section.
+
+## Orchestrator verification and corrections (2026-11-18, after the research)
+
+Facts checked by the orchestrator from this container after the owner approved the hosts. No return data was downloaded; only a documentation page, a catalogue listing and PyPI records were read. Where this section disagrees with the research above, **this section wins**.
+
+### Hosts
+The environment now allows `mba.tuck.dartmouth.edu`, `community-api.coinmetrics.io`, `docs.coinmetrics.io` and `coinmetrics.io` (owner approved the update). `fred.stlouisfed.org` was already allowed. The research's statement that these hosts were unreachable was true of its sandbox only.
+
+### French Data Library (page `https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html`, HTTP 200, 245,761 bytes)
+- The monthly CSV files are `ftp/<name>_CSV.zip` relative to that page. The seven three-factor files that carry Mkt-RF and RF are: `ftp/F-F_Research_Data_Factors_CSV.zip` (US), `ftp/Developed_3_Factors_CSV.zip`, `ftp/Developed_ex_US_3_Factors_CSV.zip` (not selected by the owner; not to be pulled), `ftp/Europe_3_Factors_CSV.zip`, `ftp/Japan_3_Factors_CSV.zip`, `ftp/Asia_Pacific_ex_Japan_3_Factors_CSV.zip`, `ftp/North_America_3_Factors_CSV.zip`.
+- The owner's six regions therefore map to six files (US, Developed, Europe, Japan, Asia Pacific ex Japan, North America). The page's only rights wording seen is the footer "Copyright Eugene F. Fama and Kenneth R. French"; no terms of use statement was found, so the licence is **unverified** and must be recorded with that exact wording (D-11).
+- The page says the developed-market index returns use MSCI data for 1975 to 2006 and Bloomberg for 2007 to present, and that value-weighted portfolios are formed from them. The end month of each file is not stated on the page and must be read from the downloaded file by the data plan (the research's conflicting 2026-07 / 2026-09 remains a rule to be fixed in the protocol: last common month).
+
+### Coin Metrics Community (catalogue `https://community-api.coinmetrics.io/v4/catalog/assets?assets=btc`, HTTP 200)
+- **Correction to the research:** the metric `ReferenceRateUSD` exists on the community tier only from 2026-11-11 (about one week), so it **cannot** be used for a 2014 to 2026 return history. The community-tier daily metric with a long history is **`PriceUSD`, frequency `1d`, from 2010-07-18 to 2026-11-17, `community: true`**. The Bitcoin target must be built from `PriceUSD`; its time-stamp and definition convention must be read from the Coin Metrics metric documentation by the data plan and pre-registered (D-14). `PriceBTC` also exists but is not needed.
+- Request budget and politeness: the research states 10 requests per 6 seconds for the community API; one `timeseries/asset-metrics` request for `PriceUSD` over the whole history should suffice.
+
+### Packages (provenance checked on PyPI by the orchestrator; owner chose gates-only autonomy at kickoff, K7, so no package-install checkpoint is added, as for the Phase 2 research packages, D-31)
+| Package | Version | Uploaded (age at 2026-11-18) | First upload | Releases | Repository |
+|---|---|---|---|---|---|
+| statsmodels | 0.15.0 | 2026-08-27 (83 d) | 2012 | 42 | github.com/statsmodels/statsmodels |
+| scipy | 1.18.1 | 2026-08-21 (89 d) | 2010 | 108 | github.com/scipy/scipy |
+| formulaic | 1.2.2 | 2026-06-02 (169 d) | 2019 | 32 | github.com/matthewwardrop/formulaic |
+| interface-meta | 2.0.1 | 2026-04-30 (202 d) | 2019 | 16 | github.com/matthewwardrop/interface_meta |
+| narwhals | 2.28.0 | 2026-10-27 (22 d) | 2024 | 247 | github.com/narwhals-dev/narwhals |
+| patsy | 1.0.3 | 2026-08-29 (81 d) | 2012 | 17 | github.com/pydata/patsy |
+| wrapt | 2.5.2 | 2026-10-29 (20 d) | 2013 | 124 | github.com/GrahamDumpleton/wrapt |
+
+All seven are the canonical projects, none yanked, none younger than two weeks (narwhals 2.29.0 is newer and stays excluded by the `narwhals<2.29` constraint). Approved for the research dependency group only; never the image.
+
+### Owner questions the plans must put to the owner (cannot be settled by the planner)
+1. The confirmatory-family design before the protocol is hashed (the research recommends the level at lag 0, which means the first admissible month M+2, as the primary family): a `checkpoint:decision` before the hash, because the structure is irreversible once hashed.
+2. The standing sentence wording held in the disclaimer constant (the research proposes "The index has not been shown to forecast returns.").
