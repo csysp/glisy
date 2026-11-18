@@ -1,0 +1,84 @@
+{
+  "methodology_sha256": "829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c",
+  "notebook": "00_calibration",
+  "preregistered_sha256": "67972ef4362cc6af9b32143c784d4d7f1d45be88bf6f852e8994206dff5c9671",
+  "values": {
+    "fallback_max_count_per_rep": {
+      "cell": "c02",
+      "value": 4
+    },
+    "fallback_rate_rho_0_5": {
+      "cell": "c04",
+      "value": null
+    },
+    "fallback_rate_rho_0_9": {
+      "cell": "c04",
+      "value": null
+    },
+    "fallback_rejections_rho_0_5": {
+      "cell": "c04",
+      "value": null
+    },
+    "fallback_rejections_rho_0_9": {
+      "cell": "c04",
+      "value": null
+    },
+    "history_end": {
+      "cell": "c02",
+      "value": "2026-09"
+    },
+    "length": {
+      "cell": "c02",
+      "value": 272
+    },
+    "max_count": {
+      "cell": "c04",
+      "value": 99
+    },
+    "max_count_per_rep": {
+      "cell": "c02",
+      "value": 9
+    },
+    "max_rejection_rate": {
+      "cell": "c02",
+      "value": 0.09
+    },
+    "n_prints": {
+      "cell": "c02",
+      "value": 153
+    },
+    "rate_rho_0_5": {
+      "cell": "c03",
+      "value": 0.056666666666666664
+    },
+    "rate_rho_0_9": {
+      "cell": "c03",
+      "value": 0.04
+    },
+    "rejections_rho_0_5": {
+      "cell": "c03",
+      "value": 17
+    },
+    "rejections_rho_0_9": {
+      "cell": "c03",
+      "value": 12
+    },
+    "reps": {
+      "cell": "c02",
+      "value": 300
+    },
+    "seed": {
+      "cell": "c02",
+      "value": 20261118
+    },
+    "selected_rule": {
+      "cell": "c04",
+      "value": "primary"
+    },
+    "surrogates_per_rep": {
+      "cell": "c02",
+      "value": 199
+    }
+  },
+  "vintage": "current vintage"
+}
