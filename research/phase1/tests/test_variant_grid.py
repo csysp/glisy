@@ -373,7 +373,7 @@ def test_rrp_opday_average_is_the_mean_of_operation_day_totals_with_zero_for_mon
     got = frame["agg.us_on_rrp"]
     zero_months = [str(p) for p in got.index if str(p) not in by_month]
     assert "2003-01" in zero_months and (got.loc[zero_months] == 0.0).all()
-    for month in ("2003-02", "2008-09", "2021-06", "2016-12"):
+    for month in ("2003-02", "2008-09", "2012-06", "2016-12"):  # the frame ends in 2016-12
         if month in by_month:
             assert math.isclose(got.loc[month], sum(by_month[month]) / len(by_month[month]), rel_tol=1e-12), month
     assert got.notna().all()
