@@ -1,0 +1,89 @@
+{
+  "methodology_sha256": "829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c",
+  "notebook": "02_variants",
+  "preregistered_sha256": "67972ef4362cc6af9b32143c784d4d7f1d45be88bf6f852e8994206dff5c9671",
+  "values": {
+    "frozen": {
+      "cell": "c04",
+      "value": {
+        "N": 153,
+        "band_shares": [
+          0.35947712418300654,
+          0.24183006535947713,
+          0.26143790849673204,
+          0.0196078431372549,
+          0.11764705882352941
+        ],
+        "first": "2014-01",
+        "last": "2026-09",
+        "r_z1_z2": 0.7372528449038781,
+        "tv_distance": 0.29130718954248364
+      }
+    },
+    "history_end": {
+      "cell": "c04",
+      "value": "2026-09"
+    },
+    "methodology_unchanged": {
+      "cell": "c04",
+      "value": true
+    },
+    "variants": {
+      "cell": "c04",
+      "value": {
+        "growth_6m": {
+          "cell": "c03",
+          "common": {
+            "N": 153,
+            "band_shares": [
+              0.3660130718954248,
+              0.20261437908496732,
+              0.2875816993464052,
+              0.026143790849673203,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "frozen_band_shares": [
+              0.35947712418300654,
+              0.24183006535947713,
+              0.26143790849673204,
+              0.0196078431372549,
+              0.11764705882352941
+            ],
+            "frozen_r_z1_z2": 0.7372528449038781,
+            "frozen_tv_distance": 0.29130718954248364,
+            "last": "2026-09",
+            "max_abs_diff": 29.097643585683237,
+            "mean_abs_diff": 6.1448824276968255,
+            "r_z1_z2": 0.6491429052037433,
+            "share_different_band": 0.24183006535947713,
+            "tv_distance": 0.2586274509803922
+          },
+          "definition": "single leg (1.0, 2, 6)",
+          "family": "growth",
+          "first_scored": "2013-06",
+          "frozen": false,
+          "last_scored": "2026-09",
+          "note": "single leg (1.0, 2, 6); growth starts 2003-07 so windows start earlier, own span starts 2014-01",
+          "own": {
+            "N": 153,
+            "band_shares": [
+              0.3660130718954248,
+              0.20261437908496732,
+              0.2875816993464052,
+              0.026143790849673203,
+              0.11764705882352941
+            ],
+            "first": "2014-01",
+            "last": "2026-09",
+            "r_z1_z2": 0.6491429052037433,
+            "tv_distance": 0.2586274509803922
+          },
+          "own_from": "2014-01",
+          "status": "run"
+        }
+      }
+    }
+  },
+  "vintage": "current vintage"
+}
