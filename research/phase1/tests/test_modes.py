@@ -13,6 +13,7 @@ import math
 from datetime import date
 
 import cases
+import numpy as np
 import pandas as pd
 import pytest
 from liqindex import compare, modes, pipeline, stages
@@ -448,6 +449,94 @@ def test_the_real_official_degraded_print_for_2025_10_lists_us_m2_and_ea_m2_as_c
     assert result["carried"] == ["us_m2", "ea_m2"]  # both October values are published on 2025-11-27
     assert result["degraded"] is True and result["partial"] == [] and result["stale"] == []
     assert 0.0 < result["fresh_weight_share"] < 1.0
+
+
+RESULTS = "research/phase1/results/04_modes.json"
+NOTEBOOK = "research/phase1/notebooks/04_modes.ipynb"
+PREREGISTERED = "research/phase1/preregistered.toml"
+
+
+@pytest.fixture(scope="module")
+def results(repo_root):
+    return json.loads((repo_root / RESULTS).read_text(encoding="utf-8"))
+
+
+def _summary(rows, percentiles):
+    d = np.array([r["difference"] for r in rows], dtype=float)
+    lo, mid, hi = np.percentile(d, percentiles)
+    return {
+        "count": len(d),
+        "mean": float(d.mean()),
+        "std": float(d.std(ddof=1)),
+        "mae": float(np.abs(d).mean()),
+        "p5": float(lo),
+        "p50": float(mid),
+        "p95": float(hi),
+        "same_band_share": float(np.mean([r["same_band"] for r in rows])),
+    }
+
+
+def test_the_mode_error_summary_is_recomputed_from_the_stored_per_month_differences(repo_root, results):
+    import tomllib
+
+    prereg = tomllib.loads((repo_root / PREREGISTERED).read_text(encoding="utf-8"))["diagnostics"]["mode_errors"]
+    values = results["values"]
+    rows = values["mode_error_rows"]["value"]
+    stored = values["mode_errors"]["value"]
+    assert stored["first_month"] == prereg["first_month"] and stored["label"] == "pseudo-real-time, current vintage"
+    for kind in ("flash", "nowcast"):
+        sub = [r for r in rows if r["kind"] == kind]
+        assert sub, kind
+        got = _summary(sub, prereg["percentiles"])
+        for key, value in got.items():
+            assert math.isclose(stored[kind][key], value, rel_tol=1e-12, abs_tol=1e-12), (kind, key)
+    for r in rows:
+        assert math.isclose(r["difference"], r["score"] - r["official_score"], abs_tol=1e-12)
+        assert r["same_band"] == (r["band"] == r["official_band"])
+        assert r["kind"] in ("flash", "nowcast") and r["ref_period"] >= prereg["first_month"]
+        assert (r["kind"] == "flash") == (r["monday_number"] == 0)
+
+
+def test_the_mode_error_rows_cover_every_month_and_account_for_every_print_that_failed(results):
+    values = results["values"]
+    rows, failed = values["mode_error_rows"]["value"], values["mode_error_failed"]["value"]
+    last = values["mode_errors"]["value"]["last_month"]
+    months = {r["ref_period"] for r in rows} | {f["ref_period"] for f in failed}
+    assert min(months) == "2016-01" and max(months) == last
+    for month in months:
+        flash = [r for r in rows if r["ref_period"] == month and r["kind"] == "flash"] + [f for f in failed if f["ref_period"] == month and f["kind"] == "flash"]
+        assert len(flash) == 1, month  # one flash per month, made or listed as failed
+        nowcasts = [r for r in rows if r["ref_period"] == month and r["kind"] == "nowcast"] + [f for f in failed if f["ref_period"] == month and f["kind"] == "nowcast"]
+        assert 4 <= len(nowcasts) <= 5, month  # one per Monday of the month
+    assert all(f["reason"] for f in failed)
+
+
+def test_every_recorded_number_cites_a_notebook_cell_that_records_it(repo_root, results):
+    import nbformat
+
+    nb = nbformat.read(str(repo_root / NOTEBOOK), as_version=4)
+    cells = {c.id: c for c in nb.cells}
+    assert results["notebook"] == "04_modes" and results["vintage"] == "current vintage"
+    first_code = next(c for c in nb.cells if c.cell_type == "code")
+    assert "nbrun.print_hashes()" in first_code.source
+    for key, entry in results["values"].items():
+        cell = cells[entry["cell"]]
+        assert cell.cell_type == "code" and f'res.record("{key}"' in cell.source, key
+        assert any(o.get("output_type") == "stream" for o in cell.outputs) or key == "history_end"
+    assert results["methodology_sha256"] == hashlib.sha256((repo_root / "methodology" / "gli-v1.0.toml").read_bytes()).hexdigest()
+    assert results["preregistered_sha256"] == hashlib.sha256((repo_root / PREREGISTERED).read_bytes()).hexdigest()
+    cited = " ".join(c.source for c in nb.cells if c.cell_type == "markdown")
+    for cell_id in ("c04", "c06", "c07"):
+        assert cell_id in cited  # the prose cites the cells that produced its numbers
+
+
+def test_the_notebook_labels_its_results_and_ends_with_the_canonical_sources_text(repo_root):
+    import nbformat
+
+    nb = nbformat.read(str(repo_root / NOTEBOOK), as_version=4)
+    sources = (repo_root / "research/phase1/sources_and_modifications.md").read_text(encoding="utf-8")
+    assert any(c.cell_type == "markdown" and c.source == sources for c in nb.cells)
+    assert "pseudo-real-time" in nb.cells[0].source and "current vintage" in nb.cells[0].source
 
 
 def test_a_real_print_is_blind_to_everything_published_after_the_as_of_date(params, real, digest):
