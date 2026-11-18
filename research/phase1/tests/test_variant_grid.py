@@ -419,3 +419,164 @@ def test_fed_broad_dollar_is_not_run_without_the_input_file_and_uses_its_monthly
     x3 = -(0.5 * 2.0 * np.log(level / level.shift(6)) + 0.5 * np.log(level / level.shift(12)))
     np.testing.assert_allclose(frame["x3"].to_numpy(float), x3.to_numpy(float), rtol=1e-9, atol=1e-12, equal_nan=True)
     assert _first_scored(frame) >= "2016-12"  # DTWEXBGS starts in 2006-01: growth 2007-01, first window ends 2016-12
+
+
+# -- V-18: the grid is complete, nothing is adopted, the frozen methodology is untouched -------------
+
+NOTEBOOK = REPO / "research" / "phase1" / "notebooks" / "02_variants.ipynb"
+CELLS = REPO / "research" / "phase1" / "notebooks" / "02_variants.cells.py"
+PREREG_FILE = REPO / "research" / "phase1" / "preregistered.toml"
+GUARDED_PATHS = ("methodology", "research/phase1/liqindex", "research/phase1/preregistered.toml")
+
+
+def check_results(results, prereg_ids, frozen_ids):
+    """Problems with a results object of the variants notebook (empty when it is complete and adopts nothing)."""
+    problems = []
+    values = results.get("values", {})
+    table = values.get("variants", {}).get("value", {})
+    if sorted(table) != sorted(prereg_ids):  # the results file is written with sorted keys
+        problems.append(f"ids differ from the pre-registered grid: {sorted(set(table) ^ set(prereg_ids))}")
+    if results.get("vintage") != "current vintage":
+        problems.append("not labelled current vintage")
+    if "frozen" not in values:
+        problems.append("no frozen run metrics")
+    for variant_id, entry in table.items():
+        if entry.get("adopted") is not False:
+            problems.append(f"{variant_id}: adopted is not false")
+        if variant_id in frozen_ids:
+            if entry.get("status") != "frozen_run" or entry.get("points_to") != "frozen" or entry.get("metrics") is not None:
+                problems.append(f"{variant_id}: a frozen id must point to the frozen run")
+        elif entry.get("status") == "run":
+            metrics = entry.get("metrics") or {}
+            for span in ("own_span", "common_months"):
+                if not isinstance(metrics.get(span), dict) or "n" not in metrics[span]:
+                    problems.append(f"{variant_id}: no {span} metrics with N")
+        elif entry.get("status") == "not_run":
+            if not entry.get("reason"):
+                problems.append(f"{variant_id}: not run without a reason")
+        else:
+            problems.append(f"{variant_id}: unknown status {entry.get('status')!r}")
+    return problems
+
+
+def _results():
+    return json.loads(RESULTS.read_text(encoding="utf-8"))
+
+
+def _git_diff(paths):
+    import shutil
+    import subprocess
+
+    if shutil.which("git") is None or not (REPO / ".git").exists():
+        pytest.skip("not a git checkout")
+    run = subprocess.run(
+        ["git", "diff", "HEAD", "--", *paths], cwd=REPO, capture_output=True, text=True, check=True
+    )
+    return run.stdout
+
+
+def test_the_executed_notebook_reports_exactly_the_pre_registered_ids_and_adopts_nothing():
+    results = _results()
+    assert check_results(results, vg.VARIANT_IDS, vg.FROZEN_IDS) == []
+    table = results["values"]["variants"]["value"]
+    assert len(table) == 29
+    assert sum(1 for e in table.values() if e["status"] == "run") + sum(1 for e in table.values() if e["status"] == "not_run") == 18
+    assert results["values"]["methodology_unchanged"]["value"] is True
+    assert sorted(table) == sorted(g["id"] for g in vg.load_prereg()["variants"]["grid"])
+
+
+def test_the_completeness_check_fails_on_planted_damage():
+    good = _results()
+    ids, frozen_ids = vg.VARIANT_IDS, vg.FROZEN_IDS
+
+    def damaged(edit):
+        copy_ = copy.deepcopy(good)
+        edit(copy_["values"]["variants"]["value"])
+        return check_results(copy_, ids, frozen_ids)
+
+    assert damaged(lambda t: t.pop("growth_3m"))
+    assert damaged(lambda t: t.update(extra_variant=dict(t["growth_3m"])))
+    assert damaged(lambda t: t["growth_3m"].update(adopted=True))
+    assert damaged(lambda t: t["growth_3m"].update(metrics=None))
+    assert damaged(lambda t: t["growth_3m"]["metrics"].pop("common_months"))
+    assert damaged(lambda t: t["growth_3m"].update(status="not_run", reason=None, metrics=None))
+    assert damaged(lambda t: t["window_120"].update(status="run"))
+    assert not damaged(lambda t: t["growth_3m"].update(status="not_run", reason="no input", metrics=None))
+    other = copy.deepcopy(good)
+    other["vintage"] = "latest"
+    assert check_results(other, ids, frozen_ids)
+
+
+def test_the_methodology_file_and_the_formula_package_are_untouched_by_the_grid():
+    from liqio.methodology_file import sha256_of
+
+    before = _git_diff(GUARDED_PATHS)
+    params, digest = load_methodology()  # refuses a file whose bytes differ from its stored hash
+    obs = _real_obs()
+    for variant_id in vg.VARIANT_IDS:
+        vg.run_variant(variant_id, obs, params, end="2016-12")
+    again, digest_after = load_methodology()
+    assert digest_after == digest == sha256_of("methodology/gli-v1.0.toml")
+    stored = (REPO / "methodology" / "gli-v1.0.toml.sha256").read_text(encoding="utf-8").split()[0]
+    results = _results()
+    assert digest == stored == results["methodology_sha256"]
+    assert results["preregistered_sha256"] == sha256_of("research/phase1/preregistered.toml")
+    assert again == params
+    assert _git_diff(GUARDED_PATHS) == before  # running the grid wrote nothing to the guarded paths
+    assert _git_diff(("methodology", "research/phase1/preregistered.toml")) == ""  # and nothing there differs from HEAD
+
+
+def test_every_recorded_cell_is_a_code_cell_of_the_executed_notebook_that_ran_that_family():
+    nb = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
+    cells = {c["id"]: c for c in nb["cells"]}
+    source = lambda c: "".join(c["source"]) if isinstance(c["source"], list) else c["source"]
+    table = _results()["values"]["variants"]["value"]
+    for variant_id, entry in table.items():
+        cell = cells[entry["cell"]]
+        assert cell["cell_type"] == "code" and cell["outputs"], variant_id
+        assert f'family("{entry["family"]}", "{entry["cell"]}")' in source(cell), variant_id
+    for key, record in _results()["values"].items():
+        assert cells[record["cell"]]["cell_type"] == "code", key
+    code = [c for c in nb["cells"] if c["cell_type"] == "code"]
+    assert "nbrun.print_hashes()" in source(code[0])
+    assert all(c["outputs"] for c in code)
+
+
+def test_the_notebook_says_what_each_family_shows_with_a_cell_citation_and_that_nothing_is_adopted():
+    nb = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
+    cells = nb["cells"]
+    source = lambda c: "".join(c["source"]) if isinstance(c["source"], list) else c["source"]
+    for family in vg.FAMILIES:
+        index = next(i for i, c in enumerate(cells) if c["cell_type"] == "code" and f'family("{family}", ' in source(c))
+        reading = cells[index + 1]
+        assert reading["cell_type"] == "markdown", family
+        text = " ".join(source(reading).split())  # the markdown wraps lines
+        assert f"(cell {cells[index]['id']})" in text, family
+        assert "Not adopted" in text, family
+    assert any(c["cell_type"] == "markdown" and "not adopted" in " ".join(source(c).split()) for c in cells)
+
+
+def test_three_recorded_variants_are_reproduced_by_a_fresh_run_of_the_same_code():
+    results = _results()
+    end = results["values"]["end_month"]["value"]
+    obs = _real_obs()
+    prereg = vg.load_prereg()
+    frozen = vg.run_variant("norm_robust_z", obs, _params(), end=end)
+    assert vg.frozen_metrics(frozen, prereg) == results["values"]["frozen"]["value"]
+    table = results["values"]["variants"]["value"]
+    for variant_id in ("growth_3m", "window_expanding", "norm_percentile", "rrp_opday_average"):
+        fresh = vg.variant_metrics(vg.run_variant(variant_id, obs, _params(), end=end), frozen, prereg)
+        recorded = table[variant_id]["metrics"]
+        for span in ("own_span", "common_months"):
+            assert json.loads(json.dumps(fresh[span])) == recorded[span], (variant_id, span)
+
+
+@pytest.mark.slow
+def test_re_executing_the_notebook_reproduces_the_committed_notebook_and_results(tmp_path, monkeypatch):
+    import nbrun
+
+    monkeypatch.setenv("NBRUN_RESULTS_DIR", str(tmp_path))
+    out = tmp_path / "02_variants.ipynb"
+    assert nbrun.main([str(CELLS), str(out)]) == 0
+    assert out.read_bytes() == NOTEBOOK.read_bytes()
+    assert (tmp_path / "02_variants.json").read_bytes() == RESULTS.read_bytes()

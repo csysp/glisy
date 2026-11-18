@@ -586,10 +586,10 @@ def format_family(entries, frozen_stats):
     """A fixed-width text table of the entries (deterministic; no timings)."""
     lines = [
         f"{'id':<26}{'own N':>6} {'first':<8}{'last':<8}{'tv':>7}{'r12':>7}"
-        f"{'common N':>9}{'mean|d|':>9}{'max|d|':>8}{'band chg':>9}   band shares (Cr/Ti/Ne/Ex/Ab, %)",
+        f"{'common N':>9}{'mean|d|':>10}{'max|d|':>10}{'band chg':>10}   band shares (Cr/Ti/Ne/Ex/Ab, %)",
         f"{'frozen (reference)':<26}{frozen_stats['n']:>6} {frozen_stats['first']:<8}{frozen_stats['last']:<8}"
         f"{_fmt(frozen_stats['tv_distance'], '.3f'):>7}{_fmt(frozen_stats['r_z1_z2'], '.3f'):>7}"
-        f"{'':>9}{'':>9}{'':>8}{'':>9}   {_shares(frozen_stats)}",
+        f"{'':>9}{'':>10}{'':>10}{'':>10}   {_shares(frozen_stats)}",
     ]
     for variant_id, entry in entries.items():
         if entry["status"] == "frozen_run":
@@ -602,8 +602,8 @@ def format_family(entries, frozen_stats):
             lines.append(
                 f"{variant_id:<26}{own['n']:>6} {_fmt(own['first'], ''):<8}{_fmt(own['last'], ''):<8}"
                 f"{_fmt(own['tv_distance'], '.3f'):>7}{_fmt(own['r_z1_z2'], '.3f'):>7}"
-                f"{com['n']:>9}{_fmt(com['mean_abs_headline_diff'], '.2f'):>9}"
-                f"{_fmt(com['max_abs_headline_diff'], '.2f'):>8}{_fmt(chg, '.1f'):>8}%"
+                f"{com['n']:>9}{_fmt(com['mean_abs_headline_diff'], '.3g'):>10}"
+                f"{_fmt(com['max_abs_headline_diff'], '.3g'):>10}{_fmt(chg, '.1f'):>9}%"
                 f"   {_shares(own)}"
             )
     return "\n".join(lines)
