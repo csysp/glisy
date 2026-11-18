@@ -237,18 +237,41 @@ def test_remaining_rows_exist_and_open_items_are_listed(text):
     assert sum(1 for i in ids if i >= 42) >= 8
     open_rows = [(i, c) for i, c in rows if OPEN_MARKER in c[1]]
     assert len(open_rows) >= 2
-    # the last row lists the owner items still open, including the deferred ones
-    _, last_cells = rows[-1]
-    assert last_cells[1].lstrip("* ").startswith(OPEN_MARKER)
+    # Before gate G2 the last row (K66) lists the owner items still open, including the deferred ones.
+    # The owner answered G2 on 2026-11-18 (rows K67 to K69), so the check applies to K66 and the new
+    # last row (K69) must list what is still open afterwards.
+    pre_g2 = [(i, c) for i, c in rows if _number(i) <= 66]
+    _, k66_cells = pre_g2[-1]
+    assert k66_cells[1].lstrip("* ").startswith(OPEN_MARKER)
     for item in ("K24", "K26", "K27", "K30", "K33", "K38", "K40"):
+        assert item in k66_cells[1], f"the K66 row does not list {item}"
+    _, last_cells = rows[-1]
+    assert last_cells[1].lstrip("* ").startswith("Open (owner,")
+    for item in ("K24", "K27", "K30", "K33"):
         assert item in last_cells[1], f"the last row does not list {item}"
 
 
 def test_nothing_is_decided_for_the_owner(text):
+    # Rows up to K66 were written before the owner answered G2 and must not record decisions.
+    # K67 and K68 record the owner's G2 answers of 2026-11-18 (checked by the next test).
     for row_id, cells in _new_rows(text):
+        if _number(row_id) > 66:
+            continue
         assert not cells[1].lstrip("* ").startswith("Decided"), (
             f"{row_id} records a decision as if the owner made it"
         )
+
+
+def test_the_g2_outcome_rows_record_the_owners_answers(text):
+    rows = dict(_new_rows(text))
+    k67, k68, k69 = (rows[f"K{n}"][1] for n in (67, 68, 69))
+    assert k67.lstrip("* ").startswith("G2 approved with answers (owner, 2026-11-18)")
+    assert "approve-with-answers" in k67 and "not an open item" in k67
+    for answer in ("Keep frozen default", "Keep BIS x10 for now", "Carry to Phase 3"):
+        assert answer in k67, f"K67 does not quote the owner's answer {answer!r}"
+    assert k68.lstrip("* ").startswith("Decided (owner, G2, 2026-11-18)")
+    assert "829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c" in k67
+    assert k69.lstrip("* ").startswith("Open (owner, later gates)")
 
 
 def test_deviation_rows_are_marked(text):

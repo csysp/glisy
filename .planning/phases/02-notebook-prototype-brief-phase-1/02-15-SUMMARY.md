@@ -38,7 +38,7 @@ requirements-completed: []
 
 duration: about 5 h elapsed including two usage-limit interruptions (the slow suite alone takes 11 min)
 completed: 2026-11-18
-status: checkpoint-awaiting-owner
+status: complete
 ---
 
 # Phase 2 Plan 15: Decisions, full phase gate and gate G2 Summary
@@ -129,7 +129,16 @@ None. No network call, no new endpoint, no secret; both scrubs clean (T-2-35). N
 
 ## G2 outcome
 
-Not yet answered. The checkpoint (Task 3) was returned to the orchestrator without being approved. When the owner answers, record here the chosen option id (`approve`, `approve-with-answers`, `change` or `redirect`) and the answers verbatim, and confirm `git log -1 --format=%H origin/main` still prints `3aebb901ad33817819de3dffdd27b0891834e890`.
+**Gate G2 answered by the owner on 2026-11-18: option `approve-with-answers`.** GLI v1.0 is frozen as is (`methodology/gli-v1.0.toml`, SHA-256 829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c, golden manifest `tests/golden/gli-v1.0/manifest.json`). The owner's answers to the four G2 questions, as given:
+
+| Question | Owner's answer |
+|---|---|
+| Japan M2 in 2003 (K33) | "Keep frozen default" |
+| PBOC months recovered by the follow-up (2002, 2009, 2010) | "Keep BIS x10 for now" |
+| The band-trigger proposal (empirical percentiles) | "Carry to Phase 3" |
+| Accept as stated for version 1 (multi-select) | "Working readings K38/K40", "Retire 'Fed direct' (K26)", "Flash/nowcast accuracy" |
+
+Not selected, so open with their existing deadlines: China M2 as a single source and the PBOC total-assets time basis (review at G3), K24 (before connectors), K27 and K30 (before any release or published output). Recorded in `docs/DECISIONS.md` rows K67 (record), K68 (decided, row by row) and K69 (still open). The Phase 2 lint tests were updated minimally for the new rows (the checks of "nothing decided" and "last row lists the open items" now apply to K1 to K66, with new checks for K67 to K69).
 
 ## Self-Check: PASSED
 
@@ -152,3 +161,5 @@ The slow-suite step recorded above as red (`03_diagnostics` re-execution, 3 agai
 - methodology SHA-256 829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c and the pre-registered hash unchanged; `origin/main` still 3aebb90.
 
 Task 3 (gate G2) is still awaiting the owner.
+
+Task 3 (gate G2) is answered: 3 of 3 tasks complete.
