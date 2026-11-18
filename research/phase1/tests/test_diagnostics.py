@@ -473,3 +473,147 @@ def test_legacy_level_check_parses_written_out_dates_and_reports_a_missing_obser
     assert out["status"] == "run"
     assert out["comparisons"][0]["date"] == "2025-10-31"
     assert out["comparisons"][0]["synthetic_dollar_index_x_constant"] is None  # no observation on that date
+
+
+# -- coverage of the pre-registered list by the executed notebook (plan 02-12, task 3) ----------
+
+REPO = Path(__file__).resolve().parents[3]
+NOTEBOOK = REPO / "research" / "phase1" / "notebooks" / "03_diagnostics.ipynb"
+CELLS = REPO / "research" / "phase1" / "notebooks" / "03_diagnostics.cells.py"
+POINTERS = {"distortion_2020": "01_history", "sanity_episodes": "01_history", "mode_errors": "04_modes"}
+
+
+def _results():
+    return json.loads(RESULTS.read_text(encoding="utf-8"))["values"]
+
+
+def _prereg_diagnostics():
+    import tomllib
+
+    return tomllib.loads((REPO / "research" / "phase1" / "preregistered.toml").read_text(encoding="utf-8"))["diagnostics"]
+
+
+def _notebook_cells():
+    return json.loads(NOTEBOOK.read_text(encoding="utf-8"))["cells"]
+
+
+def _source(cell):
+    source = cell["source"]
+    return "".join(source) if isinstance(source, list) else source
+
+
+def test_the_results_file_has_a_value_for_every_pre_registered_diagnostic_or_a_pointer():
+    values = _results()
+    names = list(_prereg_diagnostics())
+    assert sorted(names) == sorted(
+        [
+            "mad_floor", "clip_share", "effective_weights", "distortion_2020", "china_dominance", "seasonality",
+            "steps", "robust_plain_ratio", "mode_errors", "weight_sensitivity", "legacy_level_check",
+            "sanity_episodes", "five_wednesday_effect", "japan_m2_step",
+        ]
+    ), "the pre-registered [diagnostics.*] list changed; extend the notebook"
+    missing = [n for n in names if n not in values]
+    assert missing == []
+    for name in names:
+        value = values[name]["value"]
+        if name in POINTERS:
+            assert value["pointer"] == POINTERS[name] and value["reported_here"] is False
+        else:
+            assert "pointer" not in value
+    legacy = values["legacy_level_check"]["value"]
+    assert legacy["status"] in ("run", "not run")
+    if legacy["status"] == "not run":
+        assert legacy["reason"] and legacy["levels"] == _prereg_diagnostics()["legacy_level_check"]["legacy_levels"]
+    for name in ("china_dominance", "seasonality", "steps", "japan_m2_step", "five_wednesday_effect"):
+        assert values[name]["value"]
+
+
+def test_the_steps_entry_covers_the_pre_registered_months_and_quotes_the_recorded_definition_notes():
+    spre = _prereg_diagnostics()["steps"]
+    steps = _results()["steps"]["value"]
+    assert steps["adjustment_applied"] is False
+    for series in ("ea_m2_monthly", "ea_eurosystem_assets_weekly"):
+        assert list(steps["euro_area"][series]) == spre["euro_area"]
+    assert steps["euro_area"]["ea_eurosystem_assets_weekly"]["2015-01"]["frequency"] == "weekly"
+    assert steps["us_m2"]["months"] == ["2020-04", "2020-05", "2020-06", "2020-07"]
+    assert steps["china_m2"]["months"] == spre["china_m2"] and list(steps["china_m2"]["result"]) == spre["china_m2"]
+    assert steps["pboc_assets"]["months"] == spre["pboc_assets"]
+    assert list(steps["pboc_assets"]["result"]) == spre["pboc_assets"]
+    census = json.loads((REPO / "research/phase1/inputs/census_pboc.json").read_text(encoding="utf-8"))
+    recorded = census["definition_checks"]["notes_by_topic"]
+    for block, topics in (
+        ("china_m2", ["housing_fund_deposits_2011_10", "money_market_funds_2018_01"]),
+        ("pboc_assets", ["net_basis_2017", "sdr_allocation_2021_08"]),
+    ):
+        quoted = {n["topic"]: n for n in steps[block]["definition_notes"]}
+        assert sorted(quoted) == sorted(topics)
+        for topic in topics:
+            assert quoted[topic]["note_as_recorded"] == recorded[topic]["first_match"]["note"]
+            assert quoted[topic]["reading_is"].startswith("the executor's reading")
+    rows = steps["us_m2"]["result"]["rows"]
+    assert [r["date"] for r in rows if r["step_month"]] == steps["us_m2"]["months"]
+
+
+def test_every_recorded_cell_id_is_the_code_cell_that_records_it():
+    import re
+
+    import nbrun
+
+    sources_text = (REPO / "research" / "phase1" / "sources_and_modifications.md").read_text(encoding="utf-8")
+    parsed = nbrun.cells_from_percent(CELLS.read_text(encoding="utf-8"), sources_text=sources_text)
+    ids = {f"c{i:02d}": kind for i, (kind, _text) in enumerate(parsed)}
+    recorded = {}
+    for i, (kind, text) in enumerate(parsed):
+        cell_id = f"c{i:02d}"
+        if kind == "code":
+            for cited in re.findall(r'"(c\d\d)"', text):
+                assert cited == cell_id, f"{cell_id} cites {cited}"
+            for match in re.finditer(r'res\.record\(\s*(?:"([a-z0-9_]+)"|key)', text):
+                if match[1]:
+                    recorded[match[1]] = cell_id
+        else:
+            for cited in re.findall(r"cell (c\d\d)", text):
+                assert ids[cited] == "code", f"{cell_id} cites {cited}, which is not a code cell"
+                assert int(cited[1:]) == i + 1, f"{cell_id} cites {cited}, which is not the next cell"
+    values = _results()
+    for name, cell_id in recorded.items():
+        assert values[name]["cell"] == cell_id, name
+    assert all(values[name]["cell"] in ids for name in values)
+    assert {n for n in values if n not in recorded} == set(POINTERS)  # the pointer keys are recorded in a loop
+
+
+def test_the_executed_notebook_matches_its_cells_file_and_follows_the_text_rules():
+    import nbrun
+
+    sources_text = (REPO / "research" / "phase1" / "sources_and_modifications.md").read_text(encoding="utf-8")
+    parsed = nbrun.cells_from_percent(CELLS.read_text(encoding="utf-8"), sources_text=sources_text)
+    cells = _notebook_cells()
+    assert [(c["cell_type"], _source(c)) for c in cells] == parsed  # the notebook is the cells file, executed
+    code = [c for c in cells if c["cell_type"] == "code"]
+    assert all(c["execution_count"] is not None for c in code)
+    assert "nbrun.print_hashes()" in _source(code[0])  # D-14: the first code cell
+    assert any(_source(c) == sources_text for c in cells if c["cell_type"] == "markdown")  # D-03
+    text = "\n".join(_source(c) for c in cells if c["cell_type"] == "markdown")
+    assert "current vintage" in text and "synthetic dollar index" in text
+    for phrase in ("was applied", "is applied to the index", "applied as a floor", "we recommend", "recommended change"):
+        assert phrase not in text, phrase
+    assert "reporting flag" in text and "not a floor" in text  # a threshold is a reporting flag (D-05)
+    assert "Finding: cell c" in text
+
+
+def test_recorded_numbers_agree_with_a_fresh_run_on_the_recorded_inputs():
+    from liqio.inputs import load_observations
+
+    params, obs = _params(), load_observations()
+    end = pipeline.last_complete_month(obs, params)
+    frame = pipeline.compute_monthly(obs, params, end=end)
+    x = frame[["x1", "x2", "x3"]]
+    values = _results()
+    assert values["run_context"]["value"]["history_end"] == end
+    assert values["run_context"]["value"]["n_official_prints"] == int(frame["official"].sum())
+    fresh = diagnostics.effective_weights(frame, x, params)
+    assert values["effective_weights"]["value"]["mean"] == pytest.approx(fresh["mean"], abs=1e-12)
+    clip = diagnostics.clip_share(frame, x, params)
+    assert values["clip_share"]["value"]["composite_month_count"] == clip["composite_month_count"]
+    ws = diagnostics.weight_sensitivity(frame)
+    assert values["weight_sensitivity"]["value"]["n_flagged"] == ws["n_flagged"]
