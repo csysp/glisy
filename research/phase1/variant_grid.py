@@ -24,6 +24,9 @@ Every number is current vintage (D-13). The dollar pillar is the "synthetic doll
 from __future__ import annotations
 
 import copy
+import json
+import math
+import statistics
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -35,7 +38,10 @@ from liqindex import pipeline, stages
 
 REPO = Path(__file__).resolve().parents[2]
 PREREGISTERED = REPO / "research" / "phase1" / "preregistered.toml"
+EVIDENCE_FRED = REPO / "research" / "phase1" / "evidence" / "fred.jsonl"
 
+# The four inputs of the month-end-stocks variant (pre-registered definition).
+STOCK_INPUTS = ("ea_m2", "jp_boj_assets", "cn_pboc_assets", "cn_m2")
 DEFAULT_OWN_FROM = "print_span"  # sentinel: the first month of the pre-registered print span
 
 
@@ -122,6 +128,246 @@ def _with_legs(params, legs):
     return _edited(params, edit)
 
 
+def _with_window(params, window):
+    def edit(p):
+        p["normalisation"]["window"] = int(window)
+
+    return _edited(params, edit)
+
+
+def _with_base_weights(params, weights):
+    def edit(p):
+        p["weights"]["base"] = list(weights)
+
+    return _edited(params, edit)
+
+
+def _with_x1_terms(params, terms, aggregates=None):
+    def edit(p):
+        p["pillars"]["x1"]["terms"] = [dict(t) for t in terms]
+        for name, table in (aggregates or {}).items():
+            p["aggregates"][name] = copy.deepcopy(table)
+
+    return _edited(params, edit)
+
+
+def _replace_series(obs, series_id, rows):
+    """``obs`` without ``series_id`` plus ``rows`` (a frame with ``obs_date`` and ``value``) under that id."""
+    keep = obs.loc[obs["series_id"] != series_id]
+    add = rows.loc[:, ["obs_date", "value"]].copy()
+    add.insert(0, "series_id", series_id)
+    return pd.concat([keep, add], ignore_index=True)
+
+
+# -- substitute stage kernels --------------------------------------------------------------
+
+
+def _composite(z, weights):
+    """``C(s) = w1 z1(s) + w2 z2(s) + w3 z3(s)`` summed left to right (as the frozen stage two)."""
+    z = np.asarray(z, dtype=float)
+    if z.shape[-1] != len(weights):
+        raise ValueError("one weight per pillar is required")
+    C = weights[0] * z[..., 0]
+    for i in range(1, len(weights)):
+        C = C + weights[i] * z[..., i]
+    return C
+
+
+def plain_stage_one(windows, *, mad_scale, clip):
+    """Stage one with the window mean and the population standard deviation (ddof 0).
+
+    ``mad_scale`` is accepted for the seam and not used: the scale is the standard deviation
+    itself. ``med`` of the result holds the mean and ``mad`` the standard deviation.
+    """
+    w = np.asarray(windows, dtype=float)
+    mean = w.mean(axis=1)
+    sd = w.std(axis=1, ddof=0)
+    z, zero = stages.apply_yardstick(w, mean[:, None, :], sd[:, None, :], mad_scale=1.0, clip=clip)
+    return stages.StageOne(z, mean, sd, zero[:, 0, :])
+
+
+def plain_stage_two(z, weights, *, mad_scale, clip):
+    """Stage two with the composite's own mean and population standard deviation."""
+    C = _composite(z, weights)
+    C_t = C[:, -1]
+    mean = C.mean(axis=1)
+    sd = C.std(axis=1, ddof=0)
+    Z, zero = stages.apply_yardstick(C_t, mean, sd, mad_scale=1.0, clip=clip)
+    return stages.StageTwo(C, C_t, mean, sd, Z, zero)
+
+
+def midrank(values):
+    """Mid-rank percentile along the last axis: ``(count(v < x) + 0.5 count(v == x)) / n``.
+
+    The count of equal values includes the value itself, so ties count half and the largest
+    of ``n`` distinct values has ``(n - 0.5) / n``.
+    """
+    v = np.asarray(values, dtype=float)
+    less = (v[..., None, :] < v[..., :, None]).sum(axis=-1)
+    equal = (v[..., None, :] == v[..., :, None]).sum(axis=-1)
+    return (less + 0.5 * equal) / v.shape[-1]
+
+
+def percentile_stage_one(windows, *, mad_scale, clip):
+    """Stage one with the centred mid-rank ``p - 0.5`` of every in-window value, no clip."""
+    w = np.asarray(windows, dtype=float)
+    p = np.swapaxes(midrank(np.swapaxes(w, 1, 2)), 1, 2)  # (n, W, 3)
+    med = np.median(w, axis=1)
+    mad = np.median(np.abs(w - med[:, None, :]), axis=1)
+    return stages.StageOne(p - 0.5, med, mad, np.zeros(med.shape, dtype=bool))
+
+
+def percentile_stage_two(z, weights, *, mad_scale, clip):
+    """Stage two: the headline is the mid-rank percentile of ``C(t)`` among the window's ``C``.
+
+    The ``Z`` returned is the normal quantile of that percentile, so that the shared headline
+    function ``100 * Phi(Z)`` gives ``100 * percentile`` (to rounding at 1e-14).
+    """
+    C = _composite(z, weights)
+    C_t = C[:, -1]
+    p = midrank(C)[:, -1]
+    quantile = statistics.NormalDist().inv_cdf
+    Z = np.array([quantile(float(v)) for v in p], dtype=float)
+    medC = np.median(C, axis=1)
+    madC = np.median(np.abs(C - medC[:, None]), axis=1)
+    return stages.StageTwo(C, C_t, medC, madC, Z, np.zeros(C_t.shape, dtype=bool))
+
+
+# -- the expanding window ------------------------------------------------------------------
+
+
+def _variant_weight_sets(params):
+    sets = {"base": list(params["weights"]["base"])}
+    for name, weights in params["weights"].get("variants", {}).items():
+        if isinstance(weights, list):
+            sets[name] = list(weights)
+    return sets
+
+
+def _expanding_frame(obs, params, *, end):
+    """Windows from the first growth month to t (at least ``min_periods`` values), one window at a time.
+
+    Aggregation, levels, growth and the pillar signals come from the frozen pipeline; stage
+    one and stage two are the frozen kernels called on each expanding window.
+    """
+    base = pipeline.compute_monthly(obs, params, end=end)
+    norm = params["normalisation"]
+    mad_scale, clip = norm["mad_scale"], norm["clip"]
+    edges, names = params["bands"]["edges"], params["bands"]["names"]
+    x = base[["x1", "x2", "x3"]].to_numpy(dtype=float)
+    total = len(base)
+    start = base.index.get_loc(stages.to_period(params["calendar"]["growth_start"]))
+    minimum = params["calendar"]["min_periods"]
+    sets = _variant_weight_sets(params)
+
+    z_t = np.full((total, 3), np.nan)
+    med = np.full((total, 3), np.nan)
+    mad = np.full((total, 3), np.nan)
+    mad_zero = np.zeros((total, 3), dtype=bool)
+    two = {name: {k: np.full(total, np.nan) for k in ("C_t", "medC", "madC", "Z")} for name in sets}
+    two_zero = {name: np.zeros(total, dtype=bool) for name in sets}
+    for t in range(start + minimum - 1, total):
+        window = x[start : t + 1]
+        if np.isnan(window).any():
+            continue
+        first = stages.stage_one(window[None], mad_scale=mad_scale, clip=clip)
+        z_t[t] = first.z[0, -1]
+        med[t] = first.med[0]
+        mad[t] = first.mad[0]
+        mad_zero[t] = first.mad_zero[0]
+        for name, weights in sets.items():
+            second = stages.stage_two(first.z, weights, mad_scale=mad_scale, clip=clip)
+            two[name]["C_t"][t] = second.C_t[0]
+            two[name]["medC"][t] = second.medC[0]
+            two[name]["madC"][t] = second.madC[0]
+            two[name]["Z"][t] = second.Z[0]
+            two_zero[name][t] = second.mad_zero[0]
+
+    cols = {name: base[name] for name in ("D", "F", "R", "M", "g.F", "g.R", "g.M", "g.D", "x1", "x2", "x3")}
+    cols.update({c: base[c] for c in base.columns if c.startswith("agg.")})
+    for i in range(3):
+        cols[f"z{i + 1}"] = z_t[:, i]
+        cols[f"med{i + 1}"] = med[:, i]
+        cols[f"mad{i + 1}"] = mad[:, i]
+        cols[f"mad_zero{i + 1}"] = mad_zero[:, i]
+    main = two["base"]
+    score = stages.headline(main["Z"])
+    cols.update(C=main["C_t"], medC=main["medC"], madC=main["madC"], Z=main["Z"], mad_zeroC=two_zero["base"], score=score)
+    for i in range(3):
+        cols[f"sub{i + 1}"] = stages.subscore(z_t[:, i])
+    cols["band"] = [stages.band_of(s, edges, names) for s in score]
+    cols["display"] = [stages.display_score(s) for s in score]
+    first_print = stages.to_period(params["calendar"]["first_print"])
+    warmup = {stages.to_period(m) for m in params["calendar"].get("warmup_months", [])}
+    cols["official"] = np.array([p >= first_print and p not in warmup for p in base.index], dtype=bool) & ~np.isnan(score)
+    band_idx = {"base": stages.band_index_of(score, edges)}
+    for name in sets:
+        if name == "base":
+            continue
+        sv = stages.headline(two[name]["Z"])
+        cols[f"C_{name}"] = two[name]["C_t"]
+        cols[f"medC_{name}"] = two[name]["medC"]
+        cols[f"madC_{name}"] = two[name]["madC"]
+        cols[f"Z_{name}"] = two[name]["Z"]
+        cols[f"score_{name}"] = sv
+        cols[f"band_{name}"] = [stages.band_of(s, edges, names) for s in sv]
+        band_idx[name] = stages.band_index_of(sv, edges)
+    stacked = np.vstack(list(band_idx.values()))
+    cols["weight_sensitive"] = (stacked != stacked[0]).any(axis=0) & (stacked >= 0).all(axis=0)
+    frame = pd.DataFrame({k: (v.to_numpy() if hasattr(v, "to_numpy") else v) for k, v in cols.items()}, index=base.index)
+    return frame[pipeline.stage_columns(params)]
+
+
+# -- observation-level variants -------------------------------------------------------------
+
+
+def _two_month_mean_obs(obs, params):
+    """``obs`` with the four month-end stock inputs replaced by the mean of this and the previous month-end."""
+    out = obs
+    for name in STOCK_INPUTS:
+        sid = params["inputs"][name]["series_id"]
+        sub = obs.loc[obs["series_id"] == sid, ["obs_date", "value"]]
+        values = dict(zip(sub["obs_date"], sub["value"]))
+        rows = []
+        for month, value in values.items():
+            previous = str(pd.Period(month, freq="M") - 1)
+            if previous in values:
+                rows.append((month, (float(value) + float(values[previous])) / 2.0))
+        out = _replace_series(out, sid, pd.DataFrame(rows, columns=["obs_date", "value"]))
+    return out
+
+
+def _bis_spliced_obs(obs, params):
+    """China total assets: the BIS value for every month the BIS file covers, the PBOC value otherwise."""
+    sid = params["inputs"]["cn_pboc_assets"]["series_id"]
+    bis = obs.loc[obs["series_id"] == "cn_pboc_assets_bis", ["obs_date", "value"]]
+    own = obs.loc[obs["series_id"] == sid, ["obs_date", "value"]]
+    merged = pd.concat([bis, own[~own["obs_date"].isin(bis["obs_date"])]], ignore_index=True)
+    return _replace_series(obs, sid, merged.sort_values("obs_date", kind="stable"))
+
+
+def _opday_obs(obs, params, end):
+    """ON RRP as operation-day totals; a month without an overnight operation gets one zero value."""
+    sid = params["inputs"]["us_on_rrp"]["series_id"]
+    days = obs.loc[obs["series_id"] == "us_on_rrp_opdays", ["obs_date", "value"]]
+    have = set(days["obs_date"].str.slice(0, 7))
+    zeros = [(f"{m}-01", 0.0) for m in (str(p) for p in stages.month_index(params, end)) if m not in have]
+    rows = pd.concat([days, pd.DataFrame(zeros, columns=["obs_date", "value"])], ignore_index=True)
+    return _replace_series(obs, sid, rows.sort_values("obs_date", kind="stable"))
+
+
+def _fed_broad_reason():
+    """The recorded reason, from the FRED evidence file, why DTWEXBGS would be absent."""
+    text = "research/phase1/inputs/DTWEXBGS.csv does not exist; the pull record is research/phase1/evidence/fred.jsonl"
+    if EVIDENCE_FRED.is_file():
+        for line in EVIDENCE_FRED.read_text(encoding="utf-8").splitlines():
+            if "DTWEXBGS" in line:
+                record = json.loads(line)
+                detail = record.get("statement") or record.get("error") or record.get("name")
+                return f"{text}: {detail}"
+    return text
+
+
 # -- the runners ---------------------------------------------------------------------------
 
 
@@ -129,16 +375,111 @@ def _frozen(obs, params, end):
     return pipeline.compute_monthly(obs, params, end=end)
 
 
-def _leg_runner(weight, annualisation, lag):
+def _run_plain(obs, params, end):
+    return pipeline.compute_monthly(obs, params, end=end, stage_one_fn=plain_stage_one, stage_two_fn=plain_stage_two)
+
+
+def _run_percentile(obs, params, end):
+    return pipeline.compute_monthly(
+        obs, params, end=end, stage_one_fn=percentile_stage_one, stage_two_fn=percentile_stage_two
+    )
+
+
+def _leg(weight, annualisation, lag):
+    return lambda params: _with_legs(params, [{"weight": weight, "annualisation": annualisation, "lag": lag}])
+
+
+def _dollar_sum(params):
+    table = {"terms": list(params["aggregates"]["F"]["terms"]) + list(params["aggregates"]["R"]["terms"])}
+    return _with_x1_terms(params, [{"aggregate": "FR", "weight": 1.0}], {"FR": table})
+
+
+def _clip_none(params):
+    def edit(p):
+        p["normalisation"]["clip"] = math.inf
+
+    return _edited(params, edit)
+
+
+# The variants that are a deep copy of the parameters and nothing else; the frozen pipeline runs on the copy.
+_PARAM_VARIANTS = {
+    "window_60": lambda p: _with_window(p, 60),
+    "window_180": lambda p: _with_window(p, 180),
+    "growth_6m": _leg(1.0, 2.0, 6),
+    "growth_12m": _leg(1.0, 1.0, 12),
+    "growth_3m": _leg(1.0, 4.0, 3),
+    "weights_45_35_20": lambda p: _with_base_weights(p, [0.45, 0.35, 0.20]),
+    "weights_equal": lambda p: _with_base_weights(p, [1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0]),
+    "split_dollar_sum": _dollar_sum,
+    "split_us_only": lambda p: _with_x1_terms(p, [{"aggregate": "F", "weight": 1.0}]),
+    "clip_none": _clip_none,
+}
+
+
+def params_for(variant_id, params):
+    """A deep copy of ``params`` for a parameter-only variant, else ``None``; ``params`` is never edited."""
+    edit = _PARAM_VARIANTS.get(variant_id)
+    return None if edit is None else edit(params)
+
+
+def _param_runner(variant_id):
     def run(obs, params, end):
-        legs = [{"weight": weight, "annualisation": annualisation, "lag": lag}]
-        return pipeline.compute_monthly(obs, _with_legs(params, legs), end=end)
+        return pipeline.compute_monthly(obs, params_for(variant_id, params), end=end)
 
     return run
 
 
+def _run_stocks(obs, params, end):
+    return pipeline.compute_monthly(_two_month_mean_obs(obs, params), params, end=end)
+
+
+def _run_jp_no_splice(obs, params, end):
+    sid = params["inputs"]["jp_m2"]["series_id"]
+    dropped = set(params["inputs"]["jp_m2"]["definition_step_months"])
+    keep = ~((obs["series_id"] == sid) & obs["obs_date"].isin(dropped))
+    return pipeline.compute_monthly(obs.loc[keep], params, end=end)
+
+
+def _run_bis_spliced(obs, params, end):
+    if not (obs["series_id"] == "cn_pboc_assets_bis").any():
+        return NotRun("research/phase1/inputs/cn_pboc_assets_bis.csv is absent")
+    return pipeline.compute_monthly(_bis_spliced_obs(obs, params), params, end=end)
+
+
+def _run_fed_broad(obs, params, end):
+    if not (obs["series_id"] == "DTWEXBGS").any():
+        return NotRun(_fed_broad_reason())
+
+    def edit(p):
+        p["dollar_index"]["members"] = [{"series_id": "DTWEXBGS", "currency": "USD", "exponent": 1.0}]
+
+    return pipeline.compute_monthly(obs, _edited(params, edit), end=end)
+
+
+def _run_rrp_opday(obs, params, end):
+    if not (obs["series_id"] == "us_on_rrp_opdays").any():
+        return NotRun("research/phase1/inputs/us_on_rrp_opdays.csv is absent")
+
+    def edit(p):
+        p["inputs"]["us_on_rrp"]["min_obs_per_month"] = 1
+
+    return pipeline.compute_monthly(_opday_obs(obs, params, end), _edited(params, edit), end=end)
+
+
+def _run_expanding(obs, params, end):
+    return _expanding_frame(obs, params, end=end)
+
+
 _RUNNERS = {
-    "growth_6m": _leg_runner(1.0, 2.0, 6),
+    "norm_plain_z": _run_plain,
+    "norm_percentile": _run_percentile,
+    "window_expanding": _run_expanding,
+    "stocks_two_month_mean": _run_stocks,
+    "jp_m2_no_splice": _run_jp_no_splice,
+    "cn_assets_bis_spliced": _run_bis_spliced,
+    "dollar_fed_broad": _run_fed_broad,
+    "rrp_opday_average": _run_rrp_opday,
+    **{variant_id: _param_runner(variant_id) for variant_id in _PARAM_VARIANTS},
 }
 
 
@@ -153,8 +494,6 @@ def run_variant(variant_id, obs, params, *, end):
         raise ValueError(f"{variant_id!r} is not a pre-registered variant id")
     if variant_id in FROZEN_IDS:
         return _frozen(obs, params, end)
-    if variant_id not in _RUNNERS:
-        raise NotImplementedError(f"{variant_id!r} is not implemented yet")
     return _RUNNERS[variant_id](obs, params, end)
 
 
