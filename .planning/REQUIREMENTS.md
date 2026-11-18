@@ -18,8 +18,8 @@
 
 ### Index
 
-- [ ] **RI-1** (brief R-I1): GLI v1.0 is implemented once, driven by a versioned methodology file stored with its hash.
-- [ ] **RI-2** (brief R-I2): Golden input and output files pin the formula, in a language-neutral format (CSV or JSON).
+- [x] **RI-1** (brief R-I1): GLI v1.0 is implemented once, driven by a versioned methodology file stored with its hash.
+- [x] **RI-2** (brief R-I2): Golden input and output files pin the formula, in a language-neutral format (CSV or JSON).
 - [ ] **RI-3** (brief R-I3): Nowcast rules follow the report: stale inputs carry their last growth rate, the yardstick is frozen at the last official month, and the share of weight on fresh data is reported.
 - [ ] **RI-4** (brief R-I4): A print is flagged degraded when an input is carried or stale, and names which.
 
@@ -82,8 +82,8 @@ Filled in by roadmap creation (2026-11-16). Each requirement maps to exactly one
 | RD-2 | Phase 4 | Pending |
 | RD-3 | Phase 4 | Pending |
 | RD-4 | Phase 4 | Pending |
-| RI-1 | Phase 2 | Pending |
-| RI-2 | Phase 2 | Pending |
+| RI-1 | Phase 2 | Complete |
+| RI-2 | Phase 2 | Complete |
 | RI-3 | Phase 4 | Pending |
 | RI-4 | Phase 4 | Pending |
 | RS-1 | Phase 4 | Pending |

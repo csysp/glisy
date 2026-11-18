@@ -117,6 +117,7 @@ Phase 0 must resolve how the US leg and the ALFRED vintage backfill are fetched 
 | Phase 0 runs in the cloud container via a dedicated `glisy` environment | Owner choice at kickoff; container had no route to data hosts | ✓ Good: every named source answered. A resumed session landed on the `Default` environment (no allowed hosts) and a personal `glisy` environment with 18 hosts was recreated; it has no FRED key |
 | FRED storing, caching and database clauses, and the AI/"other database" clauses, accepted as a risk for a private non-commercial tool (K14, K16) | Owner decision, 2026-11-17, after reading the terms fixture; FRED stays as designed | ✓ Decided at G1; the FRED scraping line (K30) is still open |
 | Japan M2 taken from the FRED API series `MYAGM2JPM189S` (K25); PBOC treated like any other API (K28); full compliance with each publisher's free-use policy (K29) | Owner decisions at G1, 2026-11-17 | ⚠ Revisit: the FRED series ends 2017-02, is seasonally adjusted, and is BOJ data republished; how it combines with BOJ is open (K33). pboc.io is not a statistics API (K35) |
+| GLI v1.0 frozen as a hashed methodology file pinned by golden files; gate G2 answered with answers (K67 to K69): Japan M2 default kept, PBOC months stay BIS x10 for now, band proposal carried to Phase 3, working readings K38/K40 accepted, "Fed direct" retired as a fallback, flash/nowcast accuracy accepted | Owner decisions at G2, 2026-11-18, after the prototype on real data from 2014 (153 prints, band trigger met) | ✓ Decided; any later change is a new version with full recompute and an overlap period. Open with deadlines: China M2 single source (G3), K24, K27, K30, K35 |
 | GSD Core 1.21.0, standard granularity, parallel, research + plan check + verifier + drift guard, balanced models | Owner choices at kickoff | — Pending |
 
 ## Evolution
@@ -137,4 +138,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-11-17 after Phase 1 (source smoke tests, brief phase 0); gate G1 approved with deferrals*
+*Last updated: 2026-11-18 after Phase 2 (notebook prototype, brief phase 1); gate G2 approved with answers*

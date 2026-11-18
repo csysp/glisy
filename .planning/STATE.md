@@ -1,19 +1,20 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.0
-current_phase: 2
-current_phase_name: Notebook prototype (brief phase 1)
-status: awaiting_owner_G2
-stopped_at: Gate G2 reached; plan 02-15 tasks 1-2 done, Task 3 (owner review) pending
-last_updated: "2026-11-18T01:54:12.193Z"
+current_phase: 3
+current_phase_name: Validation (brief phase 2)
+status: planning
+stopped_at: Phase 02 complete, ready to plan Phase 3
+last_updated: "2026-11-18T17:56:42.861Z"
 last_activity: 2026-11-18
-last_activity_desc: Gate G2 reached; waiting for the owner
-state_head: 2d2c9b7ca7e29bf4cc8ac9194283aec09233507b
+last_activity_desc: Phase 02 complete, transitioned to Phase 3
+state_head: f7993ae8734d52387011fce365fd9f95afdad93c
 progress:
   total_phases: 6
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 25
-  completed_plans: 22
+  completed_plans: 25
+  percent: 33
 ---
 
 # Project State
@@ -23,21 +24,21 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-16)
 
 **Core value:** Every published index value is reproducible from a versioned formula and the exact stored data vintages it used, a conditions gauge of where liquidity growth stands relative to the last ten years, never an asserted score.
-**Current focus:** Phase 2 — Notebook prototype (brief phase 1)
+**Current focus:** Phase 3 — Validation (brief phase 2); not started. First: owner answers on validation data licences
 
 ## Current Position
 
-Phase: 2 (Notebook prototype (brief phase 1)) — EXECUTING
-Plan: 14 of 15 done; 02-15 has tasks 1-2 done and its Task 3 is the blocking owner review (gate G2)
-Status: STOPPED at gate G2, waiting for the owner (do not start Phase 3 before G2 is answered)
-Last activity: 2026-11-18 — final gate green (1004 fast + 6 slow tests, scrub 0 hits, freeze check 0 differences); G2 summary prepared
+Phase: 3 — Validation (brief phase 2)
+Plan: Not started (Phase 2 complete and verified)
+Status: Ready to plan Phase 3 once the owner answers the validation data licence question
+Last activity: 2026-11-18 — Phase 02 complete, transitioned to Phase 3
 
-Progress: [██░░░░░░░░] 17%
+Progress: [███░░░░░░░] 33%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 11
+- Total plans completed: 28
 - Average duration: - min
 - Total execution time: 0.0 hours
 
@@ -46,6 +47,7 @@ Progress: [██░░░░░░░░] 17%
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
 | 01 | 11 | - | - |
+| 02 | 17 | - | - |
 
 **Recent Trend:**
 - Last 5 plans: -
@@ -71,11 +73,11 @@ None yet.
 
 ### Blockers/Concerns
 
-- [Phase 1] resolved: FRED route decided on evidence (docs/DECISIONS.md K15); every pillar input has a working machine source (G1 passed 2026-11-17, K34).
-- [Open, deferred to Phase 2 by the owner at G1]: K24 httpx vs httpx2 (decide before connectors are built); K26 Fed direct fallback; K27 ICE files kept in the repo (status quo until decided; the constant 50.14348112 not relied on); K30 FRED scraping line and K31 licensing of real-data goldens (before goldens are committed); K32 whether a pure no-I/O `gli.core` counts as server code (until confirmed the formula lives in research code only).
-- [Open, under owner review]: K33 single-source China M2 and Japan M2 combination (options A-E in docs/SOURCES.md "K33 deeper look"), PBOC total-assets time basis resting on the BIS statement, how month-end stocks enter the method.
-- [Before Phase 2 code]: formula ambiguity S1 window; Flash definition S8 after the lags are known.
-- [Environment]: the `glisy` cloud environment has no FRED key; add one via the credential form before any FRED API call. `/d.bak` is a stray file for the owner to delete.
+- [Phase 2 done] Gate G2 answered 2026-11-18 (approve-with-answers, docs/DECISIONS.md K67 to K69): GLI v1.0 frozen as is (methodology SHA-256 829b5693...). Phase verification passed (5/5).
+- [Before Phase 3 pulls any validation data] Owner decision: which equity, Bitcoin and other validation data sources are allowed (the datapoint research note, `research/notes/datapoint-routes-research.md`, lists the options and their licences; FRED SP500, MSCI and ECB FM equity series are poor fits). The "before any returns data is touched" rule is lifted only when this is answered and Phase 3 is planned.
+- [Open with deadlines, K69] China M2 single source and the PBOC total-assets time basis (review at G3); K24 `httpx` or `httpx2` (before connectors); K27 ICE files and constant, K30 FRED scraping line (before any release or published output); K35; PBOC 2011 to 2014 pages and the ECB equity-index history length; akshare host decision; deployment host (G4); K29 publisher obligations (implement at release, G4).
+- [Carried into Phase 3] The band-trigger proposal (empirical percentiles) as a named v1.1 candidate (K68 item 3). Any adoption means a new methodology version, a full recompute and an overlap period.
+- [Environment] The `glisy` cloud environment has no FRED API key (needed in Phase 4 for vintages through the v1 API) and allows 18 hosts (the PBOC mirrors and the research note's other hosts are not on the list). `/d.bak` is a stray file for the owner to delete.
 
 ## Deferred Items
 
@@ -88,5 +90,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 ## Session Continuity
 
 Last session: 2026-11-17T19:02:13.910Z
-Stopped at: Phase 2 context gathered
-Resume file: .planning/phases/02-notebook-prototype-brief-phase-1/02-CONTEXT.md
+Stopped at: Phase 02 complete and verified (passed); Phase 3 not started
+Resume file: .planning/phases/02-notebook-prototype-brief-phase-1/RESUME-LOG.md

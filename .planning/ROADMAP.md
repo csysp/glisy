@@ -15,7 +15,7 @@ Requirement mapping follows the phase where each requirement is delivered and ve
 - Decimal phases (e.g. 1.1): urgent insertions only, via `/gsd-phase --insert` (marked INSERTED)
 
 - [x] **Phase 1: Source smoke tests (brief phase 0)** - Exercise every source in the report's series table from the build container, close the report's unverified list, and record fixtures (gate G1) (completed 2026-11-17)
-- [ ] **Phase 2: Notebook prototype (brief phase 1)** - Run GLI v1.0 on real history from 2014, measure how it behaves, and freeze the methodology file and golden files (gate G2)
+- [x] **Phase 2: Notebook prototype (brief phase 1)** - Run GLI v1.0 on real history from 2014, measure how it behaves, and freeze the methodology file and golden files (gate G2) (completed 2026-11-18)
 - [ ] **Phase 3: Validation (brief phase 2)** - Run the pre-registered protocol on the frozen formula, publish every lag and every null, and fix the disclaimer wording (gate G3)
 - [ ] **Phase 4: Core service (brief phase 3)** - Connectors, append-only store, `gli run`, ALFRED backfill, `gli verify` and the CLI, proven by goldens and replay (no gate)
 - [ ] **Phase 5: Interfaces and packaging (brief phase 4)** - REST, MCP on both transports, chart page, webhook, scheduler, alerts and a pinned multi-arch image (gate G4 before deployment)
@@ -74,7 +74,7 @@ Plans:
   3. Band frequencies (with bootstrap intervals), pillar correlations and the 2020 distortion are measured and reported. "Far from 16/15/38/15/16" is defined quantitatively before the first look, and the G2 trigger conditions are stated as met or not met.
   4. The formula is implemented once and driven by the methodology file: changing any parameter (the 50/50 pillar-1 split, the 6/12-month blend, the 120-month window, the plus or minus 3 clip) changes the file's hash and happens only through G2. The golden files (a real-data tier and a hand-checkable synthetic tier) are language-neutral CSV or JSON and reproduce from the frozen file within the stated tolerance.
   5. No returns or price series is loaded anywhere in this phase, so the methodology freeze happens before Phase 3 can see returns.
-**Plans**: 14/15 plans executed in 8 waves
+**Plans**: 17/15 plans complete in 8 waves
 
 Plans:
 **Wave 1**
@@ -106,7 +106,7 @@ Plans:
 - [x] 02-14-PLAN.md — docs/PROTOTYPE.md generated from the executed notebooks' results (wave 7)
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 02-15-PLAN.md — DECISIONS rows, full phase gate, and the G2 owner stop (wave 8)
+- [x] 02-15-PLAN.md — DECISIONS rows, full phase gate, and the G2 owner stop (wave 8)
 **UI hint**: no
 **Notes**:
 - Research phase; no server code before G2 is approved. Deeper research is expected when planning (research flag: yes): measurement protocol and thresholds fixed before looking.
@@ -203,7 +203,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 (brief phases 0
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Source smoke tests (brief phase 0) | 11/10 | Complete    | 2026-11-17 |
-| 2. Notebook prototype (brief phase 1) | 14/15 | In Progress | - |
+| 2. Notebook prototype (brief phase 1) | 17/15 | Complete    | 2026-11-18 |
 | 3. Validation (brief phase 2) | 0/TBD | Not started | - |
 | 4. Core service (brief phase 3) | 0/TBD | Not started | - |
 | 5. Interfaces and packaging (brief phase 4) | 0/TBD | Not started | - |
