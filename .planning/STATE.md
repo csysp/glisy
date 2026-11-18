@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 milestone: v1.0
 current_phase: 2
 current_phase_name: Notebook prototype (brief phase 1)
-status: executing
-stopped_at: Phase 2 context gathered
+status: awaiting_owner_G2
+stopped_at: Gate G2 reached; plan 02-15 tasks 1-2 done, Task 3 (owner review) pending
 last_updated: "2026-11-18T01:54:12.193Z"
 last_activity: 2026-11-18
-last_activity_desc: Phase 2 execution resumed (wave continue)
+last_activity_desc: Gate G2 reached; waiting for the owner
 state_head: 2d2c9b7ca7e29bf4cc8ac9194283aec09233507b
 progress:
   total_phases: 6
@@ -28,9 +28,9 @@ See: .planning/PROJECT.md (updated 2026-11-16)
 ## Current Position
 
 Phase: 2 (Notebook prototype (brief phase 1)) — EXECUTING
-Plan: 1 of 15
-Status: Executing Phase 2
-Last activity: 2026-11-18 — Phase 2 execution resumed (wave continue)
+Plan: 14 of 15 done; 02-15 has tasks 1-2 done and its Task 3 is the blocking owner review (gate G2)
+Status: STOPPED at gate G2, waiting for the owner (do not start Phase 3 before G2 is answered)
+Last activity: 2026-11-18 — final gate green (1004 fast + 6 slow tests, scrub 0 hits, freeze check 0 differences); G2 summary prepared
 
 Progress: [██░░░░░░░░] 17%
 

@@ -140,3 +140,15 @@ Not yet answered. The checkpoint (Task 3) was returned to the orchestrator witho
 ---
 *Phase: 02-notebook-prototype-brief-phase-1*
 *Completed (tasks 1 and 2): 2026-11-18*
+
+## Orchestrator addendum (2026-11-18, after the executor returned)
+
+The slow-suite step recorded above as red (`03_diagnostics` re-execution, 3 against 4 undated files) was closed by the orchestrator in commit `c5f158f`: the notebook was re-executed once with unchanged code, its results file refreshed (the only difference: `docs/PROTOTYPE.md` joined the list), the generated G2 document rebuilt byte-identical, and the deviation recorded in the K53 row of `docs/DECISIONS.md`. Final gate on the merged tree, run by the orchestrator:
+
+- `pytest -q -m slow`: 6 passed, 1004 deselected in 671.04s.
+- `pytest -q -m "not slow"`: 1004 passed, 6 deselected in 75.60s.
+- whole-tree scrub: 882 files scanned, 0 hits; tokens-only scrub of `docs` and the phase folder: 44 files, 0 hits.
+- `freeze.py --check`: 0 difference(s); `render_call_log.py --check`: exit 0; request count 143 of 300; `test ! -d src/gli` holds; build (compileall) ok.
+- methodology SHA-256 829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c and the pre-registered hash unchanged; `origin/main` still 3aebb90.
+
+Task 3 (gate G2) is still awaiting the owner.
