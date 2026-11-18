@@ -305,6 +305,15 @@ def test_non_canonical_or_non_repr_inputs_bytes_fail_the_mode_case_check(tmp_pat
     assert any(fragment in p for p in check_mode_cases(tmp_path)), check_mode_cases(tmp_path)
 
 
-def test_the_committed_mode_case_is_found_by_the_checks(tier):
+def test_the_committed_mode_cases_are_found_by_the_checks(tier):
     names = {str(p.relative_to(tier)) for p in _files(tier)}
-    assert "gli-v1.0/synthetic/cases/flash-2015-06.json" in names
+    wanted = {
+        f"gli-v1.0/{t}/cases/{case}.json"
+        for t, ids in (
+            ("synthetic", ("flash-2015-06", "nowcast-2015-07-13", "degraded-2015-06")),
+            ("real", ("flash-2025-10", "nowcast-2025-11-17", "degraded-2025-10")),
+        )
+        for case in ids
+    }
+    assert wanted <= names
+    assert check_mode_cases(tier) == []
