@@ -205,6 +205,22 @@ def test_k70_records_the_guard_change(text):
         assert path in reason, f"K70 reason does not cite {path}"
 
 
+def test_k71_records_the_protocol_hash_and_order(text, repo_root):
+    rows = dict(_rows(_split(text)[1]))
+    assert "K71" in rows and rows["K71"] is not None
+    decision, reason = rows["K71"][1], rows["K71"][2]
+    assert decision.startswith("**Record: the validation protocol was pre-registered")
+    stored = (repo_root / "research" / "phase2" / "protocol.toml.sha256").read_text(encoding="utf-8").split()[0]
+    assert re.fullmatch(r"[0-9a-f]{64}", stored)
+    assert stored in decision, "K71 does not quote the digest stored in protocol.toml.sha256"
+    assert re.search(r"(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])", decision), "K71 names no 40-hex commit id"
+    for needle in ("test_protocol_order.py", "D-10", "[engine]"):
+        assert needle in decision, f"K71 decision does not name {needle!r}"
+    assert OPEN_MARKER not in decision
+    for path in ("research/phase2/protocol.toml", "research/phase2/tests/test_protocol_order.py"):
+        assert path in reason, f"K71 reason does not cite {path}"
+
+
 # -- teeth: planted text must be reported -------------------------------------------
 
 LEVELS = ["111.11", "222.22"]
