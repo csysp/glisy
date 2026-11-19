@@ -442,3 +442,148 @@ def test_the_tracer_family_runs_end_to_end_deterministically():
     for col in first["hodrick"] + first["newey_west"]:
         assert all(math.isfinite(v) for v in (col["beta"], col["se"], col["t"], col["r"]))
         assert col["ci_r"][0] < col["r"] < col["ci_r"][1]
+
+
+# ---- import boundary (D-10, T-3-22) ------------------------------------------------------------------
+#
+# The engine, the rules and the simulation script cannot read the index, a return file or the network:
+# a pre-hash relationship statistic on real data is impossible by construction.
+
+import ast  # noqa: E402
+import json  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+ENGINE_FILES = ("inference.py", "power_rules.py")
+ALLOWED_IMPORTS = (
+    "__future__", "dataclasses", "math", "random", "typing", "numpy",
+    "statsmodels.api", "statsmodels.stats.multitest", "statsmodels.stats.sandwich_covariance", "scipy.stats",
+)
+FORBIDDEN_MODULES = (
+    "os", "sys", "pathlib", "io", "socket", "httpx", "httpx2", "urllib", "recorder", "clients",
+    "liqio", "liqindex", "alignment", "returns_loader", "pull_returns", "validate",
+)
+FORBIDDEN_CALLS = ("open", "__import__")
+SIMS_FORBIDDEN_MODULES = ("liqio", "liqindex", "returns_loader", "pull_returns", "validate")
+SIMS_FORBIDDEN_STRINGS = ("fixtures_" + "returns", "phase2/" + "inputs", "phase2/" + "evidence", "expected_" + "monthly", "tests/" + "golden")
+SIMS_DIR = Path(__file__).resolve().parents[1] / "protocol_sims"
+
+
+def _imported_modules(tree: ast.AST):
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name, 0
+        elif isinstance(node, ast.ImportFrom):
+            yield node.lineno, node.module or "", node.level
+
+
+def engine_violations(path) -> list:
+    """Violations of the engine boundary in one file; empty means clean."""
+    path = Path(path)
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    found = []
+    for line, module, level in _imported_modules(tree):
+        if level:
+            found.append(f"{path.name}:{line}: relative import")
+        elif module.split(".")[0] in FORBIDDEN_MODULES:
+            found.append(f"{path.name}:{line}: forbidden module {module}")
+        elif not any(module == a or module.startswith(a + ".") for a in ALLOWED_IMPORTS):
+            found.append(f"{path.name}:{line}: {module} is not on the allow-list")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in FORBIDDEN_CALLS:
+            found.append(f"{path.name}:{node.lineno}: call to {node.func.id}()")
+    return found
+
+
+def sims_violations(path) -> list:
+    path = Path(path)
+    text = path.read_text(encoding="utf-8")
+    found = []
+    for line, module, level in _imported_modules(ast.parse(text)):
+        if not level and module.split(".")[0] in SIMS_FORBIDDEN_MODULES:
+            found.append(f"{path.name}:{line}: forbidden module {module}")
+    for needle in SIMS_FORBIDDEN_STRINGS:
+        if needle in text:
+            found.append(f"{path.name}: names {needle}")
+    return found
+
+
+def test_the_engine_and_the_rules_import_only_what_the_boundary_allows():
+    here = Path(__file__).resolve().parents[1]
+    for name in ENGINE_FILES:
+        assert engine_violations(here / name) == [], name
+
+
+def test_the_simulation_script_reaches_no_data_module_or_data_path():
+    assert sims_violations(SIMS_DIR / "design_sims.py") == []
+
+
+def test_planted_modules_breaking_each_engine_rule_fail_the_same_check(tmp_path):
+    clean = tmp_path / "clean.py"
+    clean.write_text(
+        "from __future__ import annotations\nimport math\nimport random\nimport numpy as np\n"
+        "from dataclasses import dataclass\nfrom typing import Sequence\nimport statsmodels.api as sm\n"
+        "from statsmodels.stats.multitest import multipletests\nfrom scipy.stats import norm\n"
+    )
+    assert engine_violations(clean) == []
+    cases = [f"import {m}\n" for m in FORBIDDEN_MODULES]
+    cases += [f"from {m} import x\n" for m in FORBIDDEN_MODULES]
+    cases += ["import os.path\n", "import urllib.request\n", "from . import stages\n", "import json\n", "import pandas\n",
+              "import scipy.optimize\n", "from statsmodels.stats import multitest\n", "import statsmodels.tsa.api\n",
+              "import importlib\n", "import subprocess\n"]
+    cases += ["def f():\n    return open('x').read()\n", "mod = __import__('os')\n"]
+    for source in cases:
+        planted = tmp_path / "planted.py"
+        planted.write_text(source)
+        assert engine_violations(planted) != [], source
+
+
+def test_planted_simulation_scripts_breaking_each_rule_fail_the_same_check(tmp_path):
+    clean = tmp_path / "clean.py"
+    clean.write_text("import json\nimport numpy as np\nimport inference as inf\n")
+    assert sims_violations(clean) == []
+    cases = [f"import {m}\n" for m in SIMS_FORBIDDEN_MODULES] + [f"from {m}.x import y\n" for m in SIMS_FORBIDDEN_MODULES]
+    cases += [f"PATH = '{needle}/x'\n" for needle in SIMS_FORBIDDEN_STRINGS]
+    for source in cases:
+        planted = tmp_path / "planted.py"
+        planted.write_text(source)
+        assert sims_violations(planted) != [], source
+
+
+# ---- the committed planning simulations ---------------------------------------------------------------------
+
+
+def _design_json() -> dict:
+    return json.loads((SIMS_DIR / "design_sims.json").read_text(encoding="utf-8"))
+
+
+def test_design_sims_json_holds_the_required_keys_and_a_calibrated_family_wise_rate():
+    data = _design_json()
+    for key in ("seeds", "config", "size", "fwer", "critical_values", "mdc_planning", "runtime_s"):
+        assert key in data, key
+    assert data["config"]["synthetic_only"] is True
+    assert 0.02 <= data["fwer"]["alpha_0.05"] <= 0.085
+    assert data["fwer"]["cells"] == 28 and data["fwer"]["datasets"] == 300
+    # every size cell the plan lists is present: N 47 and 93, h 1/3/6/12, innovation correlation 0/-0.4/-0.8
+    assert len(data["size"]) == 2 * 4 * 3
+    for cell in data["size"].values():
+        assert cell["reps"] == 400
+        for column in ("newey_west", "hodrick_1b", "resampling"):
+            assert 0.0 <= cell[column] <= 1.0
+    # critical values: the 28-cell family at the planning sample sizes, the 84-cell family at 53/88/145
+    for n in (53, 88, 145):
+        assert data["critical_values"][f"P28_N{n}"]["cells"] == 28
+        assert data["critical_values"][f"S1_84_N{n}"]["cells"] == 84
+    # the planning table covers the level and the three-month change at N 47, 93 and 153, h 1/3/6/12
+    assert len(data["mdc_planning"]) == 2 * 3 * 4
+    assert (SIMS_DIR / "design_sims.json").read_bytes().endswith(b"\n")
+    assert b"\r" not in (SIMS_DIR / "design_sims.json").read_bytes()
+
+
+def test_design_sims_json_repro_check_is_reproduced_by_the_committed_script():
+    from protocol_sims import design_sims as ds
+
+    stored = _design_json()["repro_check"]
+    assert stored["config"] == ds.REPRO_CHECK
+    rerun = ds._rounded(ds.run_size_config(**stored["config"]))
+    assert rerun == stored["result"]

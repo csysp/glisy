@@ -1,0 +1,1252 @@
+{
+  "config": {
+    "assumed_correlation": "one-factor: corr(target i, target j) = loading_i * loading_j; loading_i is the assumed correlation of target i with target 0 (0.95, 0.80, 0.55, 0.65, 0.99, 0.25)",
+    "block": 6,
+    "burn_in": 200,
+    "change_lengths": [
+      1,
+      3,
+      6
+    ],
+    "critical_datasets": 300,
+    "critical_n_p28": [
+      47,
+      53,
+      88,
+      93,
+      145,
+      153
+    ],
+    "critical_n_s1": [
+      53,
+      88,
+      145
+    ],
+    "fwer_alphas": [
+      0.05,
+      0.04
+    ],
+    "fwer_datasets": 300,
+    "fwer_n": 88,
+    "horizons": [
+      1,
+      3,
+      6,
+      12
+    ],
+    "mdc_alpha": 0.05,
+    "mdc_datasets": 25,
+    "mdc_grid": [
+      0.0,
+      0.05,
+      0.1,
+      0.15,
+      0.2,
+      0.25,
+      0.3,
+      0.35,
+      0.4,
+      0.45,
+      0.5,
+      0.55,
+      0.6,
+      0.65,
+      0.7,
+      0.75,
+      0.8,
+      0.85,
+      0.9,
+      0.95
+    ],
+    "mdc_n": [
+      47,
+      93,
+      153
+    ],
+    "mdc_resamples": 1000,
+    "mdc_target_power": 0.8,
+    "note": "planning numbers on synthetic data; not validation results",
+    "resamples": 199,
+    "rho": 0.94,
+    "size_innovation_corr": [
+      0.0,
+      -0.4,
+      -0.8
+    ],
+    "size_n": [
+      47,
+      93
+    ],
+    "size_reps": 400,
+    "synthetic_only": true,
+    "target_loadings": [
+      1.0,
+      0.95,
+      0.8,
+      0.55,
+      0.65,
+      0.99,
+      0.25
+    ]
+  },
+  "critical_values": {
+    "P28_N145": {
+      "block": 6,
+      "bonferroni_z": 3.123735,
+      "cells": 28,
+      "crit_dgp": 2.63863,
+      "crit_resampling_mean": 2.703706,
+      "datasets": 300,
+      "family": "P28",
+      "n": 145,
+      "resamples": 199,
+      "single_cell_z": 1.959964
+    },
+    "P28_N153": {
+      "block": 6,
+      "bonferroni_z": 3.123735,
+      "cells": 28,
+      "crit_dgp": 2.71073,
+      "crit_resampling_mean": 2.694754,
+      "datasets": 300,
+      "family": "P28",
+      "n": 153,
+      "resamples": 199,
+      "single_cell_z": 1.959964
+    },
+    "P28_N47": {
+      "block": 6,
+      "bonferroni_z": 3.123735,
+      "cells": 28,
+      "crit_dgp": 2.590629,
+      "crit_resampling_mean": 2.583393,
+      "datasets": 300,
+      "family": "P28",
+      "n": 47,
+      "resamples": 199,
+      "single_cell_z": 1.959964
+    },
+    "P28_N53": {
+      "block": 6,
+      "bonferroni_z": 3.123735,
+      "cells": 28,
+      "crit_dgp": 2.597316,
+      "crit_resampling_mean": 2.604084,
+      "datasets": 300,
+      "family": "P28",
+      "n": 53,
+      "resamples": 199,
+      "single_cell_z": 1.959964
+    },
+    "P28_N88": {
+      "block": 6,
+      "bonferroni_z": 3.123735,
+      "cells": 28,
+      "crit_dgp": 2.648158,
+      "crit_resampling_mean": 2.661457,
+      "datasets": 300,
+      "family": "P28",
+      "n": 88,
+      "resamples": 199,
+      "single_cell_z": 1.959964
+    },
+    "P28_N93": {
+      "block": 6,
+      "bonferroni_z": 3.123735,
+      "cells": 28,
+      "crit_dgp": 2.639675,
+      "crit_resampling_mean": 2.658175,
+      "datasets": 300,
+      "family": "P28",
+      "n": 93,
+      "resamples": 199,
+      "single_cell_z": 1.959964
+    },
+    "S1_84_N145": {
+      "block": 6,
+      "bonferroni_z": 3.433775,
+      "cells": 84,
+      "crit_dgp": 2.983342,
+      "crit_resampling_mean": 3.049763,
+      "datasets": 300,
+      "family": "S1_84",
+      "n": 145,
+      "resamples": 199,
+      "single_cell_z": 1.959964
+    },
+    "S1_84_N53": {
+      "block": 6,
+      "bonferroni_z": 3.433775,
+      "cells": 84,
+      "crit_dgp": 3.048035,
+      "crit_resampling_mean": 2.952293,
+      "datasets": 300,
+      "family": "S1_84",
+      "n": 53,
+      "resamples": 199,
+      "single_cell_z": 1.959964
+    },
+    "S1_84_N88": {
+      "block": 6,
+      "bonferroni_z": 3.433775,
+      "cells": 84,
+      "crit_dgp": 3.09182,
+      "crit_resampling_mean": 3.008325,
+      "datasets": 300,
+      "family": "S1_84",
+      "n": 88,
+      "resamples": 199,
+      "single_cell_z": 1.959964
+    }
+  },
+  "fwer": {
+    "alpha_0.04": 0.033333,
+    "alpha_0.05": 0.036667,
+    "block": 6,
+    "cells": 28,
+    "datasets": 300,
+    "n": 88,
+    "rejections_alpha_0.04": 10,
+    "rejections_alpha_0.05": 11,
+    "resamples": 199
+  },
+  "mdc_planning": {
+    "change3_N153_h1": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.71073,
+        "critical_abs_r_median": 0.223148,
+        "mdc": {
+          "max": 0.35,
+          "median": 0.3,
+          "min": 0.3,
+          "not_reached": 0
+        }
+      },
+      "h": 1,
+      "n": 153,
+      "n_eff_analytic_level": 153.0,
+      "null_sd_r_median": 0.08232,
+      "predictor": "change3",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.159486,
+        "mdc": {
+          "max": 0.25,
+          "median": 0.25,
+          "min": 0.2,
+          "not_reached": 0
+        }
+      }
+    },
+    "change3_N153_h12": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.71073,
+        "critical_abs_r_median": 0.314593,
+        "mdc": {
+          "max": 0.5,
+          "median": 0.4,
+          "min": 0.35,
+          "not_reached": 0
+        }
+      },
+      "h": 12,
+      "n": 153,
+      "n_eff_analytic_level": 16.061033,
+      "null_sd_r_median": 0.116055,
+      "predictor": "change3",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.227722,
+        "mdc": {
+          "max": 0.4,
+          "median": 0.35,
+          "min": 0.25,
+          "not_reached": 0
+        }
+      }
+    },
+    "change3_N153_h3": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.71073,
+        "critical_abs_r_median": 0.314806,
+        "mdc": {
+          "max": 0.45,
+          "median": 0.4,
+          "min": 0.4,
+          "not_reached": 0
+        }
+      },
+      "h": 3,
+      "n": 153,
+      "n_eff_analytic_level": 53.827751,
+      "null_sd_r_median": 0.116133,
+      "predictor": "change3",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.227478,
+        "mdc": {
+          "max": 0.35,
+          "median": 0.35,
+          "min": 0.3,
+          "not_reached": 0
+        }
+      }
+    },
+    "change3_N153_h6": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.71073,
+        "critical_abs_r_median": 0.338812,
+        "mdc": {
+          "max": 0.5,
+          "median": 0.45,
+          "min": 0.4,
+          "not_reached": 0
+        }
+      },
+      "h": 6,
+      "n": 153,
+      "n_eff_analytic_level": 28.648906,
+      "null_sd_r_median": 0.124989,
+      "predictor": "change3",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.246232,
+        "mdc": {
+          "max": 0.4,
+          "median": 0.35,
+          "min": 0.3,
+          "not_reached": 0
+        }
+      }
+    },
+    "change3_N47_h1": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.590629,
+        "critical_abs_r_median": 0.382869,
+        "mdc": {
+          "max": 0.55,
+          "median": 0.5,
+          "min": 0.45,
+          "not_reached": 0
+        }
+      },
+      "h": 1,
+      "n": 47,
+      "n_eff_analytic_level": 47.0,
+      "null_sd_r_median": 0.14779,
+      "predictor": "change3",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.28895,
+        "mdc": {
+          "max": 0.45,
+          "median": 0.4,
+          "min": 0.35,
+          "not_reached": 0
+        }
+      }
+    },
+    "change3_N47_h12": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.590629,
+        "critical_abs_r_median": 0.520963,
+        "mdc": {
+          "max": 0.9,
+          "median": 0.65,
+          "min": 0.45,
+          "not_reached": 0
+        }
+      },
+      "h": 12,
+      "n": 47,
+      "n_eff_analytic_level": 4.933781,
+      "null_sd_r_median": 0.201095,
+      "predictor": "change3",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.38128,
+        "mdc": {
+          "max": 0.75,
+          "median": 0.55,
+          "min": 0.35,
+          "not_reached": 0
+        }
+      }
+    },
+    "change3_N47_h3": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.590629,
+        "critical_abs_r_median": 0.550905,
+        "mdc": {
+          "max": 0.7,
+          "median": 0.65,
+          "min": 0.6,
+          "not_reached": 0
+        }
+      },
+      "h": 3,
+      "n": 47,
+      "n_eff_analytic_level": 16.535322,
+      "null_sd_r_median": 0.212653,
+      "predictor": "change3",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.40838,
+        "mdc": {
+          "max": 0.6,
+          "median": 0.55,
+          "min": 0.5,
+          "not_reached": 0
+        }
+      }
+    },
+    "change3_N47_h6": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.590629,
+        "critical_abs_r_median": 0.542026,
+        "mdc": {
+          "max": 0.75,
+          "median": 0.65,
+          "min": 0.55,
+          "not_reached": 0
+        }
+      },
+      "h": 6,
+      "n": 47,
+      "n_eff_analytic_level": 8.800644,
+      "null_sd_r_median": 0.209226,
+      "predictor": "change3",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.409633,
+        "mdc": {
+          "max": 0.6,
+          "median": 0.55,
+          "min": 0.45,
+          "not_reached": 0
+        }
+      }
+    },
+    "change3_N93_h1": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.639675,
+        "critical_abs_r_median": 0.271062,
+        "mdc": {
+          "max": 0.4,
+          "median": 0.35,
+          "min": 0.35,
+          "not_reached": 0
+        }
+      },
+      "h": 1,
+      "n": 93,
+      "n_eff_analytic_level": 93.0,
+      "null_sd_r_median": 0.102688,
+      "predictor": "change3",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.201776,
+        "mdc": {
+          "max": 0.35,
+          "median": 0.3,
+          "min": 0.25,
+          "not_reached": 0
+        }
+      }
+    },
+    "change3_N93_h12": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.639675,
+        "critical_abs_r_median": 0.440602,
+        "mdc": {
+          "max": 0.65,
+          "median": 0.55,
+          "min": 0.45,
+          "not_reached": 0
+        }
+      },
+      "h": 12,
+      "n": 93,
+      "n_eff_analytic_level": 9.762589,
+      "null_sd_r_median": 0.166915,
+      "predictor": "change3",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.318338,
+        "mdc": {
+          "max": 0.55,
+          "median": 0.45,
+          "min": 0.4,
+          "not_reached": 0
+        }
+      }
+    },
+    "change3_N93_h3": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.639675,
+        "critical_abs_r_median": 0.389735,
+        "mdc": {
+          "max": 0.55,
+          "median": 0.5,
+          "min": 0.5,
+          "not_reached": 0
+        }
+      },
+      "h": 3,
+      "n": 93,
+      "n_eff_analytic_level": 32.718829,
+      "null_sd_r_median": 0.147645,
+      "predictor": "change3",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.288492,
+        "mdc": {
+          "max": 0.45,
+          "median": 0.4,
+          "min": 0.4,
+          "not_reached": 0
+        }
+      }
+    },
+    "change3_N93_h6": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.639675,
+        "critical_abs_r_median": 0.420355,
+        "mdc": {
+          "max": 0.65,
+          "median": 0.55,
+          "min": 0.5,
+          "not_reached": 0
+        }
+      },
+      "h": 6,
+      "n": 93,
+      "n_eff_analytic_level": 17.414041,
+      "null_sd_r_median": 0.159245,
+      "predictor": "change3",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.3036,
+        "mdc": {
+          "max": 0.5,
+          "median": 0.45,
+          "min": 0.4,
+          "not_reached": 0
+        }
+      }
+    },
+    "level_N153_h1": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.71073,
+        "critical_abs_r_median": 0.219385,
+        "mdc": {
+          "max": 0.35,
+          "median": 0.3,
+          "min": 0.25,
+          "not_reached": 0
+        }
+      },
+      "h": 1,
+      "n": 153,
+      "n_eff_analytic_level": 153.0,
+      "null_sd_r_median": 0.080932,
+      "predictor": "level",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.156338,
+        "mdc": {
+          "max": 0.3,
+          "median": 0.25,
+          "min": 0.2,
+          "not_reached": 0
+        }
+      }
+    },
+    "level_N153_h12": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.71073,
+        "critical_abs_r_median": 0.628016,
+        "mdc": {
+          "max": 0.8,
+          "median": 0.75,
+          "min": 0.7,
+          "not_reached": 0
+        }
+      },
+      "h": 12,
+      "n": 153,
+      "n_eff_analytic_level": 16.061033,
+      "null_sd_r_median": 0.231678,
+      "predictor": "level",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.445762,
+        "mdc": {
+          "max": 0.65,
+          "median": 0.6,
+          "min": 0.55,
+          "not_reached": 0
+        }
+      }
+    },
+    "level_N153_h3": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.71073,
+        "critical_abs_r_median": 0.361847,
+        "mdc": {
+          "max": 0.5,
+          "median": 0.45,
+          "min": 0.4,
+          "not_reached": 0
+        }
+      },
+      "h": 3,
+      "n": 153,
+      "n_eff_analytic_level": 53.827751,
+      "null_sd_r_median": 0.133487,
+      "predictor": "level",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.259614,
+        "mdc": {
+          "max": 0.4,
+          "median": 0.4,
+          "min": 0.35,
+          "not_reached": 0
+        }
+      }
+    },
+    "level_N153_h6": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.71073,
+        "critical_abs_r_median": 0.492537,
+        "mdc": {
+          "max": 0.65,
+          "median": 0.6,
+          "min": 0.55,
+          "not_reached": 0
+        }
+      },
+      "h": 6,
+      "n": 153,
+      "n_eff_analytic_level": 28.648906,
+      "null_sd_r_median": 0.181699,
+      "predictor": "level",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.354536,
+        "mdc": {
+          "max": 0.5,
+          "median": 0.5,
+          "min": 0.45,
+          "not_reached": 0
+        }
+      }
+    },
+    "level_N47_h1": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.590629,
+        "critical_abs_r_median": 0.367027,
+        "mdc": {
+          "max": 0.6,
+          "median": 0.5,
+          "min": 0.4,
+          "not_reached": 0
+        }
+      },
+      "h": 1,
+      "n": 47,
+      "n_eff_analytic_level": 47.0,
+      "null_sd_r_median": 0.141675,
+      "predictor": "level",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.280052,
+        "mdc": {
+          "max": 0.5,
+          "median": 0.4,
+          "min": 0.35,
+          "not_reached": 0
+        }
+      }
+    },
+    "level_N47_h12": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.590629,
+        "critical_abs_r_median": 0.960267,
+        "mdc": {
+          "max": null,
+          "median": null,
+          "min": 0.65,
+          "not_reached": 15
+        }
+      },
+      "h": 12,
+      "n": 47,
+      "n_eff_analytic_level": 4.933781,
+      "null_sd_r_median": 0.37067,
+      "predictor": "level",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.661419,
+        "mdc": {
+          "max": 0.85,
+          "median": 0.8,
+          "min": 0.55,
+          "not_reached": 0
+        }
+      }
+    },
+    "level_N47_h3": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.590629,
+        "critical_abs_r_median": 0.592238,
+        "mdc": {
+          "max": 0.8,
+          "median": 0.7,
+          "min": 0.65,
+          "not_reached": 0
+        }
+      },
+      "h": 3,
+      "n": 47,
+      "n_eff_analytic_level": 16.535322,
+      "null_sd_r_median": 0.228608,
+      "predictor": "level",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.441814,
+        "mdc": {
+          "max": 0.7,
+          "median": 0.6,
+          "min": 0.5,
+          "not_reached": 0
+        }
+      }
+    },
+    "level_N47_h6": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.590629,
+        "critical_abs_r_median": 0.782718,
+        "mdc": {
+          "max": 0.95,
+          "median": 0.85,
+          "min": 0.75,
+          "not_reached": 0
+        }
+      },
+      "h": 6,
+      "n": 47,
+      "n_eff_analytic_level": 8.800644,
+      "null_sd_r_median": 0.302134,
+      "predictor": "level",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.563772,
+        "mdc": {
+          "max": 0.8,
+          "median": 0.7,
+          "min": 0.6,
+          "not_reached": 0
+        }
+      }
+    },
+    "level_N93_h1": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.639675,
+        "critical_abs_r_median": 0.257273,
+        "mdc": {
+          "max": 0.45,
+          "median": 0.35,
+          "min": 0.3,
+          "not_reached": 0
+        }
+      },
+      "h": 1,
+      "n": 93,
+      "n_eff_analytic_level": 93.0,
+      "null_sd_r_median": 0.097464,
+      "predictor": "level",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.193328,
+        "mdc": {
+          "max": 0.35,
+          "median": 0.3,
+          "min": 0.25,
+          "not_reached": 0
+        }
+      }
+    },
+    "level_N93_h12": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.639675,
+        "critical_abs_r_median": 0.786099,
+        "mdc": {
+          "max": 0.95,
+          "median": 0.85,
+          "min": 0.7,
+          "not_reached": 0
+        }
+      },
+      "h": 12,
+      "n": 93,
+      "n_eff_analytic_level": 9.762589,
+      "null_sd_r_median": 0.297801,
+      "predictor": "level",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.552998,
+        "mdc": {
+          "max": 0.75,
+          "median": 0.7,
+          "min": 0.6,
+          "not_reached": 0
+        }
+      }
+    },
+    "level_N93_h3": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.639675,
+        "critical_abs_r_median": 0.441375,
+        "mdc": {
+          "max": 0.65,
+          "median": 0.55,
+          "min": 0.5,
+          "not_reached": 0
+        }
+      },
+      "h": 3,
+      "n": 93,
+      "n_eff_analytic_level": 32.718829,
+      "null_sd_r_median": 0.167208,
+      "predictor": "level",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.326838,
+        "mdc": {
+          "max": 0.5,
+          "median": 0.45,
+          "min": 0.4,
+          "not_reached": 0
+        }
+      }
+    },
+    "level_N93_h6": {
+      "datasets": 25,
+      "family_28": {
+        "crit_sd": 2.639675,
+        "critical_abs_r_median": 0.605649,
+        "mdc": {
+          "max": 0.75,
+          "median": 0.7,
+          "min": 0.65,
+          "not_reached": 0
+        }
+      },
+      "h": 6,
+      "n": 93,
+      "n_eff_analytic_level": 17.414041,
+      "null_sd_r_median": 0.229441,
+      "predictor": "level",
+      "resamples": 1000,
+      "single_cell": {
+        "critical_abs_r_median": 0.441937,
+        "mdc": {
+          "max": 0.65,
+          "median": 0.6,
+          "min": 0.55,
+          "not_reached": 0
+        }
+      }
+    }
+  },
+  "repro_check": {
+    "config": {
+      "h": 3,
+      "innovation_corr": -0.4,
+      "n": 47,
+      "reps": 20
+    },
+    "result": {
+      "h": 3,
+      "hodrick_1b": 0.05,
+      "innovation_corr": -0.4,
+      "n": 47,
+      "newey_west": 0.2,
+      "rejections": {
+        "hodrick_1b": 1,
+        "newey_west": 4,
+        "resampling": 2
+      },
+      "reps": 20,
+      "resampling": 0.1
+    }
+  },
+  "runtime_s": 72.9,
+  "seeds": {
+    "base": 20261120,
+    "derivation": "int(sha256(f'{base}|{label}')[:8]) per configuration"
+  },
+  "size": {
+    "N47_h12_corr-0.4": {
+      "h": 12,
+      "hodrick_1b": 0.0575,
+      "innovation_corr": -0.4,
+      "n": 47,
+      "newey_west": 0.38,
+      "rejections": {
+        "hodrick_1b": 23,
+        "newey_west": 152,
+        "resampling": 26
+      },
+      "reps": 400,
+      "resampling": 0.065
+    },
+    "N47_h12_corr-0.8": {
+      "h": 12,
+      "hodrick_1b": 0.0725,
+      "innovation_corr": -0.8,
+      "n": 47,
+      "newey_west": 0.535,
+      "rejections": {
+        "hodrick_1b": 29,
+        "newey_west": 214,
+        "resampling": 50
+      },
+      "reps": 400,
+      "resampling": 0.125
+    },
+    "N47_h12_corr0.0": {
+      "h": 12,
+      "hodrick_1b": 0.0575,
+      "innovation_corr": 0.0,
+      "n": 47,
+      "newey_west": 0.4375,
+      "rejections": {
+        "hodrick_1b": 23,
+        "newey_west": 175,
+        "resampling": 17
+      },
+      "reps": 400,
+      "resampling": 0.0425
+    },
+    "N47_h1_corr-0.4": {
+      "h": 1,
+      "hodrick_1b": 0.0475,
+      "innovation_corr": -0.4,
+      "n": 47,
+      "newey_west": 0.075,
+      "rejections": {
+        "hodrick_1b": 19,
+        "newey_west": 30,
+        "resampling": 19
+      },
+      "reps": 400,
+      "resampling": 0.0475
+    },
+    "N47_h1_corr-0.8": {
+      "h": 1,
+      "hodrick_1b": 0.0775,
+      "innovation_corr": -0.8,
+      "n": 47,
+      "newey_west": 0.1075,
+      "rejections": {
+        "hodrick_1b": 31,
+        "newey_west": 43,
+        "resampling": 30
+      },
+      "reps": 400,
+      "resampling": 0.075
+    },
+    "N47_h1_corr0.0": {
+      "h": 1,
+      "hodrick_1b": 0.035,
+      "innovation_corr": 0.0,
+      "n": 47,
+      "newey_west": 0.08,
+      "rejections": {
+        "hodrick_1b": 14,
+        "newey_west": 32,
+        "resampling": 16
+      },
+      "reps": 400,
+      "resampling": 0.04
+    },
+    "N47_h3_corr-0.4": {
+      "h": 3,
+      "hodrick_1b": 0.06,
+      "innovation_corr": -0.4,
+      "n": 47,
+      "newey_west": 0.205,
+      "rejections": {
+        "hodrick_1b": 24,
+        "newey_west": 82,
+        "resampling": 28
+      },
+      "reps": 400,
+      "resampling": 0.07
+    },
+    "N47_h3_corr-0.8": {
+      "h": 3,
+      "hodrick_1b": 0.07,
+      "innovation_corr": -0.8,
+      "n": 47,
+      "newey_west": 0.2525,
+      "rejections": {
+        "hodrick_1b": 28,
+        "newey_west": 101,
+        "resampling": 39
+      },
+      "reps": 400,
+      "resampling": 0.0975
+    },
+    "N47_h3_corr0.0": {
+      "h": 3,
+      "hodrick_1b": 0.0425,
+      "innovation_corr": 0.0,
+      "n": 47,
+      "newey_west": 0.145,
+      "rejections": {
+        "hodrick_1b": 17,
+        "newey_west": 58,
+        "resampling": 21
+      },
+      "reps": 400,
+      "resampling": 0.0525
+    },
+    "N47_h6_corr-0.4": {
+      "h": 6,
+      "hodrick_1b": 0.0725,
+      "innovation_corr": -0.4,
+      "n": 47,
+      "newey_west": 0.31,
+      "rejections": {
+        "hodrick_1b": 29,
+        "newey_west": 124,
+        "resampling": 34
+      },
+      "reps": 400,
+      "resampling": 0.085
+    },
+    "N47_h6_corr-0.8": {
+      "h": 6,
+      "hodrick_1b": 0.0675,
+      "innovation_corr": -0.8,
+      "n": 47,
+      "newey_west": 0.3725,
+      "rejections": {
+        "hodrick_1b": 27,
+        "newey_west": 149,
+        "resampling": 49
+      },
+      "reps": 400,
+      "resampling": 0.1225
+    },
+    "N47_h6_corr0.0": {
+      "h": 6,
+      "hodrick_1b": 0.045,
+      "innovation_corr": 0.0,
+      "n": 47,
+      "newey_west": 0.27,
+      "rejections": {
+        "hodrick_1b": 18,
+        "newey_west": 108,
+        "resampling": 21
+      },
+      "reps": 400,
+      "resampling": 0.0525
+    },
+    "N93_h12_corr-0.4": {
+      "h": 12,
+      "hodrick_1b": 0.0625,
+      "innovation_corr": -0.4,
+      "n": 93,
+      "newey_west": 0.2975,
+      "rejections": {
+        "hodrick_1b": 25,
+        "newey_west": 119,
+        "resampling": 34
+      },
+      "reps": 400,
+      "resampling": 0.085
+    },
+    "N93_h12_corr-0.8": {
+      "h": 12,
+      "hodrick_1b": 0.07,
+      "innovation_corr": -0.8,
+      "n": 93,
+      "newey_west": 0.34,
+      "rejections": {
+        "hodrick_1b": 28,
+        "newey_west": 136,
+        "resampling": 41
+      },
+      "reps": 400,
+      "resampling": 0.1025
+    },
+    "N93_h12_corr0.0": {
+      "h": 12,
+      "hodrick_1b": 0.07,
+      "innovation_corr": 0.0,
+      "n": 93,
+      "newey_west": 0.275,
+      "rejections": {
+        "hodrick_1b": 28,
+        "newey_west": 110,
+        "resampling": 28
+      },
+      "reps": 400,
+      "resampling": 0.07
+    },
+    "N93_h1_corr-0.4": {
+      "h": 1,
+      "hodrick_1b": 0.055,
+      "innovation_corr": -0.4,
+      "n": 93,
+      "newey_west": 0.075,
+      "rejections": {
+        "hodrick_1b": 22,
+        "newey_west": 30,
+        "resampling": 24
+      },
+      "reps": 400,
+      "resampling": 0.06
+    },
+    "N93_h1_corr-0.8": {
+      "h": 1,
+      "hodrick_1b": 0.075,
+      "innovation_corr": -0.8,
+      "n": 93,
+      "newey_west": 0.115,
+      "rejections": {
+        "hodrick_1b": 30,
+        "newey_west": 46,
+        "resampling": 38
+      },
+      "reps": 400,
+      "resampling": 0.095
+    },
+    "N93_h1_corr0.0": {
+      "h": 1,
+      "hodrick_1b": 0.055,
+      "innovation_corr": 0.0,
+      "n": 93,
+      "newey_west": 0.0775,
+      "rejections": {
+        "hodrick_1b": 22,
+        "newey_west": 31,
+        "resampling": 17
+      },
+      "reps": 400,
+      "resampling": 0.0425
+    },
+    "N93_h3_corr-0.4": {
+      "h": 3,
+      "hodrick_1b": 0.04,
+      "innovation_corr": -0.4,
+      "n": 93,
+      "newey_west": 0.1175,
+      "rejections": {
+        "hodrick_1b": 16,
+        "newey_west": 47,
+        "resampling": 14
+      },
+      "reps": 400,
+      "resampling": 0.035
+    },
+    "N93_h3_corr-0.8": {
+      "h": 3,
+      "hodrick_1b": 0.08,
+      "innovation_corr": -0.8,
+      "n": 93,
+      "newey_west": 0.195,
+      "rejections": {
+        "hodrick_1b": 32,
+        "newey_west": 78,
+        "resampling": 37
+      },
+      "reps": 400,
+      "resampling": 0.0925
+    },
+    "N93_h3_corr0.0": {
+      "h": 3,
+      "hodrick_1b": 0.04,
+      "innovation_corr": 0.0,
+      "n": 93,
+      "newey_west": 0.125,
+      "rejections": {
+        "hodrick_1b": 16,
+        "newey_west": 50,
+        "resampling": 20
+      },
+      "reps": 400,
+      "resampling": 0.05
+    },
+    "N93_h6_corr-0.4": {
+      "h": 6,
+      "hodrick_1b": 0.07,
+      "innovation_corr": -0.4,
+      "n": 93,
+      "newey_west": 0.195,
+      "rejections": {
+        "hodrick_1b": 28,
+        "newey_west": 78,
+        "resampling": 26
+      },
+      "reps": 400,
+      "resampling": 0.065
+    },
+    "N93_h6_corr-0.8": {
+      "h": 6,
+      "hodrick_1b": 0.0825,
+      "innovation_corr": -0.8,
+      "n": 93,
+      "newey_west": 0.2425,
+      "rejections": {
+        "hodrick_1b": 33,
+        "newey_west": 97,
+        "resampling": 37
+      },
+      "reps": 400,
+      "resampling": 0.0925
+    },
+    "N93_h6_corr0.0": {
+      "h": 6,
+      "hodrick_1b": 0.05,
+      "innovation_corr": 0.0,
+      "n": 93,
+      "newey_west": 0.1775,
+      "rejections": {
+        "hodrick_1b": 20,
+        "newey_west": 71,
+        "resampling": 19
+      },
+      "reps": 400,
+      "resampling": 0.0475
+    }
+  }
+}
