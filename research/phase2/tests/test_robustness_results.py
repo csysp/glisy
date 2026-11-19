@@ -156,3 +156,96 @@ def test_every_sensitivity_carries_a_role_and_no_result_is_a_verdict(repo_root, 
     assert not {"evidence_bar", "passing", "met", "kept_sign"} & set(_all_keys(data))
     assert "role" in robustness["unpurged_in_sample"]
     assert all("role" in o for by_split in robustness["block_sensitivity"].values() for o in by_split.values())
+
+
+# ---- diagnostics (Task 3) -----------------------------------------------------------------------
+
+DIAGNOSTICS = "research/phase2/results/05_diagnostics.json"
+DESIGN = "research/phase2/protocol_sims/design_sims.json"
+METHODOLOGY = "methodology/gli-v1.0.toml"
+TARGETS = (
+    "french_us",
+    "french_developed",
+    "french_europe",
+    "french_japan",
+    "french_asia_pacific_ex_japan",
+    "french_north_america",
+    "btc_coinmetrics",
+)
+BAND_ROLE = "descriptive only (D-07): no test, in no family, no effect on the frozen run or the evidence bar"
+BAND_CONFIGS = ("frozen_edges_full", "frozen_edges_out_of_sample", "percentile_edges_out_of_sample")
+FORBIDDEN_KEY_PARTS = ("adjusted_p", "raw_p", "evidence_bar")
+
+
+@pytest.fixture(scope="module")
+def diagnostics(repo_root):
+    return _values(repo_root, DIAGNOSTICS)
+
+
+def test_the_stambaugh_diagnostic_covers_the_seven_targets_with_a_correlation_and_n(diagnostics):
+    stambaugh = diagnostics["stambaugh"]
+    assert set(stambaugh) == set(TARGETS)
+    n_prints = diagnostics["n_prints"]
+    for target, row in stambaugh.items():
+        assert set(row) >= {"ar1", "innovation_corr", "n"}, target
+        assert row["n"] == n_prints - 1  # one innovation per print after the first
+        assert -1.0 < row["innovation_corr"] < 1.0
+        assert 0.0 < row["ar1"] < 1.0
+    assert len({row["ar1"] for row in stambaugh.values()}) == 1  # the level's AR(1) is one number
+
+
+def test_the_design_sizes_are_copied_from_the_pinned_file_at_the_three_innovation_correlations(repo_root, diagnostics):
+    protocol = _protocol(repo_root)
+    sizes = diagnostics["design_sizes"]
+    pin = protocol["engine"]["sha256"][DESIGN]
+    actual = hashlib.sha256((repo_root / DESIGN).read_bytes()).hexdigest()
+    assert sizes["sha256"] == sizes["pinned_sha256"] == pin == actual
+    sims = json.loads((repo_root / DESIGN).read_text(encoding="utf-8"))
+    assert sorted(sizes["innovation_corrs"]) == [-0.8, -0.4, 0.0]
+    assert sizes["rows"] == sims["size"]
+    assert {row["innovation_corr"] for row in sizes["rows"].values()} == {0.0, -0.4, -0.8}
+
+
+def test_the_band_variant_holds_the_three_configurations_by_horizon_and_band_with_the_protocols_settings(repo_root, diagnostics):
+    protocol = _protocol(repo_root)
+    rules = protocol["diagnostics"]["band_variant"]
+    variant = diagnostics["band_variant"]
+    assert variant["role"] == BAND_ROLE
+    assert (variant["block"], variant["resamples"], variant["seed"]) == (rules["block"], rules["resamples"], rules["seed"])
+    assert set(variant["configs"]) == set(BAND_CONFIGS)
+    names = variant["band_names"]
+    assert len(names) == 5
+    for config in variant["configs"].values():
+        assert set(config["by_horizon"]) == {"h1", "h3", "h6", "h12"}
+        for block in config["by_horizon"].values():
+            assert set(block["bands"]) == set(names)
+            assert sum(entry["count"] for entry in block["bands"].values()) == block["n"]
+            assert block["edges"] == sorted(block["edges"]) and len(block["edges"]) == 4
+            for entry in block["bands"].values():
+                assert set(entry["targets"]) == set(TARGETS)
+                assert entry["undefined_resamples"] + entry["defined_resamples"] == variant["resamples"]
+                for cell in entry["targets"].values():
+                    if entry["count"] == 0:
+                        assert cell == {"mean": None, "ci_low": None, "ci_high": None}
+                    elif entry["defined_resamples"]:
+                        assert cell["ci_low"] <= cell["ci_high"]
+
+
+def test_the_frozen_edges_come_from_the_methodology_and_equal_the_history_bands(repo_root, diagnostics):
+    methodology = tomllib.loads((repo_root / METHODOLOGY).read_text(encoding="utf-8"))
+    assert diagnostics["edges_frozen"] == [float(e) for e in methodology["bands"]["edges"]]
+    assert diagnostics["band_names"] == methodology["bands"]["names"]
+    assert diagnostics["frozen_bands_equal_history"] is True and diagnostics["frozen_bands_checked"] == diagnostics["n_prints"]
+    variant = diagnostics["band_variant"]
+    for key in ("frozen_edges_full", "frozen_edges_out_of_sample"):
+        for block in variant["configs"][key]["by_horizon"].values():
+            assert block["edges"] == diagnostics["edges_frozen"]
+
+
+def test_the_diagnostics_hold_no_test_key_and_no_banned_phrase(repo_root):
+    data = _load(repo_root, DIAGNOSTICS)
+    keys = set(_all_keys(data))
+    assert not [k for k in keys if any(part in k for part in FORBIDDEN_KEY_PARTS)]
+    text = (repo_root / DIAGNOSTICS).read_text(encoding="utf-8")
+    assert not any(part in text for part in FORBIDDEN_KEY_PARTS)
+    assert power_rules.BANNED_PHRASE not in text.lower()
