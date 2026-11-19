@@ -1,4 +1,4 @@
-"""Lock-diff check for the research dependency group (D-21, D-31, T-2-SC, D-18, T-3-SC).
+"""Lock-diff check for the dependency groups (D-21, D-31, T-2-SC, D-18, T-3-SC, D-22, T-4-SC).
 
 Owner decision D-31 approves six new research packages with an automated check in place
 of a human install checkpoint (owner chose gates-only autonomy, K7). This test is that
@@ -9,7 +9,12 @@ statsmodels) through declared dependency edges.
 
 Phase 3 admits scipy and statsmodels under owner decision D-18, in the research group only
 (never the runtime dependencies), with narwhals held below 2.29. The lock then gains
-exactly the seven packages in ``PHASE3``. Research tooling, not the ``gli`` package (K36).
+exactly the seven packages in ``PHASE3``.
+
+Phase 4 (D-21, D-22, T-4-SC) renames the project to ``gli`` 1.0.0 (K95), adds the five
+runtime pins in ``RUNTIME`` and the two dev pins in ``DEV``, and the lock gains exactly the
+eleven packages in ``PHASE4`` (``gli`` and ten dependencies), none of them moving a baseline
+package. D-21 replaces a human install checkpoint with this automated check.
 """
 
 from __future__ import annotations
@@ -54,12 +59,43 @@ PHASE3 = {
     "wrapt": "2.5.2",
 }
 
-# The 18 packages in uv.lock at the end of Phase 1 (HEAD c4c1aee).
+# The five runtime pins (D-03, D-22), in pyproject order, and the two dev pins (D-04).
+RUNTIME = {
+    "httpx2": "2.16.2",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "pydantic": "2.14.3",
+    "tzdata": "2026.6",
+}
+
+DEV = {
+    "mypy": "2.4.1",
+    "ruff": "0.17.5",
+}
+
+# The eleven packages Phase 4 adds to uv.lock (D-21, T-4-SC): the project itself, the runtime
+# additions (pydantic and its dependencies) and the dev additions (mypy, ruff and theirs).
+# tzdata and the other runtime pins were already in the lock through pandas.
+PHASE4 = {
+    "gli": "1.0.0",
+    "annotated-types": "0.8.0",
+    "pydantic": "2.14.3",
+    "pydantic-core": "2.50.4",
+    "typing-inspection": "0.4.5",
+    "ast-serialize": "0.13.1",
+    "librt": "0.17.0",
+    "mypy": "2.4.1",
+    "mypy-extensions": "1.2.0",
+    "pathspec": "1.1.1",
+    "ruff": "0.17.5",
+}
+
+# The 17 packages in uv.lock at the end of Phase 1 (HEAD c4c1aee), after the project was
+# renamed from gli-phase0-research to gli in Phase 4 (K95); gli itself is in PHASE4.
 BASELINE = {
     "anyio": "4.16.0",
     "certifi": "2026.10.23",
     "colorama": "0.4.6",
-    "gli-phase0-research": "0.0.0",
     "h11": "0.16.0",
     "httpcore": "1.0.9",
     "httpcore2": "2.16.2",
@@ -137,9 +173,13 @@ def test_every_new_lock_package_is_reachable_from_the_six(repo_root):
     packages = _load_lock(repo_root)
     baseline = {_norm(n) for n in BASELINE}
     new = set(packages) - baseline
-    reachable = _reachable(packages, {**SIX, "scipy": "1.18.1", "statsmodels": "0.15.0"})
+    roots = {**SIX, "scipy": "1.18.1", "statsmodels": "0.15.0", **RUNTIME, **DEV, "gli": "1.0.0"}
+    reachable = _reachable(packages, roots)
     stray = sorted(new - reachable)
-    assert not stray, f"packages in uv.lock that are neither baseline nor reachable from the six: {stray}"
+    assert not stray, (
+        "packages in uv.lock that are neither baseline nor reachable from the six, "
+        f"scipy, statsmodels, the runtime pins, the dev pins or gli: {stray}"
+    )
 
 
 def test_phase3_adds_exactly_the_seven_packages(repo_root):
@@ -147,7 +187,7 @@ def test_phase3_adds_exactly_the_seven_packages(repo_root):
     baseline = {_norm(n) for n in BASELINE}
     new = set(packages) - baseline
     reachable_from_six = _reachable(packages, SIX)
-    phase3_only = new - reachable_from_six
+    phase3_only = new - reachable_from_six - {_norm(n) for n in PHASE4}
     assert phase3_only == {_norm(n) for n in PHASE3}, (
         f"extra: {sorted(phase3_only - {_norm(n) for n in PHASE3})}; "
         f"missing: {sorted({_norm(n) for n in PHASE3} - phase3_only)}"
@@ -156,6 +196,31 @@ def test_phase3_adds_exactly_the_seven_packages(repo_root):
         assert packages[_norm(name)]["version"] == version, (
             f"{name}: lock has {packages[_norm(name)]['version']}, expected {version}"
         )
+
+
+def test_phase4_adds_exactly_the_eleven_packages(repo_root):
+    packages = _load_lock(repo_root)
+    baseline = {_norm(n) for n in BASELINE}
+    new = set(packages) - baseline
+    phase4_only = new - _reachable(packages, SIX) - {_norm(n) for n in PHASE3}
+    expected = {_norm(n) for n in PHASE4}
+    assert phase4_only == expected, (
+        f"extra: {sorted(phase4_only - expected)}; missing: {sorted(expected - phase4_only)}"
+    )
+    for name, version in PHASE4.items():
+        assert packages[_norm(name)]["version"] == version, (
+            f"{name}: lock has {packages[_norm(name)]['version']}, expected {version}"
+        )
+
+
+def test_runtime_and_dev_groups_are_exact(repo_root):
+    data = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
+    runtime = [spec.replace(" ", "") for spec in data["project"]["dependencies"]]
+    assert runtime == [f"{name}=={version}" for name, version in RUNTIME.items()]
+    dev = {spec.replace(" ", "") for spec in data["dependency-groups"]["dev"]}
+    assert dev == {f"{name}=={version}" for name, version in DEV.items()}
+    lock_text = (repo_root / "uv.lock").read_text(encoding="utf-8")
+    assert "gli-phase0-research" not in lock_text
 
 
 def test_narwhals_is_constrained_below_2_29(repo_root):

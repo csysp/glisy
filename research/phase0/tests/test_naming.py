@@ -51,7 +51,3 @@ def test_no_forbidden_name_in_our_text_files(repo_root):
         text = _strip_urls(path.read_text(encoding="utf-8")).lower()
         for word in FORBIDDEN:
             assert word.lower() not in text, f"{path.relative_to(repo_root)} contains a forbidden name"
-
-
-def test_no_service_package_directory(repo_root):
-    assert not (repo_root / "src" / "gli").exists(), "D-08: no src/gli in this phase"
