@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 5084,
+  "client": "httpx 0.28.1",
+  "ext": "zip",
+  "family": "french",
+  "fetched_utc": "2026-11-19T01:32:25Z",
+  "headers": {
+    "content-length": "5084",
+    "content-type": "application/x-zip-compressed",
+    "date": "Thu, 19 Nov 2026 01:32:24 GMT",
+    "etag": "\"b87598958b65dd1:0\"",
+    "last-modified": "Mon, 26 Oct 2026 20:50:07 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "japan_3_factors_csv",
+  "request_form_keys": [],
+  "sha256": "525605ffa42317b6a66389fb5911d5b2a7f34359b5cecdfa1c3aa52f63a6a15d",
+  "status": 200,
+  "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Japan_3_Factors_CSV.zip",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

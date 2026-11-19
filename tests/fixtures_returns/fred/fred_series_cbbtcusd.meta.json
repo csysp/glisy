@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": true,
+  "bytes": 76031,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "fred",
+  "fetched_utc": "2026-11-19T01:36:40Z",
+  "headers": {
+    "content-encoding": "gzip",
+    "content-length": "14197",
+    "content-type": "text/html; charset=UTF-8",
+    "date": "Thu, 19 Nov 2026 01:36:40 GMT",
+    "last-modified": "Thu, 19 Nov 2026 01:06:29 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "fred_series_cbbtcusd",
+  "request_form_keys": [],
+  "sha256": "b480eaabf048d3b8f1231914ea03d7d03fb467f594a91c22904b2d4e0895460f",
+  "status": 200,
+  "url": "https://fred.stlouisfed.org/series/CBBTCUSD",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": "Coinbase copyright; private cross-check only; month-end summary statistics recorded, body not stored (K37, D-01)"
+}

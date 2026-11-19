@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 4993,
+  "client": "httpx 0.28.1",
+  "ext": "zip",
+  "family": "french",
+  "fetched_utc": "2026-11-19T01:32:23Z",
+  "headers": {
+    "content-length": "4993",
+    "content-type": "application/x-zip-compressed",
+    "date": "Thu, 19 Nov 2026 01:32:23 GMT",
+    "etag": "\"adcb81918b65dd1:0\"",
+    "last-modified": "Mon, 26 Oct 2026 20:50:00 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "europe_3_factors_csv",
+  "request_form_keys": [],
+  "sha256": "842332540d9c86681cbda628c6acc9d75d0c1563e364a2bf6a535072f651471e",
+  "status": 200,
+  "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Europe_3_Factors_CSV.zip",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}
