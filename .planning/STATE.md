@@ -1,10 +1,10 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.0
-current_phase: 3
-current_phase_name: Validation (brief phase 2)
-status: executing
-stopped_at: Phase 3 context gathered
+current_phase: 4
+current_phase_name: Core service (brief phase 3)
+status: ready_to_discuss
+stopped_at: Gate G3 approved 2026-11-19 (K93)
 last_updated: "2026-11-19T01:22:20.040Z"
 last_activity: 2026-11-19
 last_activity_desc: Phase 3 execution resumed (wave continue)
@@ -23,14 +23,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-16)
 
 **Core value:** Every published index value is reproducible from a versioned formula and the exact stored data vintages it used, a conditions gauge of where liquidity growth stands relative to the last ten years, never an asserted score.
-**Current focus:** Phase 3 — Validation (brief phase 2)
+**Current focus:** Phase 4 — Core service (brief phase 3)
 
 ## Current Position
 
-Phase: 3 (Validation (brief phase 2)) — EXECUTING
+Phase: 4 (Core service (brief phase 3)) — ready to discuss
 Plan: 1 of 12
-Status: Executing Phase 3
-Last activity: 2026-11-19 — Phase 3 execution resumed (wave continue)
+Status: Phase 3 complete, G3 approved (K93); Phase 4 not started
+Last activity: 2026-11-19 — G3 approved, evidence bar not met, standing disclaimer kept
 
 Progress: [███░░░░░░░] 33%
 
@@ -91,3 +91,5 @@ Items acknowledged and deferred at milestone close, most recent first:
 Last session: 2026-11-18T20:16:09.657Z
 Stopped at: Phase 3 context gathered
 Resume file: .planning/phases/03-validation-brief-phase-2/03-CONTEXT.md
+
+- [Phase 3 done] Gate G3 approved 2026-11-19 ("approve and continue", K93). Evidence bar not met; standing line kept. Open items K92 remain; K24 must be settled before connectors.

@@ -289,12 +289,12 @@ def test_the_result_row_is_open_for_the_owner(text):
 
 
 def test_the_last_row_lists_the_open_owner_items(text):
-    rows = _real_rows(text)
-    row_id, cells = rows[-1]
+    rows = dict(_real_rows(text))
+    row_id, cells = "K92", rows["K92"]
     decision = cells[1]
-    assert decision.lstrip("* ").startswith(OPEN_MARKER), f"the last row {row_id} is not an open-items row"
+    assert decision.lstrip("* ").startswith(OPEN_MARKER), f"the row {row_id} is not an open-items row"
     for item in OWNER_ITEMS:
-        assert item in decision, f"the last row does not name {item}"
+        assert item in decision, f"K92 does not name {item}"
 
 
 def test_no_phase3_row_is_decided_before_g3(text):
@@ -406,3 +406,10 @@ def test_the_legacy_levels_are_read_from_the_results_file_not_typed_here(repo_ro
     assert len(levels) == 2
     source = Path(__file__).read_text(encoding="utf-8")
     assert not any(lv in source for lv in levels)
+
+
+def test_k93_records_the_g3_approval(text):
+    rows = dict(_real_rows(text))
+    decision = rows["K93"][1]
+    assert decision.startswith("**Record (owner answer, 2026-11-19)")
+    assert "G3" in decision and "standing" in decision
