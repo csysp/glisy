@@ -100,4 +100,4 @@ def test_last_row_is_a_complete_print():
 
 def test_no_service_package_directory(repo_root):
     assert not (repo_root / "research" / "phase1" / "gli").exists()
-    assert not (repo_root / "src" / "gli").exists()
+    # src/gli is the service package from Phase 4 (K95), so it is no longer asserted absent.

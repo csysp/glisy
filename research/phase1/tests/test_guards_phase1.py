@@ -113,8 +113,6 @@ def _rel(base: Path, path: Path) -> str:
 
 def find_gli_package(base: Path) -> list[str]:
     problems = []
-    if (base / "src" / "gli").exists():
-        problems.append("src/gli")
     for name in K36_ROOTS:
         for path in _names(base / name):
             if (path.is_dir() and path.name == "gli") or (path.is_file() and path.name == "gli.py"):
@@ -215,8 +213,8 @@ def find_notebooks_without_sources(base: Path) -> list[str]:
 # -- the real tree ----------------------------------------------------------------
 
 
-def test_no_src_gli_and_no_module_named_gli(repo_root):
-    """V-06, D-01, K36: the formula lives in research code only until G2."""
+def test_no_module_named_gli_in_the_research_roots(repo_root):
+    """V-06, D-01, K36, K95: no module or package named gli under the research roots (src/gli is the service package from Phase 4)."""
     assert find_gli_package(repo_root) == []
 
 
@@ -260,8 +258,9 @@ def test_planted_gli_directory_or_file_fails_the_k36_guard(tmp_path):
     assert find_gli_package(tmp_path) == ["research/phase1/gli"]
     _touch(tmp_path, "tests/oracle/gli.py")
     assert "tests/oracle/gli.py" in find_gli_package(tmp_path)
+    # src/gli is the service package from Phase 4 (K95): a planted one is not reported.
     (tmp_path / "src" / "gli").mkdir(parents=True)
-    assert "src/gli" in find_gli_package(tmp_path)
+    assert "src/gli" not in find_gli_package(tmp_path)
 
 
 def test_planted_equity_inputs_file_fails_the_no_returns_guard(tmp_path):
