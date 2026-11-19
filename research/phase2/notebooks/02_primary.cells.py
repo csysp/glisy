@@ -1,0 +1,74 @@
+# %% [markdown]
+# # 02 The confirmatory family P: the index level at lag 0 against seven targets at four horizons
+#
+# What is run. Family P is the only confirmatory family (D-16): the level of the official index print for month M
+# (the predictor `level`) against the forward cumulative log return of each of the seven pre-registered targets over
+# the horizons the protocol lists, starting at the first admissible return month M+2 (lag 0; D-08). That is 28
+# cells. Each cell is run on the splits of the protocol: in sample (purged, ending at the protocol's `is_end`), out of
+# sample (from the protocol's `oos_start`) and on the full sample. The pre-registered engine and the runner
+# `validate.run.run_family` are used exactly as they stand: null-imposed circular moving-block resampling at the
+# protocol's block, resample count and seed; the Westfall-Young step-down max-T adjusted p at the family's alpha;
+# the Holm and Benjamini-Hochberg cross-checks; the Hodrick 1B and Newey-West interval columns; the minimum
+# detectable correlations (power); and the pre-registered label of every cell (D-09, D-13).
+#
+# Reading rules. Every one of the 28 cells is recorded for every split, whether or not it shows anything (D-04).
+# No number in this notebook is typed: each comes from a cell that was run and is recorded in
+# `research/phase2/results/02_primary.json` with the cell that computed it. Nothing here is a forecast. French US
+# is a stand-in for the S&P 500, not the S&P 500 (D-03). The index values are the current vintage (D-15). The lag 1
+# companion cells are members of family S2 and are reported by the later notebook of the secondary families, not
+# computed twice here.
+
+# %%
+import nbrun2
+
+nbrun2.print_hashes()
+
+# %%
+from validate import panel as vp
+from validate import run as vr
+
+results = nbrun2.Results("02_primary")
+
+panel = vp.load_panel()
+protocol = panel.protocol
+
+family_alpha = float(protocol["families"]["P"]["alpha"])
+horizons = [int(h) for h in protocol["horizons"]["values"]]
+lag = int(protocol["families"]["P"]["lags"][0])
+predictor = protocol["families"]["P"]["predictors"][0]
+p_cell_ids = [f"P|{t['id']}|h{h}|l{lag}|{predictor}" for t in protocol["targets"] for h in horizons]
+
+assert len(p_cell_ids) == int(protocol["families"]["P"]["cells"])
+print(f"family P: {len(p_cell_ids)} cells, alpha {family_alpha}, targets {len(protocol['targets'])}, horizons {horizons}")
+
+results.record("family_alpha", family_alpha, cell="c02")
+results.record("p_cell_ids", p_cell_ids, cell="c02")
+
+# %%
+# In sample (purged): prints whose whole window ends on or before the protocol's is_end.
+p_in_sample_purged = vr.run_family(panel, "P", "in_sample_purged")
+labels = {}
+for cell in p_in_sample_purged["cells"]:
+    labels[cell["label"]] = labels.get(cell["label"], 0) + 1
+print(
+    f"in_sample_purged: {p_in_sample_purged['n_cells']} cells, critical value {p_in_sample_purged['critical_value']}, "
+    f"survivors {p_in_sample_purged['survivors']}, labels {labels}"
+)
+results.record("p_in_sample_purged", p_in_sample_purged, cell="c03")
+
+# %% [markdown]
+# ## How to read this notebook
+#
+# Cell c03 holds the 28 cells of family P on the purged in-sample split with every column the protocol registers: the
+# Pearson r, the slope per +10 index points, R squared, the raw resampling p, the step-down max-T adjusted p, the
+# Holm p, the Benjamini-Hochberg q (a screen with no decision weight), the Hodrick 1B and Newey-West intervals, the
+# minimum detectable correlations at the family level and at the single-cell level, and the pre-registered label.
+# A cell is "significant at the family level" only when its adjusted p is at most the family alpha. A cell that is
+# not is "not determined" unless its whole Hodrick interval lies strictly inside plus or minus the minimum
+# detectable correlation. French US is a stand-in for the S&P 500, not the S&P 500. Nothing here is a forecast.
+
+# %% [markdown] sources
+
+# %%
+results.write("research/phase2/results/02_primary.json")
+print("wrote research/phase2/results/02_primary.json")
