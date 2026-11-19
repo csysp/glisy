@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 13078,
+  "client": "httpx 0.28.1",
+  "ext": "zip",
+  "family": "french",
+  "fetched_utc": "2026-11-19T01:28:06Z",
+  "headers": {
+    "content-length": "13078",
+    "content-type": "application/x-zip-compressed",
+    "date": "Thu, 19 Nov 2026 01:28:06 GMT",
+    "etag": "\"207a85762666dd1:0\"",
+    "last-modified": "Tue, 27 Oct 2026 15:18:47 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "f-f_research_data_factors_csv",
+  "request_form_keys": [],
+  "sha256": "b03d39e4bb253dda0f14893db3b78e64b40b8d6549a0fc0fd4111dae84c98618",
+  "status": 200,
+  "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_CSV.zip",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}
