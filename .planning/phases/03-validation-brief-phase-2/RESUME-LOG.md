@@ -20,3 +20,9 @@ Hand-over between Claude sessions, newest last.
 - Merged all four; fast suite 1,260 passed (8 deselected), scrub 996 files 0 hits, freeze --check 0 differences, no src/gli, frozen paths diff empty.
 - Open for owner (carry to G3, not decided): (1) Coin Metrics terms page redirects to talos.com (not an allowed host), so credit/licence wording unverified; (2) CBBTCUSD cross-check max abs diff 0.0534 vs 0.05 pre-registered limit (only 2015-01 exceeds; corr 0.9983, median 0.0023); tolerance NOT loosened; (3) French licence unverified; (4) evidence-bar threshold is oos_alpha/number of survivors (not full Holm) per 03-05; (5) design-sim minimum detectable correlation 0.30 vs research 0.37, cite design_sims.json.
 - Plan 03-06 must pin SHA-256 of alignment.py, inference.py, power_rules.py, design_sims.json, returns_loader.py at its own time.
+
+## Wave 3 (plan 03-06) merged 2026-11-19
+- Protocol committed alone (533b01c) then freeze (9394ab4); ancestry test passes. Protocol sha256 3a69019e...6d1be. E = 2026-09 (154 months from 2013-12), download date 2026-11-19.
+- Gates on merged tree: 1,309 fast passed, scrub 998 files 0 hits, freeze checks 0 differences, no src/gli, frozen paths unchanged.
+- Owner-visible: evidence-bar threshold oos_alpha/survivors (pinned; change = amendment); CBBTCUSD max diff 0.0534 > 0.05 recorded as outside tolerance, not loosened; Coin Metrics and French licence unverified.
+- Next: wave 4 = 03-07 (panel/runner/notebook), then 03-08/09/10.
