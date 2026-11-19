@@ -175,7 +175,7 @@ Plans:
 
 Plans:
 **Wave 1**
-- [ ] 04-01-PLAN.md — Packaging: the gli package with five runtime pins and a dev group, uv.lock, and the eight frozen guard edits (wave 1)
+- [x] 04-01-PLAN.md — Packaging: the gli package with five runtime pins and a dev group, uv.lock, and the eight frozen guard edits (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 04-02-PLAN.md — CLI entry point with verb discovery, service test tree, opt-in canary hook, offline socket guard, fixtures_service root, ruff and mypy, workflow commands (wave 2)
