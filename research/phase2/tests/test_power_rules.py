@@ -84,6 +84,7 @@ def test_power_curve_equals_the_loop_definition_and_is_near_the_size_at_zero():
     x, f_star = _planted_cell()
     s0 = pr.null_r_sd(x, f_star)
     crit = float(np.sort(np.abs(_corr_rows(x, f_star)) / s0)[math.ceil(0.95 * (f_star.shape[0] + 1)) - 1])
+    crit *= 1.0 + 1e-7  # off the exact order statistic, so a last-digit difference cannot flip a tie
     grid = [0.0, 0.2, 0.4, 0.6, 0.8]
     got = pr.power_curve(x, f_star, s0, crit, grid)
     zx = (x - x.mean()) / x.std()
