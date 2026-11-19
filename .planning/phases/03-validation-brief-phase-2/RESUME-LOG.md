@@ -39,3 +39,9 @@ Hand-over between Claude sessions, newest last.
 - Sub-samples, sensitivities (unpurged, blocks 3/12, BTC shift), Stambaugh (AR1 0.9416; innovation corr -0.082..+0.072), band variant described only; none creates a pass.
 - Gates on merged tree: 1,466 fast passed, scrub 1013 files 0 hits, freeze checks 0 differences, order test 19 passed, no src/gli, protocol/engine/frozen paths unchanged. Slow suites passed in each worktree (not re-run on merged tree).
 - Next: wave 6 = 03-11 (docs/VALIDATION.md builder + disclaimer.toml), wave 7 = 03-12 (decisions, full gate, blocking G3 checkpoint).
+
+## Wave 6 (plan 03-11) merged 2026-11-19
+- docs/VALIDATION.md generated from results (18 sections, 28/84/672 cells, 19 stand-in captions), disclaimer.toml (standing/proposed/in_force=standing). Proposed wording equals standing (bar not met).
+- Gates on merged tree: 1,526 fast passed, scrub 1013 files 0 hits, freeze 0 differences, order test 19 passed, no src/gli, results/notebooks/protocol/DECISIONS/frozen paths unchanged; banned phrase and forbidden dollar-index names absent from VALIDATION.md. Executor ran slow suite alone: 13 passed.
+- Flag for 03-12/owner: pinned wording template would read "...return (stand-in...) returns" if the bar were ever met (not an issue now); appendix tables unrendered by a Markdown renderer.
+- Next: wave 7 = 03-12 (DECISIONS rows from K71, full gate, blocking G3 checkpoint).
