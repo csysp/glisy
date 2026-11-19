@@ -1,0 +1,285 @@
+{
+  "cbbtcusd_cross_check": {
+    "alternative_convention": {
+      "corr": 0.9819360486625538,
+      "description": "PriceUSD value stamped on the first day of the next month",
+      "first_month": "2015-01",
+      "last_month": "2026-10",
+      "max_abs_diff": 0.16896912482648085,
+      "max_abs_diff_month": "2018-02",
+      "median_abs_diff": 0.016988843195890536,
+      "n_months": 142,
+      "n_months_diff_over_0_02": 63,
+      "n_months_diff_over_0_05": 19
+    },
+    "convention_documented": "PriceUSD value stamped on the last calendar day of the month; Coin Metrics definition: The fixed closing price of the asset as of 00:00 UTC the following day (i.e., midnight UTC of the current day) denominated in USD.",
+    "corr": 0.998320956474447,
+    "encoding": "utf-8",
+    "fallback_days": 1,
+    "family": "fred",
+    "first_month": "2015-01",
+    "fixture": null,
+    "kind": "fact",
+    "last_month": "2026-10",
+    "max_abs_diff": 0.053426813797012807,
+    "max_abs_diff_month": "2015-01",
+    "median_abs_diff": 0.0022998741754474625,
+    "n_months": 142,
+    "n_months_diff_over_0_02": 14,
+    "n_months_diff_over_0_05": 1,
+    "name": "cbbtcusd_cross_check",
+    "recorded_utc": "2026-11-19T01:36:38Z",
+    "statement": "Month-end log returns of Coin Metrics PriceUSD against FRED CBBTCUSD on their common months: summary statistics only, no price level; the FRED body is not stored",
+    "tolerance": {
+      "corr_min": 0.99,
+      "max_abs_diff_max": 0.05,
+      "median_abs_diff_max": 0.01
+    },
+    "tolerance_reason": "The research suggested a 0.02 maximum, but a Coinbase 5 PM Pacific stamp and a midnight UTC stamp can differ by up to an hour at each month end, which alone moves a monthly return by about one percent in volatile months; a one-day misalignment shows as a correlation near 0.97 and differences near 0.1, which this tolerance still catches",
+    "value_as_published": null,
+    "verdict": "outside tolerance"
+  },
+  "construction": {
+    "bitcoin": "P_m = the PriceUSD value stamped on the last calendar day of month m; r_m = ln(P_m / P_{m-1}); a missing month-end value raises. Coin Metrics defines the daily value as: 'The fixed closing price of the asset as of 00:00 UTC the following day (i.e., midnight UTC of the current day) denominated in USD.' (research/phase2/evidence/coinmetrics.jsonl, fact priceusd_definition), so the value stamped on a calendar day is the price at the end of that day, which is what the last-calendar-day rule uses",
+    "bitcoin_alternative": "PriceUSD stamped on the first day of the next month was measured against the cross-check and is clearly worse; it is not used (evidence only)",
+    "end_month_rule": "E = the last month present in all seven target series at download; no later month is used",
+    "first_month": "2013-12",
+    "forward_return": "sum of monthly log returns over the window",
+    "french": "R = (Mkt-RF + RF) / 100 from the same file's two columns; monthly log return ln(1 + R); a missing-value sentinel or a gap raises",
+    "rf_check": "RF of each regional file compared with the US file's RF, descriptive only; each file's own RF is used"
+  },
+  "download_date": "2026-11-19",
+  "downloaded_utc_first": "2026-11-19T01:28:06Z",
+  "downloaded_utc_last": "2026-11-19T01:32:52Z",
+  "end_month": "2026-09",
+  "end_month_rule": "E = the last month present in all seven target series at download; no later month is used",
+  "files": [
+    {
+      "bytes": 13078,
+      "fetched_utc": "2026-11-19T01:28:06Z",
+      "first_month": "1926-07",
+      "fixture": "french/f-f_research_data_factors_csv.zip",
+      "last_month": "2026-09",
+      "member": "F-F_Research_Data_Factors.csv",
+      "return_months": 1203,
+      "rows": 1203,
+      "sha256": "b03d39e4bb253dda0f14893db3b78e64b40b8d6549a0fc0fd4111dae84c98618",
+      "target": "french_us",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_CSV.zip"
+    },
+    {
+      "bytes": 4975,
+      "fetched_utc": "2026-11-19T01:32:21Z",
+      "first_month": "1990-07",
+      "fixture": "french/developed_3_factors_csv.zip",
+      "last_month": "2026-09",
+      "member": "Developed_3_Factors.csv",
+      "return_months": 435,
+      "rows": 435,
+      "sha256": "3f99cfdeddd1914e3d8f84ce51d775aeed3e98ed0c290957e88f4df9912f8a23",
+      "target": "french_developed",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Developed_3_Factors_CSV.zip"
+    },
+    {
+      "bytes": 4993,
+      "fetched_utc": "2026-11-19T01:32:23Z",
+      "first_month": "1990-07",
+      "fixture": "french/europe_3_factors_csv.zip",
+      "last_month": "2026-09",
+      "member": "Europe_3_Factors.csv",
+      "return_months": 435,
+      "rows": 435,
+      "sha256": "842332540d9c86681cbda628c6acc9d75d0c1563e364a2bf6a535072f651471e",
+      "target": "french_europe",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Europe_3_Factors_CSV.zip"
+    },
+    {
+      "bytes": 5084,
+      "fetched_utc": "2026-11-19T01:32:25Z",
+      "first_month": "1990-07",
+      "fixture": "french/japan_3_factors_csv.zip",
+      "last_month": "2026-09",
+      "member": "Japan_3_Factors.csv",
+      "return_months": 435,
+      "rows": 435,
+      "sha256": "525605ffa42317b6a66389fb5911d5b2a7f34359b5cecdfa1c3aa52f63a6a15d",
+      "target": "french_japan",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Japan_3_Factors_CSV.zip"
+    },
+    {
+      "bytes": 5091,
+      "fetched_utc": "2026-11-19T01:32:27Z",
+      "first_month": "1990-07",
+      "fixture": "french/asia_pacific_ex_japan_3_factors_csv.zip",
+      "last_month": "2026-09",
+      "member": "Asia_Pacific_ex_Japan_3_Factors.csv",
+      "return_months": 435,
+      "rows": 435,
+      "sha256": "d4496131f1e6b372c1969ee8966681a924155be076fd2346efcab70247404096",
+      "target": "french_asia_pacific_ex_japan",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Asia_Pacific_ex_Japan_3_Factors_CSV.zip"
+    },
+    {
+      "bytes": 5052,
+      "fetched_utc": "2026-11-19T01:32:29Z",
+      "first_month": "1990-07",
+      "fixture": "french/north_america_3_factors_csv.zip",
+      "last_month": "2026-09",
+      "member": "North_America_3_Factors.csv",
+      "return_months": 435,
+      "rows": 435,
+      "sha256": "90932f0935812fc03e5dffb05ea23136c81e6d8d718558de875bae64daec8c26",
+      "target": "french_north_america",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/North_America_3_Factors_CSV.zip"
+    },
+    {
+      "bytes": 409400,
+      "fetched_utc": "2026-11-19T01:32:52Z",
+      "first_date": "2013-11-01",
+      "first_month": "2013-12",
+      "fixture": "coinmetrics/priceusd_btc_1d.json",
+      "last_date": "2026-11-18",
+      "last_month": "2026-10",
+      "member": null,
+      "return_months": 155,
+      "rows": 4766,
+      "sha256": "56ab5fbfdefdfc2e70958267d40e357487983285b4b0a8f7f242151eb8fc4197",
+      "target": "btc_coinmetrics",
+      "url": "https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=PriceUSD&frequency=1d&start_time=2013-11-01&page_size=10000"
+    }
+  ],
+  "first_month": "2013-12",
+  "monthly_csv": "returns_monthly.csv",
+  "monthly_csv_sha256": "92f51318b877028409aab4eef1b5c476ba5ce92e13f71234b114c53e3be9c4e0",
+  "months": 154,
+  "priceusd_definition": {
+    "description_full": "The fixed closing price of the asset as of 00:00 UTC the following day (i.e., midnight UTC of the current day) denominated in USD. This price is generated by Coin Metrics' fixing/reference rate service. Real-time PriceUSD is the fixed closing price of the asset as of the timestamp set by the block's miner.",
+    "encoding": "utf-8",
+    "family": "coinmetrics",
+    "fixture": "tests/fixtures_returns/coinmetrics/priceusd_definition.json",
+    "kind": "fact",
+    "name": "priceusd_definition",
+    "recorded_utc": "2026-11-19T01:32:50Z",
+    "sentence_decoded": "The fixed closing price of the asset as of 00:00 UTC the following day (i.e., midnight UTC of the current day) denominated in USD.",
+    "sentence_names_a_time": true,
+    "statement": "Coin Metrics catalogue entry for PriceUSD: value_as_published is the sentence that states the time the daily value refers to (the whole description when no sentence names a time); description_full is the whole description",
+    "value_as_published": "The fixed closing price of the asset as of 00:00 UTC the following day (i.e., midnight UTC of the current day) denominated in USD."
+  },
+  "protocol_sha256": "3a69019e4afe02d1231d4dd709d48481351ee70a9b18ecfcca0a4e8243b6d1be",
+  "rf_differences": [
+    {
+      "against": "french_us",
+      "differing": [
+        {
+          "month": "1995-04",
+          "rf": 0.45,
+          "rf_us": 0.44
+        },
+        {
+          "month": "2025-07",
+          "rf": 0.35,
+          "rf_us": 0.34
+        }
+      ],
+      "largest_abs_difference": 0.010000000000000009,
+      "overlapping_months": 435,
+      "target": "french_developed"
+    },
+    {
+      "against": "french_us",
+      "differing": [
+        {
+          "month": "1995-04",
+          "rf": 0.45,
+          "rf_us": 0.44
+        },
+        {
+          "month": "2025-07",
+          "rf": 0.35,
+          "rf_us": 0.34
+        }
+      ],
+      "largest_abs_difference": 0.010000000000000009,
+      "overlapping_months": 435,
+      "target": "french_europe"
+    },
+    {
+      "against": "french_us",
+      "differing": [
+        {
+          "month": "1995-04",
+          "rf": 0.45,
+          "rf_us": 0.44
+        },
+        {
+          "month": "2025-07",
+          "rf": 0.35,
+          "rf_us": 0.34
+        }
+      ],
+      "largest_abs_difference": 0.010000000000000009,
+      "overlapping_months": 435,
+      "target": "french_japan"
+    },
+    {
+      "against": "french_us",
+      "differing": [
+        {
+          "month": "1995-04",
+          "rf": 0.45,
+          "rf_us": 0.44
+        },
+        {
+          "month": "2025-07",
+          "rf": 0.35,
+          "rf_us": 0.34
+        }
+      ],
+      "largest_abs_difference": 0.010000000000000009,
+      "overlapping_months": 435,
+      "target": "french_asia_pacific_ex_japan"
+    },
+    {
+      "against": "french_us",
+      "differing": [
+        {
+          "month": "1995-04",
+          "rf": 0.45,
+          "rf_us": 0.44
+        },
+        {
+          "month": "2025-07",
+          "rf": 0.35,
+          "rf_us": 0.34
+        }
+      ],
+      "largest_abs_difference": 0.010000000000000009,
+      "overlapping_months": 435,
+      "target": "french_north_america"
+    }
+  ],
+  "supporting_files": [
+    {
+      "bytes": 245761,
+      "fetched_utc": "2026-11-19T01:28:04Z",
+      "fixture": "french/data_library.html",
+      "sha256": "dd48316327898aea2e3ad3dd070b34c3325ce3b25ced7f719245efd5ad36146a",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html"
+    },
+    {
+      "bytes": 70152,
+      "fetched_utc": "2026-11-19T01:32:20Z",
+      "fixture": "french/french_developed_details.html",
+      "sha256": "ccea806e62e9fdf1fc03679e2cfc9ade55593c479bc8acb1aef7941367d12df4",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/Data_Library/f-f_3developed.html"
+    },
+    {
+      "bytes": 9984,
+      "fetched_utc": "2026-11-19T01:32:50Z",
+      "fixture": "coinmetrics/priceusd_definition.json",
+      "sha256": "67c5152538b9dc31d6c8225d41f38227bd56225769e09f56240e51e897e882ec",
+      "url": "https://community-api.coinmetrics.io/v4/catalog/metrics?metrics=PriceUSD"
+    }
+  ],
+  "vintage": "current vintage"
+}
