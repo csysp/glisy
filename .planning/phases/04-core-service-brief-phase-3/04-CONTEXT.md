@@ -109,3 +109,25 @@ Requirements: RD-1, RD-2, RD-3, RD-4, RI-3, RI-4, RS-1, RS-2, RO-3, RQ-1. No gat
 
 *Phase: 04-core-service-brief-phase-3*
 *Context gathered: 2026-11-19*
+
+<addendum>
+## Addendum after phase research (2026-11-19)
+
+The researcher (04-RESEARCH.md) raised eight questions and thirteen DECISIONS items. All were resolved with the recommended option under the owner's gates-only autonomy (K7); none touches a locked decision. Each is a working reading, listed for the owner at G4 and reversible before then.
+
+- **D-19 ALFRED backfill (RD-4):** implement the verified key-free `alfredgraph.csv` route (one series and one vintage per request, resumable) and the interface for the v1 realtime-range route. The exit test runs offline from recorded vintages. The live backfill run (about 1,377 requests) is NOT part of this phase; it is scheduled before deployment behind an owner action, because K30 (the FRED no-scraping line) is still open. No live backfill is run here.
+- **D-20 Vintage policy:** all nine US FRED series are backfilled from vintages (strict reading of RD-4), resumable. Replay policy for backfill prints has two bounds (research Section 1).
+- **D-21 Package legitimacy:** an automated lock-diff test (K48 precedent) replaces a human checkpoint; the seam's SUS verdicts are recency and missing download data, not name-squatting.
+- **D-22 Guard edits:** one scaffold plan edits the eight frozen guard tests the research lists (four `src/gli` guards, three lock-diff tests, one runtime-dependency test) with the minimal change for each, and one DECISIONS row (K70 precedent). `pyproject.toml` is renamed from `gli-phase0-research` to `gli`; the research dependency group stays exactly eleven pins; `ruff` and `mypy` go in a separate `dev` group.
+- **D-23 Catch-up rules (assumption A4 recorded):** missed nowcasts are never back-filled, at most one late nowcast per ISO week with its true as-of date; a late Flash is allowed only while Preliminary(M) is absent; the Final backstop is the first Monday of M+3.
+- **D-24 PBOC history seeding:** crawl through the same link discovery with `source_chain` flags and BIS x10 for the 73 months (K41). The dead 2009 to 2014 year pages are not retried from this phase without an owner go-ahead (K68 item 2).
+- **D-25 Bands (K56):** full-history level bands plus an increments-only step band, unit metadata checks, and an ON RRP cross-check against FRED `RRPONTSYD`; the catalog bands are not applied to a history load as they stand.
+- **D-26 Connector scope:** NY Fed (primary ON RRP, K37), BIS (China assets) and ECB reference rates (Flash and nowcast) are in scope alongside the brief's four connectors. The brief wins on the scope text, the owner-approved frozen methodology wins on inputs; both recorded.
+- **D-27 Idempotency:** by print key, not inputs hash: `UNIQUE(print_key)` over `(kind, ref_period, revision)` plus the ISO week for nowcasts. Official prints keep `asof_date` in the hash (K62).
+- **D-28 Test harness:** the canary is gated by a collection hook, not `addopts`; new fixtures live in `tests/fixtures_service/`; service test files use a `test_svc_` prefix; no directory named `gli` under `tests/`.
+- **D-29 Store safety:** `PRAGMA recursive_triggers=ON` so `INSERT OR REPLACE` cannot bypass the append-only triggers; `gli verify` also checks trigger presence and per-series digests.
+- **D-30 Secret hygiene:** all HTTP goes through a redacting wrapper; URLs carrying a key never appear in messages or logs (httpx2 puts the full URL in `raise_for_status`, `ConnectError.request` and its INFO log line).
+- **D-31 Core port:** the ported core differs from the research code only by a `NotComputable` signal; stored `kind` names are `nowcast`, `flash`, `preliminary`, `final`, mapped from the compute kinds; the backfill basis is one constant string with a code.
+- **D-32 Fallbacks after K26/K68:** FRED v2 bulk with the Bearer header and the Board XML are the named fallbacks; httpx2 shows no difference from httpx on 25 recorded calls (23 identical, 2 explained); the service records the four httpx2 behaviours that matter.
+
+</addendum>
