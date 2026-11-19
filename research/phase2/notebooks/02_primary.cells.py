@@ -46,26 +46,72 @@ results.record("p_cell_ids", p_cell_ids, cell="c02")
 
 # %%
 # In sample (purged): prints whose whole window ends on or before the protocol's is_end.
+def label_counts(result):
+    counts = {}
+    for cell in result["cells"]:
+        counts[cell["label"]] = counts.get(cell["label"], 0) + 1
+    return counts
+
+
+def show(result):
+    print(
+        f"{result['split']}: {result['n_cells']} cells, critical value {result['critical_value']}, "
+        f"survivors {result['survivors']}, labels {label_counts(result)}"
+    )
+
+
 p_in_sample_purged = vr.run_family(panel, "P", "in_sample_purged")
-labels = {}
-for cell in p_in_sample_purged["cells"]:
-    labels[cell["label"]] = labels.get(cell["label"], 0) + 1
-print(
-    f"in_sample_purged: {p_in_sample_purged['n_cells']} cells, critical value {p_in_sample_purged['critical_value']}, "
-    f"survivors {p_in_sample_purged['survivors']}, labels {labels}"
-)
+show(p_in_sample_purged)
 results.record("p_in_sample_purged", p_in_sample_purged, cell="c03")
+
+# %%
+# Out of sample: prints with reference month on or after the protocol's oos_start whose window ends on or before E.
+p_out_of_sample = vr.run_family(panel, "P", "out_of_sample")
+show(p_out_of_sample)
+results.record("p_out_of_sample", p_out_of_sample, cell="c04")
+
+# %%
+# Full sample: every print whose window ends on or before E.
+p_full = vr.run_family(panel, "P", "full")
+show(p_full)
+results.record("p_full", p_full, cell="c05")
+
+# %% [markdown]
+# ## The evidence bar (D-05, D-16)
+#
+# The evidence bar applies to family P only. Weaker disclaimer wording than the standing line is allowed only if a
+# cell of family P survives the in-sample family-wise correction and keeps its sign and its significance out of
+# sample. The next cell prints the rule exactly as the pre-registered protocol states it; it is read from the
+# protocol, not retyped here. The runner `validate.run.run_evidence_bar` applies it to the purged in-sample and the
+# out-of-sample resamplings and records the survivors, whether each kept its sign, the one-sided out-of-sample p
+# of each survivor, the threshold, the passing cells and the verdict. Secondary families (S1, S2), sub-samples,
+# sensitivities and the lag 1 companion are reported elsewhere and cannot create a pass.
+
+# %%
+print(protocol["evidence_bar"]["steps"])
+print("oos_alpha", protocol["evidence_bar"]["oos_alpha"])
+
+# %%
+evidence_bar = vr.run_evidence_bar(panel)
+print(
+    f"survivors {evidence_bar['survivors']}, threshold {evidence_bar['threshold']}, "
+    f"passing {[c['cell_id'] for c in evidence_bar['passing']]}, met {evidence_bar['met']}"
+)
+results.record("evidence_bar", evidence_bar, cell="c08")
+results.record("evidence_bar_met", bool(evidence_bar["met"]), cell="c08")
 
 # %% [markdown]
 # ## How to read this notebook
 #
-# Cell c03 holds the 28 cells of family P on the purged in-sample split with every column the protocol registers: the
-# Pearson r, the slope per +10 index points, R squared, the raw resampling p, the step-down max-T adjusted p, the
-# Holm p, the Benjamini-Hochberg q (a screen with no decision weight), the Hodrick 1B and Newey-West intervals, the
-# minimum detectable correlations at the family level and at the single-cell level, and the pre-registered label.
-# A cell is "significant at the family level" only when its adjusted p is at most the family alpha. A cell that is
-# not is "not determined" unless its whole Hodrick interval lies strictly inside plus or minus the minimum
-# detectable correlation. French US is a stand-in for the S&P 500, not the S&P 500. Nothing here is a forecast.
+# Cells c03 to c05 hold the 28 cells of family P on the purged in-sample, the out-of-sample and the full splits,
+# each with every column the protocol registers: the Pearson r, the slope per +10 index points, R squared, the raw
+# resampling p, the step-down max-T adjusted p, the Holm p, the Benjamini-Hochberg q (a screen with no decision
+# weight), the Hodrick 1B and Newey-West intervals, the minimum detectable correlations at the family level and at
+# the single-cell level, and the pre-registered label. A cell is "significant at the family level" only when its
+# adjusted p is at most the family alpha. A cell that is not is "not determined" unless its whole Hodrick interval
+# lies strictly inside plus or minus the minimum detectable correlation. Cell c08 holds the verdict of the
+# evidence bar and every intermediate number it used. The full-sample cells are descriptive of the whole history and
+# play no part in the bar. French US is a stand-in for the S&P 500, not the S&P 500. Nothing here is a forecast.
 
 # %% [markdown] sources
 
