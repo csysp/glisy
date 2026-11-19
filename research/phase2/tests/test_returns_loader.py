@@ -7,6 +7,9 @@ not the ``gli`` package (K36).
 
 from __future__ import annotations
 
+import calendar
+import datetime as dt
+import json
 import math
 import sys
 import zipfile
@@ -157,3 +160,130 @@ def test_the_us_fixture_loads_from_2013_or_earlier_without_a_gap(repo_root):
     assert months == sorted(set(months))  # parse refuses a gap; also unique and ordered
     returns = rl.french_log_returns(rows)
     assert len(returns) == len(rows)
+
+
+# -- Bitcoin from Coin Metrics PriceUSD ----------------------------------------------------------
+
+
+def _cm_body(rows):
+    data = [{"asset": "btc", "time": f"{d}T00:00:00.000000000Z", "PriceUSD": v} for d, v in rows]
+    return json.dumps({"data": data}).encode()
+
+
+def _daily(start, end, price):
+    """Daily (date, price) pairs from ``start`` to ``end`` inclusive; ``price(day)`` gives the value."""
+    day, out = dt.date.fromisoformat(start), []
+    while day <= dt.date.fromisoformat(end):
+        out.append((day.isoformat(), price(day)))
+        day += dt.timedelta(days=1)
+    return out
+
+
+def _last_day(day):
+    return calendar.monthrange(day.year, day.month)[1]
+
+
+def test_parse_priceusd_returns_date_value_pairs_in_order():
+    body = _cm_body([("2014-01-30", "800.5"), ("2014-01-31", "801.25")])
+    assert rl.parse_priceusd(body) == [("2014-01-30", 800.5), ("2014-01-31", 801.25)]
+
+
+@pytest.mark.parametrize(
+    "rows, reason",
+    [
+        ([("2014-01-30", "800"), ("2014-01-30", "801")], "duplicate"),
+        ([("2014-01-30", "abc")], "non-numeric"),
+        ([("2014-01-30", "-5")], "non-numeric"),
+    ],
+)
+def test_parse_priceusd_refuses_bad_values(rows, reason):
+    with pytest.raises(ValueError, match=reason):
+        rl.parse_priceusd(_cm_body(rows))
+
+
+def test_parse_priceusd_refuses_another_asset_a_midday_stamp_and_a_missing_value():
+    row = {"asset": "btc", "time": "2014-01-30T00:00:00.000000000Z", "PriceUSD": "1"}
+    with pytest.raises(ValueError, match="asset"):
+        rl.parse_priceusd(json.dumps({"data": [{**row, "asset": "eth"}]}).encode())
+    with pytest.raises(ValueError, match="00:00:00"):
+        rl.parse_priceusd(json.dumps({"data": [{**row, "time": "2014-01-30T12:00:00.000000000Z"}]}).encode())
+    with pytest.raises(ValueError, match="PriceUSD"):
+        rl.parse_priceusd(json.dumps({"data": [{k: v for k, v in row.items() if k != "PriceUSD"}]}).encode())
+    with pytest.raises(ValueError, match="json"):
+        rl.parse_priceusd(b"not json")
+
+
+def test_bitcoin_month_end_returns_use_the_last_calendar_day():
+    def price(day):  # the last day of a month carries the level, every other day a decoy
+        return 100.0 * (1 + day.month / 10) if day.day == _last_day(day) else 50.0
+
+    out = rl.bitcoin_month_end_log_returns(_daily("2014-01-01", "2014-04-15", price))
+    assert sorted(out) == ["2014-02", "2014-03"]  # April is incomplete, January has no earlier level
+    assert abs(out["2014-02"] - math.log(120.0 / 110.0)) < 1e-15
+    assert abs(out["2014-03"] - math.log(130.0 / 120.0)) < 1e-15
+
+
+def test_bitcoin_month_end_shift_uses_the_second_to_last_calendar_day():
+    daily = _daily("2014-01-01", "2014-03-31", lambda d: float(d.toordinal()))
+    ordinal = lambda text: float(dt.date.fromisoformat(text).toordinal())  # noqa: E731
+    plain = rl.bitcoin_month_end_log_returns(daily)
+    shifted = rl.bitcoin_month_end_log_returns(daily, shift_days=1)
+    assert abs(plain["2014-03"] - math.log(ordinal("2014-03-31") / ordinal("2014-02-28"))) < 1e-15
+    assert abs(shifted["2014-03"] - math.log(ordinal("2014-03-30") / ordinal("2014-02-27"))) < 1e-15
+
+
+def test_bitcoin_month_end_refuses_a_missing_last_day_value():
+    daily = [(d, v) for d, v in _daily("2014-01-01", "2014-03-31", lambda d: 10.0) if d != "2014-02-28"]
+    with pytest.raises(ValueError, match="2014-02-28"):
+        rl.bitcoin_month_end_log_returns(daily)
+
+
+# -- descriptive helpers -----------------------------------------------------------------------------
+
+
+def test_rf_differences_lists_the_overlapping_months_that_differ():
+    a = rl.parse_french_monthly(CSV)
+    b = rl.parse_french_monthly(CSV.replace("0.01", "0.02"))
+    assert rl.rf_differences(a, a) == []
+    assert rl.rf_differences(a, b) == [("2014-03", 0.01, 0.02)]
+    assert rl.rf_differences(a, b[:2]) == []  # only overlapping months are compared
+
+
+def test_last_common_month_is_the_latest_month_in_every_series():
+    series = {"a": {"2014-01": 0.0, "2014-02": 0.0, "2014-03": 0.0}, "b": {"2014-01": 0.0, "2014-02": 0.0}}
+    assert rl.last_common_month(series) == "2014-02"
+    with pytest.raises(ValueError, match="no common month"):
+        rl.last_common_month({"a": {"2014-01": 0.0}, "b": {"2015-01": 0.0}})
+
+
+def test_descriptive_summary_reports_count_first_last_mean_sd_min_max():
+    out = rl.descriptive_summary({"2014-01": 1.0, "2014-02": 2.0, "2014-03": 4.0})
+    assert out["count"] == 3 and out["first"] == "2014-01" and out["last"] == "2014-03"
+    mean = 7 / 3
+    assert abs(out["mean"] - mean) < 1e-15
+    assert abs(out["sd"] - math.sqrt(((1 - mean) ** 2 + (2 - mean) ** 2 + (4 - mean) ** 2) / 2)) < 1e-15
+    assert out["min"] == 1.0 and out["max"] == 4.0
+
+
+# -- the seven recorded targets --------------------------------------------------------------------------
+
+FRENCH_FILES = {
+    "french_us": "f-f_research_data_factors_csv",
+    "french_developed": "developed_3_factors_csv",
+    "french_europe": "europe_3_factors_csv",
+    "french_japan": "japan_3_factors_csv",
+    "french_asia_pacific_ex_japan": "asia_pacific_ex_japan_3_factors_csv",
+    "french_north_america": "north_america_3_factors_csv",
+}
+
+
+def test_load_targets_returns_all_seven_series_without_a_gap_from_2013_or_earlier(repo_root):
+    root = str(repo_root / "tests" / "fixtures_returns")
+    series = rl.load_targets(root, FRENCH_FILES, "priceusd_btc_1d")
+    assert tuple(series) == rl.TARGET_IDS
+    for target, values in series.items():
+        months = sorted(values)
+        assert months[0] <= "2013-12", target
+        for earlier, later in zip(months, months[1:]):
+            assert later == rl._next_month(earlier), f"{target}: gap between {earlier} and {later}"
+        assert all(math.isfinite(v) for v in values.values()), target
