@@ -97,3 +97,44 @@ def window(month: str, lag: int, h: int) -> tuple[str, str]:
     if h < 1:
         raise ValueError(f"horizon must be 1 or more, got {h}")
     return month_add(month, 2 + lag), month_add(month, 1 + lag + h)
+
+
+def split_purged(month: str, lag: int, h: int, *, is_end: str, oos_start: str) -> str:
+    """``in_sample``, ``embargo`` or ``out_of_sample`` for print ``month`` under the purged split.
+
+    Out of sample: the reference month is ``oos_start`` or later. In sample: the whole window ends
+    on or before ``is_end``. Embargo: every other print, excluded from both samples so that no
+    in-sample window reaches into the out-of-sample period.
+    """
+    if month >= oos_start:
+        return "out_of_sample"
+    if window(month, lag, h)[1] <= is_end:
+        return "in_sample"
+    return "embargo"
+
+
+def split_unpurged(month: str, *, is_end: str) -> str:
+    """The plain split by reference month, kept as a sensitivity: ``in_sample`` up to ``is_end``."""
+    return "in_sample" if month <= is_end else "out_of_sample"
+
+
+def cell_prints(print_months: Iterable[str], lag: int, h: int, end_month: str) -> list[str]:
+    """The prints whose window ends on or before ``end_month`` (the prints a cell can use)."""
+    return [m for m in print_months if window(m, lag, h)[1] <= end_month]
+
+
+def counts(print_months: Iterable[str], lag: int, h: int, end_month: str, *, is_end: str, oos_start: str) -> dict:
+    """Sample sizes of a cell, over the prints whose window ends on or before ``end_month``.
+
+    ``full`` equals ``in_sample_purged + embargo + out_of_sample``; ``in_sample_unpurged`` counts the
+    prints up to ``is_end`` whatever their window.
+    """
+    kept = cell_prints(print_months, lag, h, end_month)
+    labels = [split_purged(m, lag, h, is_end=is_end, oos_start=oos_start) for m in kept]
+    return {
+        "full": len(kept),
+        "in_sample_unpurged": sum(1 for m in kept if split_unpurged(m, is_end=is_end) == "in_sample"),
+        "in_sample_purged": labels.count("in_sample"),
+        "embargo": labels.count("embargo"),
+        "out_of_sample": labels.count("out_of_sample"),
+    }
