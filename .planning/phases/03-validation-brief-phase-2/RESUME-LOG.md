@@ -45,3 +45,6 @@ Hand-over between Claude sessions, newest last.
 - Gates on merged tree: 1,526 fast passed, scrub 1013 files 0 hits, freeze 0 differences, order test 19 passed, no src/gli, results/notebooks/protocol/DECISIONS/frozen paths unchanged; banned phrase and forbidden dollar-index names absent from VALIDATION.md. Executor ran slow suite alone: 13 passed.
 - Flag for 03-12/owner: pinned wording template would read "...return (stand-in...) returns" if the bar were ever met (not an issue now); appendix tables unrendered by a Markdown renderer.
 - Next: wave 7 = 03-12 (DECISIONS rows from K71, full gate, blocking G3 checkpoint).
+
+## Wave 7 (plan 03-12) merged
+DECISIONS K71-K92 added; fast suite 1535 passed, scrub 1013 files 0 hits, slow suite 13 passed (executor), hashes unchanged, no src/gli. STOPPED at gate G3 (owner decision pending). Nothing pushed to main.
