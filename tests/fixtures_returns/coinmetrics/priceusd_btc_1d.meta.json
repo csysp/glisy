@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 409400,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "coinmetrics",
+  "fetched_utc": "2026-11-19T01:32:52Z",
+  "headers": {
+    "cache-control": "no-cache",
+    "content-encoding": "gzip",
+    "content-type": "application/json",
+    "date": "Thu, 19 Nov 2026 01:32:52 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "priceusd_btc_1d",
+  "request_form_keys": [],
+  "sha256": "56ab5fbfdefdfc2e70958267d40e357487983285b4b0a8f7f242151eb8fc4197",
+  "status": 200,
+  "url": "https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=PriceUSD&frequency=1d&start_time=2013-11-01&page_size=10000",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

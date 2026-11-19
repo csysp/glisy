@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 5091,
+  "client": "httpx 0.28.1",
+  "ext": "zip",
+  "family": "french",
+  "fetched_utc": "2026-11-19T01:32:27Z",
+  "headers": {
+    "content-length": "5091",
+    "content-type": "application/x-zip-compressed",
+    "date": "Thu, 19 Nov 2026 01:32:27 GMT",
+    "etag": "\"7da752838b65dd1:0\"",
+    "last-modified": "Mon, 26 Oct 2026 20:49:36 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "asia_pacific_ex_japan_3_factors_csv",
+  "request_form_keys": [],
+  "sha256": "d4496131f1e6b372c1969ee8966681a924155be076fd2346efcab70247404096",
+  "status": 200,
+  "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Asia_Pacific_ex_Japan_3_Factors_CSV.zip",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}

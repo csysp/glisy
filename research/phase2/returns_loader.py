@@ -171,3 +171,189 @@ def french_log_returns(rows: typing.Sequence[FrenchRow]) -> dict[str, float]:
             raise ValueError(f"{row.month}: total return at or below -100 percent")
         out[row.month] = math.log(gross)
     return out
+
+
+# -- Bitcoin: Coin Metrics Community PriceUSD, daily ------------------------------------------------
+
+_PRICE_RE = re.compile(r"^\d+(\.\d+)?([eE][-+]?\d+)?$")
+_STAMP_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})T00:00:00(\.0+)?Z$")
+
+
+def parse_priceusd(body: bytes) -> list[tuple[str, float]]:
+    """``(date, PriceUSD)`` pairs, in order, from one Coin Metrics asset-metrics response body.
+
+    Refuses an asset other than ``btc``, a time stamp that is not 00:00:00 UTC, a row without
+    ``PriceUSD``, a value that is not a plain non-negative decimal string, and a duplicate or
+    out-of-order date. The date is the calendar day of the time stamp, as stamped.
+    """
+    try:
+        document = json.loads(body)
+    except (ValueError, UnicodeDecodeError):
+        raise ValueError("body is not valid json") from None
+    data = document.get("data") if isinstance(document, dict) else None
+    if not isinstance(data, list):
+        raise ValueError("no data list in the response")
+    out: list[tuple[str, float]] = []
+    for row in data:
+        if not isinstance(row, dict) or row.get("asset") != "btc":
+            raise ValueError("row for an asset other than btc")
+        stamp = _STAMP_RE.match(str(row.get("time", "")))
+        if not stamp:
+            raise ValueError(f"time stamp {row.get('time')!r} is not at 00:00:00 UTC")
+        if "PriceUSD" not in row:
+            raise ValueError(f"row {stamp.group(1)} has no PriceUSD value")
+        raw = row["PriceUSD"]
+        if not isinstance(raw, str) or not _PRICE_RE.match(raw):
+            raise ValueError(f"row {stamp.group(1)}: non-numeric PriceUSD")
+        day = stamp.group(1)
+        dt.date.fromisoformat(day)
+        if out and day == out[-1][0]:
+            raise ValueError(f"duplicate date {day}")
+        if out and day < out[-1][0]:
+            raise ValueError(f"date {day} out of order")
+        out.append((day, float(raw)))
+    return out
+
+
+def _month_key(day: dt.date) -> str:
+    return f"{day.year}-{day.month:02d}"
+
+
+def _last_day_of_month(year: int, month: int) -> dt.date:
+    first_of_next = dt.date(year + 1, 1, 1) if month == 12 else dt.date(year, month + 1, 1)
+    return first_of_next - dt.timedelta(days=1)
+
+
+def bitcoin_month_end_log_returns(
+    daily: typing.Iterable[tuple[str, float]], *, shift_days: int = 0
+) -> dict[str, float]:
+    """``ln(P_m / P_{m-1})`` with ``P_m`` the value stamped on the last calendar day of month m (D-14).
+
+    ``shift_days=1`` uses the second-to-last calendar day instead (the pre-registered
+    sensitivity). Only complete months are used: a month whose chosen day lies after the last
+    date in the data is left out, and a month before the first date has no level. A missing
+    value on a chosen day raises, and so does a non-positive level.
+    """
+    levels = dict(daily)
+    if not levels:
+        raise ValueError("no daily values")
+    dates = sorted(levels)
+    first, last = dt.date.fromisoformat(dates[0]), dt.date.fromisoformat(dates[-1])
+    by_month: dict[str, float] = {}
+    year, month = first.year, first.month
+    while (year, month) <= (last.year, last.month):
+        chosen = _last_day_of_month(year, month) - dt.timedelta(days=shift_days)
+        if chosen > last:
+            break
+        if chosen >= first:
+            key = chosen.isoformat()
+            if key not in levels:
+                raise ValueError(f"missing value for {key}")
+            if levels[key] <= 0.0:
+                raise ValueError(f"non-positive value for {key}")
+            by_month[f"{year}-{month:02d}"] = levels[key]
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return {
+        month: math.log(level / by_month[previous])
+        for month, level in by_month.items()
+        if (previous := _previous_month(month)) in by_month
+    }
+
+
+def _previous_month(month: str) -> str:
+    year, number = int(month[:4]), int(month[5:7])
+    return f"{year - 1}-12" if number == 1 else f"{year}-{number - 1:02d}"
+
+
+# -- descriptive helpers (returns files only, D-10) -----------------------------------------------------
+
+
+def rf_differences(
+    a_rows: typing.Sequence[FrenchRow], b_rows: typing.Sequence[FrenchRow]
+) -> list[tuple[str, float, float]]:
+    """``(month, a_rf, b_rf)`` for the overlapping months whose RF values differ."""
+    b_by_month = {row.month: row.rf for row in b_rows}
+    return [
+        (row.month, row.rf, b_by_month[row.month])
+        for row in a_rows
+        if row.month in b_by_month and row.rf != b_by_month[row.month]
+    ]
+
+
+def last_common_month(series_by_target: typing.Mapping[str, typing.Mapping[str, float]]) -> str:
+    """The latest month present in every series."""
+    sets = [set(series) for series in series_by_target.values()]
+    if not sets:
+        raise ValueError("no series")
+    common = set.intersection(*sets)
+    if not common:
+        raise ValueError("no common month")
+    return max(common)
+
+
+def descriptive_summary(series: typing.Mapping[str, float]) -> dict:
+    """Count, first and last month, mean, sample standard deviation, minimum and maximum."""
+    months = sorted(series)
+    if not months:
+        raise ValueError("empty series")
+    values = [series[m] for m in months]
+    count = len(values)
+    mean = math.fsum(values) / count
+    sd = math.sqrt(math.fsum((v - mean) ** 2 for v in values) / (count - 1)) if count > 1 else None
+    return {
+        "count": count,
+        "first": months[0],
+        "last": months[-1],
+        "mean": mean,
+        "sd": sd,
+        "min": min(values),
+        "max": max(values),
+    }
+
+
+# -- loading the recorded fixtures ------------------------------------------------------------------------
+
+
+def _stem(name: str) -> str:
+    name = name.lower()
+    return name[: -len(".zip")] if name.endswith(".zip") else name
+
+
+def load_french_rows(fixtures_root, name: str) -> list[FrenchRow]:
+    """Monthly rows of one recorded French zip (a fixture name or a zip file name)."""
+    root = str(fixtures_root).rstrip("/")
+    return parse_french_monthly(read_zip_csv(f"{root}/french/{_stem(name)}.zip"))
+
+
+def load_bitcoin_daily(fixtures_root, name: str) -> list[tuple[str, float]]:
+    """Daily ``PriceUSD`` pairs from the recorded response and its numbered follow-up pages."""
+    root = str(fixtures_root).rstrip("/")
+    pairs: list[tuple[str, float]] = []
+    page = 1
+    while True:
+        stem = name if page == 1 else f"{name}_{page}"
+        try:
+            body = _read_bytes(f"{root}/coinmetrics/{stem}.json")
+        except FileNotFoundError:
+            if page == 1:
+                raise
+            break
+        pairs.extend(parse_priceusd(body))
+        page += 1
+    dates = [d for d, _ in pairs]
+    if len(set(dates)) != len(dates) or dates != sorted(dates):
+        raise ValueError("pages overlap or are out of order")
+    return pairs
+
+
+def load_targets(
+    fixtures_root, french_files: typing.Mapping[str, str], coinmetrics_name: str
+) -> dict[str, dict[str, float]]:
+    """All seven monthly log-return series keyed by ``TARGET_IDS`` from the committed fixtures."""
+    out: dict[str, dict[str, float]] = {}
+    for target in TARGET_IDS:
+        if target.startswith("french_"):
+            out[target] = french_log_returns(load_french_rows(fixtures_root, french_files[target]))
+        else:
+            out[target] = bitcoin_month_end_log_returns(load_bitcoin_daily(fixtures_root, coinmetrics_name))
+    return out

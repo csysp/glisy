@@ -132,7 +132,10 @@ def fetch_checked(rec: recorder.Recorder, family: str, name: str, url: str, ext:
                 raise Stop(f"STOP: redirect without Location for {name}")
             target = urljoin(url, location)
             if (urlsplit(target).hostname or "") != (urlsplit(url).hostname or "") or hop == 1:
-                raise Stop(f"STOP: redirect for {name} leaves the host or repeats ({urlsplit(target).hostname})")
+                raise Stop(
+                    f"STOP: redirect for {name} leaves the host or repeats "
+                    f"({recorder.canonical_url(target)}); not followed"
+                )
             url = target
             continue
         return fetched
@@ -223,8 +226,12 @@ def self_check(fetched) -> int:
 _TERMS_PHRASES = ("terms of use", "terms of service", "terms and conditions", "licen", "permission")
 
 
-def discover_french_links(rec: recorder.Recorder, text: str, fetched, encoding: str) -> dict[str, str]:
-    """Resolve every FRENCH_FILES name against the library page; record the discovery facts."""
+def resolve_french_urls(text: str) -> tuple[dict[str, str], dict[str, str]]:
+    """``(chosen, by_name)``: the URL per target id and every ``_CSV.zip`` link, from the page text.
+
+    The links are discovered from the page anchors and resolved against the page URL, never
+    constructed; a missing name or a host other than the French one raises ``Stop``.
+    """
     by_name: dict[str, str] = {}
     for href in page_links(text):
         if href.endswith("_CSV.zip"):
@@ -239,6 +246,12 @@ def discover_french_links(rec: recorder.Recorder, text: str, fetched, encoding: 
         if (urlsplit(url).hostname or "") != "mba.tuck.dartmouth.edu":
             raise Stop(f"STOP: link for {name} leaves the French host: {urlsplit(url).hostname}")
         chosen[target_id] = url
+    return chosen, by_name
+
+
+def discover_french_links(rec: recorder.Recorder, text: str, fetched, encoding: str) -> dict[str, str]:
+    """Resolve every FRENCH_FILES name against the library page; record the discovery facts."""
+    chosen, by_name = resolve_french_urls(text)
     rec.fact(
         "french_links",
         statement="Monthly zip links found on the library page (anchors ending _CSV.zip) and resolved against the page URL",
@@ -391,11 +404,312 @@ def part_tracer() -> int:
     return code or self_check(fetched)
 
 
+def _read_page_fixture(name: str) -> tuple[str, str]:
+    return _decode(Path(f"{FIXTURES_ROOT}/french/{name}.html").read_bytes())
+
+
+def record_french_details_facts(rec: recorder.Recorder, text: str, fetched, encoding: str) -> None:
+    """What the Developed Markets details page says about its source data and terms (quoted as data)."""
+    flat = page_text(_strip_scripts(text))
+    for phrase in ("Morgan Stanley", "MSCI", "Bloomberg", "raw data"):
+        at = flat.find(phrase)
+        if at >= 0:
+            rec.fact(
+                "french_developed_source",
+                statement=f"Context of the first mention of {phrase!r} in the visible text of the Developed Markets details page",
+                fixture=fetched.fixture,
+                encoding=encoding,
+                phrase=phrase,
+                context_visible_text=flat[max(0, at - 250) : at + 450],
+            )
+            break
+    else:
+        rec.fact(
+            "french_developed_source_not_found",
+            statement="None of Morgan Stanley, MSCI, Bloomberg, raw data occurs in the details page text",
+            fixture=fetched.fixture,
+            encoding=encoding,
+        )
+    at = flat.find("All returns are in U.S. dollars")
+    if at >= 0:
+        rec.fact(
+            "french_developed_construction",
+            statement=(
+                "The details page's wording on units, compounding, the market factor and the coverage "
+                "of the monthly returns (visible text, whitespace collapsed)"
+            ),
+            fixture=fetched.fixture,
+            encoding=encoding,
+            context_visible_text=flat[max(0, at - 300) : at + 330],
+        )
+    snippets = []
+    lowered = flat.lower()
+    for phrase in _TERMS_PHRASES:
+        at = lowered.find(phrase)
+        if at >= 0:
+            snippets.append({"phrase": phrase, "context": flat[max(0, at - 100) : at + 160]})
+    rec.fact(
+        "french_developed_terms",
+        statement=(
+            "Terms-like wording on the details page (snippets quoted as data)"
+            if snippets
+            else "No terms-of-use wording found in the visible text of the details page"
+        ),
+        fixture=fetched.fixture,
+        encoding=encoding,
+        phrases_searched=list(_TERMS_PHRASES),
+        snippets_visible=snippets,
+    )
+
+
+def part_french() -> int:
+    """The five regional zips (and the Developed Markets details page for its source wording)."""
+    try:
+        text, _encoding = _read_page_fixture("data_library")
+        urls, _ = resolve_french_urls(text)
+        details = [urljoin(FRENCH_PAGE, h) for h in page_links(text) if h.endswith("f-f_3developed.html")]
+        regional = [t for t in FRENCH_FILES if t != "french_us"]
+        with make_recorder("french") as rec:
+            if details:
+                page = fetch_checked(rec, "french", "french_developed_details", details[0], "html")
+                if page.status != 200:
+                    print(f"SELF-CHECK FAILED: HTTP status {page.status} for the details page")
+                    return 1
+                details_text, details_encoding = _decode(page.body)
+                record_french_details_facts(rec, details_text, page, details_encoding)
+            for target in regional:
+                name = fixture_name(FRENCH_FILES[target])
+                fetched = fetch_checked(rec, "french", name, urls[target], "zip")
+                if self_check(fetched) != 0:
+                    return 1
+                try:
+                    print_french_line(target)
+                except ValueError as exc:
+                    print(f"SELF-CHECK FAILED: {target}: {exc}")
+                    return 1
+    except recorder.HostDenied as exc:
+        return _denied(exc)
+    except Stop as exc:
+        print(exc)
+        return exc.code
+    return 0
+
+
+# -- Coin Metrics --------------------------------------------------------------------------------------
+
+CM_ROOT = "https://community-api.coinmetrics.io/v4"
+CM_DEFINITION_URL = f"{CM_ROOT}/catalog/metrics?metrics=PriceUSD"
+CM_SERIES_URL = (
+    f"{CM_ROOT}/timeseries/asset-metrics?assets=btc&metrics=PriceUSD&frequency=1d"
+    "&start_time=2013-11-01&page_size=10000"
+)
+CM_TERMS_URL = "https://coinmetrics.io/community-network-data/"
+CM_CREDIT_WORDS = ("CC BY", "Creative Commons", "attribution", "non-commercial", "noncommercial", "NonCommercial")
+
+
+def definition_from_catalog(body: bytes) -> dict | None:
+    """The PriceUSD catalogue entry's description and the sentence naming the time of day, or None."""
+    try:
+        document = json.loads(body)
+    except (ValueError, UnicodeDecodeError):
+        return None
+    entries = document.get("data") if isinstance(document, dict) else None
+    for entry in entries or []:
+        if isinstance(entry, dict) and entry.get("metric") == "PriceUSD" and isinstance(entry.get("description"), str):
+            description = entry["description"]
+            sentences = re.split(r"(?<=[.!?])\s+", description)
+            timed = [s for s in sentences if "UTC" in s or "00:00" in s or "end of the day" in s.lower()]
+            sentence = (timed or [description])[0]
+            return {"description": description, "sentence": sentence, "sentence_has_time": bool(timed)}
+    return None
+
+
+def raw_form(value: str, body: bytes) -> str | None:
+    """``value`` as it occurs in ``body``: as is, or JSON-escaped; None if it occurs in neither form."""
+    if value.encode("utf-8") in body:
+        return value
+    escaped = json.dumps(value)[1:-1]
+    return escaped if escaped.encode("utf-8") in body else None
+
+
+def record_definition_facts(rec: recorder.Recorder, body: bytes, fetched) -> bool:
+    found = definition_from_catalog(body)
+    if not found:
+        return False
+    rec.fact(
+        "priceusd_definition",
+        statement=(
+            "Coin Metrics catalogue entry for PriceUSD: value_as_published is the sentence that states "
+            "the time the daily value refers to (the whole description when no sentence names a time); "
+            "description_full is the whole description"
+        ),
+        fixture=fetched.fixture,
+        value_as_published=raw_form(found["sentence"], body),
+        sentence_decoded=found["sentence"],
+        sentence_names_a_time=found["sentence_has_time"],
+        description_full=found["description"],
+    )
+    return True
+
+
+def credit_sentence(text: str) -> str | None:
+    """A tag-free span of the raw page that holds the licence or credit wording, or None."""
+    for match in re.finditer(r"[^<>]{0,300}", text):
+        span = match.group(0)
+        if any(word.lower() in span.lower() for word in CM_CREDIT_WORDS):
+            cleaned = span.strip()
+            if cleaned:
+                return cleaned
+    return None
+
+
+def record_credit_facts(rec: recorder.Recorder, text: str, fetched, encoding: str, source_name: str) -> bool:
+    span = credit_sentence(text)
+    if not span:
+        return False
+    rec.fact(
+        "coinmetrics_credit",
+        statement=(
+            f"Licence or credit wording for Coin Metrics Community data, first tag-free span of {source_name} "
+            "that holds one of the credit words, exactly as in the page bytes"
+        ),
+        fixture=fetched.fixture,
+        value_as_published=span,
+        encoding=encoding,
+        credit_words=list(CM_CREDIT_WORDS),
+    )
+    return True
+
+
+def record_credit_not_found(rec: recorder.Recorder, reason: str, location: str | None = None) -> None:
+    """The Coin Metrics credit stays unverified: why, and where a redirect pointed (never followed)."""
+    rec.fact(
+        "coinmetrics_credit_not_found",
+        statement=(
+            "The Coin Metrics credit and licence wording for Community data was not found: the terms page "
+            "request did not yield it. The credit stays unverified (K29) and the owner must decide"
+        ),
+        reason=reason,
+        redirect_location=location,
+    )
+
+
+def terms_followup_url(text: str, base: str) -> str | None:
+    """A link on the page whose href or text names terms, licence or attribution, on an allowed host."""
+    collector = _AnchorCollector()
+    collector.feed(text)
+    for href in collector.hrefs:
+        target = urljoin(base, href)
+        if host_allowed("coinmetrics", target) and re.search(r"terms|licen|attribution", target, re.I):
+            return target
+    return None
+
+
+def part_coinmetrics() -> int:
+    try:
+        with make_recorder("coinmetrics", max_bytes=5_000_000) as rec:
+            # (a) the PriceUSD definition
+            fetched = fetch_checked(rec, "coinmetrics", "priceusd_definition", CM_DEFINITION_URL, "json")
+            defined = fetched.status == 200 and record_definition_facts(rec, fetched.body, fetched)
+            print(f"priceusd_definition: status {fetched.status} recorded {defined}")
+            if not defined:
+                raise Stop("STOP: the PriceUSD definition was not found in the catalogue response; inspect the fixture")
+            # (b) the series, following next_page_url only on the same host
+            pages, rows, url, name = 0, 0, CM_SERIES_URL, "priceusd_btc_1d"
+            first_date = last_date = None
+            while url:
+                pages += 1
+                fetched = fetch_checked(rec, "coinmetrics", name, url, "json")
+                if fetched.status != 200:
+                    raise Stop(f"STOP: series page {pages} returned HTTP {fetched.status}")
+                pairs = loader.parse_priceusd(fetched.body)
+                rows += len(pairs)
+                first_date = first_date or pairs[0][0]
+                last_date = pairs[-1][0]
+                nxt = json.loads(fetched.body).get("next_page_url")
+                if nxt and not host_allowed("coinmetrics", nxt):
+                    raise Stop("STOP: next_page_url leaves the Coin Metrics hosts")
+                url, name = nxt, f"priceusd_btc_1d_{pages + 1}"
+            rec.fact(
+                "priceusd_series",
+                statement="PriceUSD daily for btc from the community API: pages, rows, first and last date stamped",
+                fixture="tests/fixtures_returns/coinmetrics/priceusd_btc_1d.json",
+                pages=pages,
+                rows=rows,
+                first_date=first_date,
+                last_date=last_date,
+            )
+            print(f"priceusd_btc_1d: pages {pages} rows {rows} first {first_date} last {last_date}")
+            # (c) the credit and licence wording, at most two pages
+            try:
+                terms = fetch_checked(rec, "coinmetrics", "coinmetrics_terms", CM_TERMS_URL, "html")
+            except Stop as exc:
+                record_credit_not_found(rec, str(exc))
+                raise
+            text, encoding = _decode(terms.body)
+            credited = terms.status == 200 and record_credit_facts(rec, text, terms, encoding, "coinmetrics_terms")
+            print(f"coinmetrics_terms: status {terms.status} credit wording found {credited}")
+            if not credited and terms.status == 200:
+                follow = terms_followup_url(text, CM_TERMS_URL)
+                if follow:
+                    second = fetch_checked(rec, "coinmetrics", "coinmetrics_terms_2", follow, "html")
+                    text2, encoding2 = _decode(second.body)
+                    credited = second.status == 200 and record_credit_facts(
+                        rec, text2, second, encoding2, "coinmetrics_terms_2"
+                    )
+                    print(f"coinmetrics_terms_2: status {second.status} credit wording found {credited}")
+            if not credited:
+                record_credit_not_found(rec, "no licence or credit wording on the pages fetched within budget")
+    except recorder.HostDenied as exc:
+        return _denied(exc)
+    except Stop as exc:
+        print(exc)
+        return exc.code
+    except ValueError as exc:
+        print(f"SELF-CHECK FAILED: {exc}")
+        return 1
+    return 0
+
+
+# -- descriptive checks of the returns files (no network, no index, D-10) --------------------------------
+
+
+def part_describe() -> int:
+    french_files = {t: fixture_name(n) for t, n in FRENCH_FILES.items()}
+    series = loader.load_targets(FIXTURES_ROOT, french_files, "priceusd_btc_1d")
+    for target in loader.TARGET_IDS:
+        s = loader.descriptive_summary(series[target])
+        print(
+            f"{target}: count {s['count']} first {s['first']} last {s['last']} "
+            f"mean {s['mean']:.6f} sd {s['sd']:.6f} min {s['min']:.6f} max {s['max']:.6f}"
+        )
+    us_rows = loader.load_french_rows(FIXTURES_ROOT, french_files["french_us"])
+    for target in loader.TARGET_IDS:
+        if not target.startswith("french_") or target == "french_us":
+            continue
+        rows = loader.load_french_rows(FIXTURES_ROOT, french_files[target])
+        diffs = loader.rf_differences(us_rows, rows)
+        overlap = len({r.month for r in us_rows} & {r.month for r in rows})
+        largest = max((abs(a - b) for _, a, b in diffs), default=0.0)
+        print(f"rf {target} vs french_us: overlapping months {overlap} differing {len(diffs)} largest abs difference {largest:.2f}")
+    print(f"last common month {loader.last_common_month(series)}")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--part", required=True, choices=PARTS)
     args = parser.parse_args(argv)
-    return {"tracer": part_tracer}[args.part]()
+    runners = {
+        "tracer": part_tracer,
+        "french": part_french,
+        "coinmetrics": part_coinmetrics,
+        "describe": part_describe,
+    }
+    if args.part not in runners:
+        print(f"part {args.part!r} is added by a later task")
+        return 2
+    return runners[args.part]()
 
 
 if __name__ == "__main__":

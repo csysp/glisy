@@ -22,6 +22,7 @@ import recorder  # noqa: E402
 RETURNS_ROOT = ("tests", "fixtures_returns")
 EVIDENCE_ROOT = ("research", "phase2", "evidence")
 REQUEST_LIMIT = 25
+REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 
 SIDECAR_KEYS = {
     "family",
@@ -137,7 +138,11 @@ def test_sidecars_have_the_keys_and_match_their_bodies(repo_root):
             assert meta["family"] == family, f"{where}: family does not match its directory"
             assert sidecar_path.name == f"{meta['name']}.meta.json", f"{where}: name mismatch"
             assert meta["body_encoding"] == "decoded", f"{where}: body_encoding must be 'decoded'"
-            assert meta["status"] == 200, f"{where}: status {meta['status']}"
+            if meta["status"] != 200:
+                # the only non-200 sidecar allowed is recorded redirect evidence: an empty body and a Location
+                # header; it is never followed (a redirect to another host is a stop condition)
+                assert meta["status"] in REDIRECT_STATUSES, f"{where}: status {meta['status']}"
+                assert meta["headers"].get("location") and meta["bytes"] == 0, f"{where}: not a plain redirect record"
             body = _body_path(sidecar_path, meta)
             if meta["body_withheld"]:
                 assert not body.exists(), f"{where}: body_withheld but {body.name} exists"

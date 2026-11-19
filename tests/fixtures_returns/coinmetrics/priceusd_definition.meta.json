@@ -1,0 +1,24 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 9984,
+  "client": "httpx 0.28.1",
+  "ext": "json",
+  "family": "coinmetrics",
+  "fetched_utc": "2026-11-19T01:32:50Z",
+  "headers": {
+    "cache-control": "no-cache",
+    "content-encoding": "gzip",
+    "content-type": "application/json",
+    "date": "Thu, 19 Nov 2026 01:32:50 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "priceusd_definition",
+  "request_form_keys": [],
+  "sha256": "67c5152538b9dc31d6c8225d41f38227bd56225769e09f56240e51e897e882ec",
+  "status": 200,
+  "url": "https://community-api.coinmetrics.io/v4/catalog/metrics?metrics=PriceUSD",
+  "wire_content_encoding": "gzip",
+  "withheld_reason": null
+}

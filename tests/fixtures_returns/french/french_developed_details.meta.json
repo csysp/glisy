@@ -1,0 +1,25 @@
+{
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 70152,
+  "client": "httpx 0.28.1",
+  "ext": "html",
+  "family": "french",
+  "fetched_utc": "2026-11-19T01:32:20Z",
+  "headers": {
+    "content-length": "70152",
+    "content-type": "text/html",
+    "date": "Thu, 19 Nov 2026 01:32:19 GMT",
+    "etag": "\"25c9affe8b65dd1:0\"",
+    "last-modified": "Mon, 26 Oct 2026 20:53:03 GMT"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "french_developed_details",
+  "request_form_keys": [],
+  "sha256": "ccea806e62e9fdf1fc03679e2cfc9ade55593c479bc8acb1aef7941367d12df4",
+  "status": 200,
+  "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/Data_Library/f-f_3developed.html",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}
