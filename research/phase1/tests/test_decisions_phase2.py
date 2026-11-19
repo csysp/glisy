@@ -27,6 +27,7 @@ HEADING = re.compile(
 PHASE1_HEADING = re.compile(
     r"^## \d{4}-\d{2}-\d{2} — GSD Phase 1 \(brief phase 0\) results$", re.MULTILINE
 )
+NEXT_SECTION = re.compile(r"^## \d{4}-\d{2}-\d{2} — GSD Phase 3 \(brief phase 2\)", re.MULTILINE)
 ROW = re.compile(r"^\| (K\d+) \| ")
 FIXTURE_PATH = re.compile(r"tests/fixtures/[A-Za-z0-9_./-]+")
 EVIDENCE_PATH = re.compile(
@@ -57,6 +58,10 @@ def prototype_headings(repo_root) -> list[str]:
 
 
 def _split(text: str):
+    """Text above the Phase 2 results heading, and the block below it up to the Phase 3 heading.
+
+    Rows of later phases are linted by their own phase's lint.
+    """
     match = HEADING.search(text)
     assert match, (
         "the heading '## <date> — GSD Phase 2 (brief phase 1) results' is missing"
@@ -64,7 +69,11 @@ def _split(text: str):
     assert len(HEADING.findall(text)) == 1, (
         "the Phase 2 results heading must appear once"
     )
-    return text[: match.start()], text[match.end() :]
+    below = text[match.end() :]
+    later = NEXT_SECTION.search(below)
+    if later:
+        below = below[: later.start()]
+    return text[: match.start()], below
 
 
 def _rows(block: str) -> list[tuple[str, list[str]]]:

@@ -1,0 +1,306 @@
+"""Doc-lint for the Phase 3 (brief phase 2) validation section of docs/DECISIONS.md (plan 03-02).
+
+The text above the new heading (every row K1 to K69) is frozen: its SHA-256 is pinned here.
+The rows below the heading continue the numbering from K70 without gaps, have exactly three
+cells, and each Reason cell cites evidence that exists: a path under ``research/phase2/``,
+``research/phase1/``, ``research/phase0/``, ``tests/fixtures_returns/``, ``tests/golden/`` or
+``methodology/``, or ``docs/VALIDATION.md § <heading>`` naming a heading of that file (accepted
+only once the file exists). Items that belong to the owner are recorded as "Open (owner, G3)" at
+the start of the Decision cell and never as decided.
+
+The Phase 1 and Phase 2 lints (``research/phase0/tests/test_decisions_md.py`` and
+``research/phase1/tests/test_decisions_phase2.py``) stop at this section's heading, so each lint
+keeps exactly its own scope and Phase 3 rows are not forced to cite Phase 1 or Phase 2 evidence.
+
+The two trademarked dollar-index names are built from halves so this file does not contain either
+one (D8); the two legacy dollar-index levels are read from the Phase 2 diagnostics results and never
+typed here. Research tooling, not the ``gli`` package (K36).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+HEADING = re.compile(
+    r"^## \d{4}-\d{2}-\d{2} — GSD Phase 3 \(brief phase 2\) validation$", re.MULTILINE
+)
+PHASE2_HEADING = re.compile(
+    r"^## \d{4}-\d{2}-\d{2} — GSD Phase 2 \(brief phase 1\) results$", re.MULTILINE
+)
+ROW = re.compile(r"^\| (K\d+) \| ")
+EVIDENCE_PATH = re.compile(
+    r"(?:research/phase2|research/phase1|research/phase0|tests/fixtures_returns|tests/golden|methodology)"
+    r"/[A-Za-z0-9_./-]+"
+)
+VALIDATION_DOC = "docs/VALIDATION.md"
+VALIDATION_CITE = "docs/VALIDATION.md § "
+OPEN_MARKER = "Open (owner, G3)"
+FORBIDDEN = ("DX" + "Y", "US" + "DX")
+DIAGNOSTICS_RESULT = "research/phase1/results/03_diagnostics.json"
+
+# SHA-256 of docs/DECISIONS.md as committed at the start of plan 03-02: the whole file, ending
+# after row K69 (a single trailing newline).
+ABOVE_HEADING_SHA256 = (
+    "d56c3f3b6947c41caf8012a254dad32ffaa25410c017a1a892c00e9a3a598b55"
+)
+
+FIRST_NEW_ROW = 70
+
+
+# -- helpers ----------------------------------------------------------------------
+
+
+def _split(text: str):
+    """Text above the Phase 3 heading and the block below it (``None`` pair when it is missing)."""
+    matches = HEADING.findall(text)
+    if len(matches) != 1:
+        return None
+    match = HEADING.search(text)
+    return text[: match.start()], text[match.end() :]
+
+
+def _rows(block: str) -> list[tuple[str, list[str]]]:
+    rows = []
+    for line in block.splitlines():
+        found = ROW.match(line)
+        if not found:
+            continue
+        cells = line[2:-2].split(" | ") if line.endswith(" |") else None
+        rows.append((found.group(1), cells))
+    return rows
+
+
+def _number(row_id: str) -> int:
+    return int(row_id[1:])
+
+
+def legacy_levels(repo_root: Path) -> list[str]:
+    """The legacy dollar-index levels, formatted with two decimals, read from the results file."""
+    data = json.loads((repo_root / DIAGNOSTICS_RESULT).read_text(encoding="utf-8"))
+    levels = data["values"]["legacy_level_check"]["value"]["levels"]
+    assert levels, "no legacy levels recorded in the diagnostics results"
+    return [f"{float(v):.2f}" for v in levels]
+
+
+def validation_headings(repo_root: Path) -> list[str]:
+    path = repo_root / VALIDATION_DOC
+    if not path.is_file():
+        return []
+    return re.findall(r"^#{2,3} (.+)$", path.read_text(encoding="utf-8"), re.MULTILINE)
+
+
+def find_row_problems(text: str, repo_root: Path, *, levels: list[str] | None = None) -> list[str]:
+    """Every finding about the rows under the Phase 3 heading; an empty list means the rows pass."""
+    parts = _split(text)
+    if parts is None:
+        return ["the heading '## <date> — GSD Phase 3 (brief phase 2) validation' must appear exactly once"]
+    block = parts[1]
+    rows = _rows(block)
+    problems: list[str] = []
+    if not rows:
+        problems.append("no rows under the Phase 3 heading")
+    ids = [_number(row_id) for row_id, _ in rows]
+    if ids != list(range(FIRST_NEW_ROW, FIRST_NEW_ROW + len(ids))):
+        problems.append(f"ids not consecutive from K{FIRST_NEW_ROW}: {ids}")
+    headings = validation_headings(repo_root)
+    if levels is None:
+        levels = legacy_levels(repo_root)
+    level_patterns = [(lv, re.compile(r"(?<![\d.])" + re.escape(lv) + r"(?!\d)")) for lv in levels]
+    for row_id, cells in rows:
+        if cells is None:
+            problems.append(f"{row_id} does not end with a closing bar")
+            continue
+        if len(cells) != 3:
+            problems.append(f"{row_id} has {len(cells)} cells")
+            continue
+        if not all(cell.strip() for cell in cells):
+            problems.append(f"{row_id} has an empty cell")
+            continue
+        decision, reason = cells[1], cells[2]
+        # evidence: a docs/VALIDATION.md heading that exists, or paths that exist
+        cites = [reason[m.end() :] for m in re.finditer(re.escape(VALIDATION_CITE), reason)]
+        for tail in cites:
+            if not any(tail.startswith(h) for h in headings):
+                problems.append(f"{row_id} cites a {VALIDATION_DOC} section that does not exist: {tail[:40]!r}")
+        paths = [p.rstrip(".,;:)") for p in EVIDENCE_PATH.findall(reason)]
+        if not (cites or paths):
+            problems.append(f"{row_id} cites neither a {VALIDATION_DOC} section nor an evidence path")
+        for path in paths:
+            if not (repo_root / path).exists():
+                problems.append(f"{row_id} cites a path that does not exist: {path}")
+        # owner items
+        if OPEN_MARKER in decision and not decision.lstrip("* ").startswith(OPEN_MARKER):
+            problems.append(f"{row_id}: the open marker is not first")
+        for stale in ("Open (owner, G1)", "Open (owner, G2)"):
+            if stale in decision:
+                problems.append(f"{row_id} uses the marker {stale!r} reserved for an earlier gate")
+        # naming (D8) and the legacy levels
+        lowered = re.sub(r"https?://\S+", "", " ".join(cells)).lower()
+        for word in FORBIDDEN:
+            if word.lower() in lowered:
+                problems.append(f"{row_id} contains a forbidden dollar-index name")
+        joined = " ".join(cells)
+        for lv, pattern in level_patterns:
+            if pattern.search(joined):
+                problems.append(f"{row_id} contains a legacy dollar-index level")
+                break
+    return problems
+
+
+# -- the real file ----------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def text(repo_root) -> str:
+    return (repo_root / "docs" / "DECISIONS.md").read_text(encoding="utf-8")
+
+
+def test_heading_appears_once_after_k69(text):
+    parts = _split(text)
+    assert parts is not None, "the Phase 3 heading must appear exactly once"
+    above, _ = parts
+    assert PHASE2_HEADING.search(above), "the Phase 2 heading must stay above the Phase 3 heading"
+    ids_above = [_number(row_id) for row_id, _ in _rows(above)]
+    assert ids_above and max(ids_above) == 69, "the last row above the new heading must be K69"
+    assert "| K69 |" in above
+
+
+def test_text_above_the_heading_is_byte_identical(text):
+    above, _ = _split(text)
+    block = above.rstrip("\n") + "\n"
+    assert hashlib.sha256(block.encode("utf-8")).hexdigest() == ABOVE_HEADING_SHA256, (
+        "rows K1 to K69 or the text above the Phase 3 heading were edited"
+    )
+
+
+def test_the_real_rows_pass_every_row_check(text, repo_root):
+    assert find_row_problems(text, repo_root) == []
+
+
+def test_k70_records_the_guard_change(text):
+    rows = dict(_rows(_split(text)[1]))
+    assert "K70" in rows and rows["K70"] is not None
+    decision, reason = rows["K70"][1], rows["K70"][2]
+    assert decision.startswith("**Guard change (D-12)")
+    for needle in (
+        "test_guards_phase3.py",
+        "scrub_check.py",
+        "test_lock_diff.py",
+        "tests/fixtures_returns",
+        "CBBTCUSD",
+    ):
+        assert needle in decision, f"K70 decision does not name {needle!r}"
+    assert OPEN_MARKER not in decision
+    for path in (
+        "research/phase2/tests/test_guards_phase3.py",
+        "research/phase0/scrub_check.py",
+        "research/phase1/tests/test_lock_diff.py",
+        "research/phase2/tests/test_decisions_phase3.py",
+    ):
+        assert path in reason, f"K70 reason does not cite {path}"
+
+
+# -- teeth: planted text must be reported -------------------------------------------
+
+LEVELS = ["111.11", "222.22"]
+
+
+def _plant(tmp_path, rows: list[str], *, validation: str | None = None) -> str:
+    (tmp_path / "research" / "phase2").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "research" / "phase2" / "protocol.toml").write_text("x = 1\n", encoding="utf-8")
+    if validation is not None:
+        (tmp_path / "docs").mkdir(exist_ok=True)
+        (tmp_path / VALIDATION_DOC).write_text(validation, encoding="utf-8")
+    header = "## 2026-11-19 — GSD Phase 3 (brief phase 2) validation\n\n| # | Decision | Reason |\n|---|---|---|\n"
+    return "intro\n\n" + header + "\n".join(rows) + "\n"
+
+
+GOOD_70 = "| K70 | **Guard change (D-12)** a | Evidence `research/phase2/protocol.toml`. |"
+GOOD_71 = "| K71 | **Open (owner, G3)** something | Evidence `research/phase2/protocol.toml`. |"
+
+
+def test_planted_good_rows_pass(tmp_path):
+    assert find_row_problems(_plant(tmp_path, [GOOD_70, GOOD_71]), tmp_path, levels=LEVELS) == []
+
+
+def test_planted_missing_heading_is_reported(tmp_path):
+    assert find_row_problems("| K70 | a | b |\n", tmp_path, levels=LEVELS)
+
+
+def test_planted_id_gap_is_reported(tmp_path):
+    rows = [GOOD_70, GOOD_71.replace("K71", "K73")]
+    problems = find_row_problems(_plant(tmp_path, rows), tmp_path, levels=LEVELS)
+    assert any("consecutive" in p for p in problems)
+
+
+def test_planted_first_row_not_k70_is_reported(tmp_path):
+    problems = find_row_problems(_plant(tmp_path, [GOOD_71]), tmp_path, levels=LEVELS)
+    assert any("consecutive" in p for p in problems)
+
+
+def test_planted_two_cell_row_is_reported(tmp_path):
+    problems = find_row_problems(_plant(tmp_path, ["| K70 | only two |"]), tmp_path, levels=LEVELS)
+    assert any("K70" in p and "cells" in p for p in problems)
+
+
+def test_planted_row_without_a_closing_bar_is_reported(tmp_path):
+    problems = find_row_problems(_plant(tmp_path, ["| K70 | a | b"]), tmp_path, levels=LEVELS)
+    assert any("closing bar" in p for p in problems)
+
+
+def test_planted_missing_path_is_reported(tmp_path):
+    row = "| K70 | a | Evidence `research/phase2/no_such_file.py`. |"
+    problems = find_row_problems(_plant(tmp_path, [row]), tmp_path, levels=LEVELS)
+    assert any("does not exist" in p for p in problems)
+
+
+def test_planted_row_without_evidence_is_reported(tmp_path):
+    problems = find_row_problems(_plant(tmp_path, ["| K70 | a | no citation here |"]), tmp_path, levels=LEVELS)
+    assert any("cites neither" in p for p in problems)
+
+
+def test_a_validation_citation_needs_an_existing_heading(tmp_path):
+    row = "| K70 | a | See docs/VALIDATION.md § Results by target. |"
+    absent = find_row_problems(_plant(tmp_path, [row]), tmp_path, levels=LEVELS)
+    assert any("does not exist" in p for p in absent)
+    present = find_row_problems(_plant(tmp_path, [row], validation="## Results by target\n"), tmp_path, levels=LEVELS)
+    assert present == []
+
+
+def test_planted_misplaced_open_marker_is_reported(tmp_path):
+    row = "| K71 | Something first, then Open (owner, G3) | Evidence `research/phase2/protocol.toml`. |"
+    problems = find_row_problems(_plant(tmp_path, [GOOD_70, row]), tmp_path, levels=LEVELS)
+    assert any("open marker is not first" in p for p in problems)
+
+
+@pytest.mark.parametrize("stale", ["Open (owner, G1)", "Open (owner, G2)"])
+def test_planted_earlier_gate_marker_is_reported(tmp_path, stale):
+    row = f"| K71 | **{stale}** x | Evidence `research/phase2/protocol.toml`. |"
+    problems = find_row_problems(_plant(tmp_path, [GOOD_70, row]), tmp_path, levels=LEVELS)
+    assert any("reserved for an earlier gate" in p for p in problems)
+
+
+@pytest.mark.parametrize("word", FORBIDDEN)
+def test_planted_forbidden_name_is_reported(tmp_path, word):
+    row = f"| K70 | the {word} index | Evidence `research/phase2/protocol.toml`. |"
+    problems = find_row_problems(_plant(tmp_path, [row]), tmp_path, levels=LEVELS)
+    assert any("forbidden dollar-index name" in p for p in problems)
+
+
+def test_planted_legacy_level_is_reported_by_whole_number_match(tmp_path):
+    bad = "| K70 | level 111.11 here | Evidence `research/phase2/protocol.toml`. |"
+    assert any("legacy" in p for p in find_row_problems(_plant(tmp_path, [bad]), tmp_path, levels=LEVELS))
+    near = "| K70 | level 1111.115 and 0.111.11 | Evidence `research/phase2/protocol.toml`. |"
+    assert find_row_problems(_plant(tmp_path, [near]), tmp_path, levels=LEVELS) == []
+
+
+def test_the_legacy_levels_are_read_from_the_results_file_not_typed_here(repo_root):
+    levels = legacy_levels(repo_root)
+    assert len(levels) == 2
+    source = Path(__file__).read_text(encoding="utf-8")
+    assert not any(lv in source for lv in levels)
