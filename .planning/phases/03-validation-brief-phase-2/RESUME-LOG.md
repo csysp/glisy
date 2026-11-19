@@ -26,3 +26,8 @@ Hand-over between Claude sessions, newest last.
 - Gates on merged tree: 1,309 fast passed, scrub 998 files 0 hits, freeze checks 0 differences, no src/gli, frozen paths unchanged.
 - Owner-visible: evidence-bar threshold oos_alpha/survivors (pinned; change = amendment); CBBTCUSD max diff 0.0534 > 0.05 recorded as outside tolerance, not loosened; Coin Metrics and French licence unverified.
 - Next: wave 4 = 03-07 (panel/runner/notebook), then 03-08/09/10.
+
+## Wave 4 (plan 03-07) merged 2026-11-19
+- validate/{panel,run}.py, notebook 01_panel (descriptive only), re-execution test. Gates: 1,385 fast passed, scrub 1001 files 0 hits, freeze checks 0 differences, order test 19 passed, no src/gli, pinned files/frozen paths unchanged. Runner proven on planted synthetic panels only; real family results begin in wave 5.
+- Design choice: each split uses one union span over all families' lags/horizons (descriptive P-only splits are slightly longer, e.g. unpurged in-sample ends 2020-07). Must be revisited before any real result if a P-only span is wanted.
+- Next: wave 5 = 03-08 (family P), 03-09 (S1/S2), 03-10 (sub-samples/sensitivities) in parallel.
