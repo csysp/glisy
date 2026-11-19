@@ -5,3 +5,12 @@ research/phase1/preregistered.toml.sha256 -text
 research/phase1/inputs/** -text
 tests/golden/** -text
 tests/fixtures_history/** -text
+research/phase2/protocol.toml -text
+research/phase2/protocol.toml.sha256 -text
+research/phase2/inputs/** -text
+research/phase2/protocol_sims/** -text
+research/phase2/inference.py -text
+research/phase2/power_rules.py -text
+research/phase2/alignment.py -text
+research/phase2/returns_loader.py -text
+tests/fixtures_returns/** -text

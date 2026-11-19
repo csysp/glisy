@@ -1,11 +1,15 @@
-"""Lock-diff check for the research dependency group (D-21, D-31, T-2-SC).
+"""Lock-diff check for the research dependency group (D-21, D-31, T-2-SC, D-18, T-3-SC).
 
 Owner decision D-31 approves six new research packages with an automated check in place
 of a human install checkpoint (owner chose gates-only autonomy, K7). This test is that
-check: the research group holds exactly the nine pins, ``uv.lock`` holds each of the six
-new packages at its exact version, every package in the lock that was not in the Phase 1
-baseline is reachable from the six through declared dependency edges, and neither scipy
-nor statsmodels is present. Research tooling, not the ``gli`` package (K36).
+check: the research group holds exactly the pins listed below, ``uv.lock`` holds each of
+the six Phase 2 packages at its exact version, and every package in the lock that was not
+in the Phase 1 baseline is reachable from the six (plus, from Phase 3, scipy and
+statsmodels) through declared dependency edges.
+
+Phase 3 admits scipy and statsmodels under owner decision D-18, in the research group only
+(never the runtime dependencies), with narwhals held below 2.29. The lock then gains
+exactly the seven packages in ``PHASE3``. Research tooling, not the ``gli`` package (K36).
 """
 
 from __future__ import annotations
@@ -13,7 +17,8 @@ from __future__ import annotations
 import re
 import tomllib
 
-# The three Phase 1 pins plus the six Phase 2 pins (D-21, D-31), exactly.
+# The three Phase 1 pins, the six Phase 2 pins (D-21, D-31) and the two Phase 3 pins
+# (D-18), exactly.
 EXPECTED_GROUP = {
     "httpx==0.28.1",
     "httpx2==2.16.2",
@@ -24,6 +29,8 @@ EXPECTED_GROUP = {
     "nbformat==5.11.1",
     "nbclient==0.11.0",
     "ipykernel==7.4.0",
+    "scipy==1.18.1",
+    "statsmodels==0.15.0",
 }
 
 SIX = {
@@ -33,6 +40,18 @@ SIX = {
     "nbformat": "5.11.1",
     "nbclient": "0.11.0",
     "ipykernel": "7.4.0",
+}
+
+# The seven packages Phase 3 adds to uv.lock (D-18): the two pins and their five
+# transitive dependencies.
+PHASE3 = {
+    "scipy": "1.18.1",
+    "statsmodels": "0.15.0",
+    "patsy": "1.0.3",
+    "formulaic": "1.2.2",
+    "interface-meta": "2.0.1",
+    "narwhals": "2.28.0",
+    "wrapt": "2.5.2",
 }
 
 # The 18 packages in uv.lock at the end of Phase 1 (HEAD c4c1aee).
@@ -62,8 +81,6 @@ BASELINE = {
 # ``uv add`` had to move one; any entry is reported in the plan SUMMARY.
 ALLOWED_VERSION_CHANGES: dict[str, tuple[str, str, str]] = {}
 
-FORBIDDEN_PACKAGES = ("scipy", "statsmodels")
-
 
 def _norm(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
@@ -74,7 +91,7 @@ def _load_lock(repo_root):
     return {_norm(p["name"]): p for p in data["package"]}
 
 
-def test_research_group_lists_exactly_the_nine_pins(repo_root):
+def test_research_group_lists_exactly_the_eleven_pins(repo_root):
     data = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
     group = {spec.replace(" ", "") for spec in data["dependency-groups"]["research"]}
     assert group == EXPECTED_GROUP, (
@@ -120,15 +137,30 @@ def test_every_new_lock_package_is_reachable_from_the_six(repo_root):
     packages = _load_lock(repo_root)
     baseline = {_norm(n) for n in BASELINE}
     new = set(packages) - baseline
-    reachable = _reachable(packages, SIX)
+    reachable = _reachable(packages, {**SIX, "scipy": "1.18.1", "statsmodels": "0.15.0"})
     stray = sorted(new - reachable)
     assert not stray, f"packages in uv.lock that are neither baseline nor reachable from the six: {stray}"
 
 
-def test_scipy_and_statsmodels_are_absent(repo_root):
+def test_phase3_adds_exactly_the_seven_packages(repo_root):
     packages = _load_lock(repo_root)
-    for name in FORBIDDEN_PACKAGES:
-        assert name not in packages, f"{name} is in uv.lock (not part of this phase, D-31)"
+    baseline = {_norm(n) for n in BASELINE}
+    new = set(packages) - baseline
+    reachable_from_six = _reachable(packages, SIX)
+    phase3_only = new - reachable_from_six
+    assert phase3_only == {_norm(n) for n in PHASE3}, (
+        f"extra: {sorted(phase3_only - {_norm(n) for n in PHASE3})}; "
+        f"missing: {sorted({_norm(n) for n in PHASE3} - phase3_only)}"
+    )
+    for name, version in PHASE3.items():
+        assert packages[_norm(name)]["version"] == version, (
+            f"{name}: lock has {packages[_norm(name)]['version']}, expected {version}"
+        )
+
+
+def test_narwhals_is_constrained_below_2_29(repo_root):
+    data = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
+    assert data["tool"]["uv"]["constraint-dependencies"] == ["narwhals<2.29"]
 
 
 def test_baseline_packages_keep_their_versions_unless_allowed(repo_root):

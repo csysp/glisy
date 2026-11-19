@@ -3,7 +3,8 @@
 Usage (from the repository root)::
 
     uv run --group research python -I research/phase0/scrub_check.py [--tokens-only]
-        [--allowlist PATH] [--families NAMES] [--history-families NAMES] [PATH ...]
+        [--allowlist PATH] [--families NAMES] [--history-families NAMES]
+        [--returns-families NAMES] [PATH ...]
 
 Scans raw bytes for three patterns:
 
@@ -35,11 +36,16 @@ fixture BODY (never for a ``.meta.json`` sidecar URL or an evidence field):
   may name only a fixture body under ``tests/fixtures_history/<family>/`` (never a
   ``.meta.json`` sidecar, never another family's body, K39, T-2-02).
 
+* a brief phase 2 per-family file ``research/phase2/scrub_allowlist.d/<family>.txt``
+  may name only a fixture body under ``tests/fixtures_returns/<family>/`` (never a
+  ``.meta.json`` sidecar, never another family's body, D-12, T-3-02).
+
 Any other entry is reported as ``BAD-ALLOWLIST <file> line=<n>`` and fails the run.
 With ``--families`` only the named families' files in the first directory are read,
-and with ``--history-families`` only the named families' files in the second, so one
-plan's gate is never decided by another plan's allowlist file. A run with neither
-flag reads every file in both directories.
+with ``--history-families`` only the named families' files in the second, and with
+``--returns-families`` only the named families' files in the third, so one plan's
+gate is never decided by another plan's allowlist file. A run with none of the flags
+reads every file in all three directories.
 
 History roots (brief phase 1, K39)
 ----------------------------------
@@ -48,6 +54,14 @@ and ``research/phase1/evidence/``. A run with no arguments at all also scans
 ``tests/fixtures_history``, ``research/phase1/evidence``, ``research/phase1/inputs``,
 ``research/phase1/results``, ``research/phase1/notebooks``, ``tests/golden`` and
 ``methodology`` (only the ones that exist).
+
+Returns roots (brief phase 2, D-12)
+-----------------------------------
+``--returns-families NAMES`` mirrors ``--history-families`` against
+``tests/fixtures_returns/`` and ``research/phase2/evidence/``. A run with no arguments
+at all also scans ``tests/fixtures_returns``, ``research/phase2/evidence``,
+``research/phase2/inputs``, ``research/phase2/results``, ``research/phase2/notebooks``
+and ``research/phase2/protocol_sims`` (only the ones that exist).
 
 Standard library only; research tooling, not the ``gli`` package (D-08).
 """
@@ -77,6 +91,12 @@ DEFAULT_PATHS = (
     "research/phase1/notebooks",
     "tests/golden",
     "methodology",
+    "tests/fixtures_returns",
+    "research/phase2/evidence",
+    "research/phase2/inputs",
+    "research/phase2/results",
+    "research/phase2/notebooks",
+    "research/phase2/protocol_sims",
 )
 DEFAULT_ALLOWLIST = "research/phase0/scrub_allowlist.txt"
 ALLOWLIST_DIR = "research/phase0/scrub_allowlist.d"
@@ -85,6 +105,9 @@ EVIDENCE = "research/phase0/evidence"
 HISTORY_FIXTURES = "tests/fixtures_history"
 HISTORY_EVIDENCE = "research/phase1/evidence"
 HISTORY_ALLOWLIST_DIR = "research/phase1/scrub_allowlist.d"
+RETURNS_FIXTURES = "tests/fixtures_returns"
+RETURNS_EVIDENCE = "research/phase2/evidence"
+RETURNS_ALLOWLIST_DIR = "research/phase2/scrub_allowlist.d"
 
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,80}$")
 
@@ -130,7 +153,8 @@ def read_allowlist(path: Path, owner: str | None, root: str = FIXTURES):
 
     ``owner`` is the family the file belongs to, or ``None`` for the main file.
     ``root`` is the fixture root the file may name bodies under (``tests/fixtures``,
-    or ``tests/fixtures_history`` for a brief phase 1 file).
+    ``tests/fixtures_history`` for a brief phase 1 file, or ``tests/fixtures_returns``
+    for a brief phase 2 file).
     Returns ``(entries, bad_lines)``; entries is a set of
     ``(relative path, pattern, sha256)`` for valid lines only.
     """
@@ -171,12 +195,17 @@ def main(argv=None) -> int:
         "--history-families",
         help="comma-separated brief phase 1 history families (tests/fixtures_history and research/phase1/evidence)",
     )
+    parser.add_argument(
+        "--returns-families",
+        help="comma-separated brief phase 2 returns families (tests/fixtures_returns and research/phase2/evidence)",
+    )
     parser.add_argument("paths", nargs="*", help="files or directories to scan")
     args = parser.parse_args(argv)
 
     families = [f.strip() for f in (args.families or "").split(",") if f.strip()]
     history_families = [f.strip() for f in (args.history_families or "").split(",") if f.strip()]
-    for name in families + history_families:
+    returns_families = [f.strip() for f in (args.returns_families or "").split(",") if f.strip()]
+    for name in families + history_families + returns_families:
         if not _valid_name(name):
             print(f"scrub check: invalid family name {name!r}", file=sys.stderr)
             return 2
@@ -191,6 +220,7 @@ def main(argv=None) -> int:
     for names, fixtures_root, evidence_root in (
         (families, FIXTURES, EVIDENCE),
         (history_families, HISTORY_FIXTURES, HISTORY_EVIDENCE),
+        (returns_families, RETURNS_FIXTURES, RETURNS_EVIDENCE),
     ):
         for name in names:
             found = False
@@ -201,7 +231,7 @@ def main(argv=None) -> int:
             if not found:
                 print(f"scrub check: no fixtures or evidence for family: {name}", file=sys.stderr)
                 return 2
-    scoped = bool(families or history_families)
+    scoped = bool(families or history_families or returns_families)
     if not scoped and not args.paths:
         targets = [Path(p) for p in DEFAULT_PATHS if Path(p).exists()]
 
@@ -219,6 +249,7 @@ def main(argv=None) -> int:
     for directory, root, names in (
         (Path(ALLOWLIST_DIR), FIXTURES, families),
         (Path(HISTORY_ALLOWLIST_DIR), HISTORY_FIXTURES, history_families),
+        (Path(RETURNS_ALLOWLIST_DIR), RETURNS_FIXTURES, returns_families),
     ):
         if names:
             allowlists += [(directory / f"{name}.txt", name, root) for name in names]
