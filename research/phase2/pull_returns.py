@@ -23,6 +23,7 @@ import argparse
 import hashlib
 import html.parser
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -671,6 +672,160 @@ def part_coinmetrics() -> int:
     return 0
 
 
+# -- FRED CBBTCUSD: private cross-check, body withheld (K37, D-01) ------------------------------------------
+
+FRED_GRAPH_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=CBBTCUSD"
+FRED_SERIES_URL = "https://fred.stlouisfed.org/series/CBBTCUSD"
+FRED_WITHHELD_REASON = (
+    "Coinbase copyright; private cross-check only; month-end summary statistics recorded, body not stored (K37, D-01)"
+)
+TOLERANCE = {"corr_min": 0.99, "max_abs_diff_max": 0.05, "median_abs_diff_max": 0.01}
+TOLERANCE_REASON = (
+    "The research suggested a 0.02 maximum, but a Coinbase 5 PM Pacific stamp and a midnight UTC stamp can differ by "
+    "up to an hour at each month end, which alone moves a monthly return by about one percent in volatile months; "
+    "a one-day misalignment shows as a correlation near 0.97 and differences near 0.1, which this tolerance still catches"
+)
+
+
+def _pearson(xs: list[float], ys: list[float]) -> float:
+    n = len(xs)
+    mx, my = math.fsum(xs) / n, math.fsum(ys) / n
+    sxy = math.fsum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    sxx = math.fsum((x - mx) ** 2 for x in xs)
+    syy = math.fsum((y - my) ** 2 for y in ys)
+    return sxy / math.sqrt(sxx * syy)
+
+
+def _median(values: list[float]) -> float:
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+
+
+def compare_monthly(a: dict[str, float], b: dict[str, float]) -> dict:
+    """Agreement of two monthly return series on their common months (statistics only)."""
+    months = sorted(set(a) & set(b))
+    if len(months) < 3:
+        raise ValueError("fewer than three common months")
+    diffs = [abs(a[m] - b[m]) for m in months]
+    return {
+        "n_months": len(months),
+        "first_month": months[0],
+        "last_month": months[-1],
+        "corr": _pearson([a[m] for m in months], [b[m] for m in months]),
+        "max_abs_diff": max(diffs),
+        "max_abs_diff_month": months[diffs.index(max(diffs))],
+        "median_abs_diff": _median(diffs),
+        "n_months_diff_over_0_02": sum(1 for d in diffs if d > 0.02),
+        "n_months_diff_over_0_05": sum(1 for d in diffs if d > 0.05),
+    }
+
+
+def within_tolerance(stats: dict) -> bool:
+    return (
+        stats["corr"] >= TOLERANCE["corr_min"]
+        and stats["max_abs_diff"] <= TOLERANCE["max_abs_diff_max"]
+        and stats["median_abs_diff"] <= TOLERANCE["median_abs_diff_max"]
+    )
+
+
+def record_series_page_notes(rec: recorder.Recorder, body: bytes, status: int) -> None:
+    """Citation and copyright lines of the FRED series page, quoted as data (the body is not stored)."""
+    text, _ = _decode(body)
+    flat = page_text(_strip_scripts(text)) if status == 200 else ""
+    notes = {}
+    for label, pattern in (
+        ("copyright", r"Copyright[^.]{0,200}\."),
+        ("citation", r"Suggested Citation:.{0,300}?St\. Louis;\s*https?://\S+"),
+        ("source", r"Source:\s.{0,200}?Frequency:[A-Za-z0-9, \-]{0,30}?(?= Notes:)"),
+    ):
+        match = re.search(pattern, flat)
+        if match:
+            notes[label] = match.group(0).strip()
+    if notes:
+        rec.fact(
+            "fred_series_notes",
+            statement="Copyright, suggested citation and source lines of the FRED CBBTCUSD series page (visible text, page body withheld)",
+            status=status,
+            notes=notes,
+        )
+    else:
+        rec.fact(
+            "fred_series_notes_not_found",
+            statement="No copyright, citation or source line was found in the FRED CBBTCUSD series page text",
+            status=status,
+        )
+
+
+def part_fred() -> int:
+    try:
+        coinmetrics = recorder.load_evidence("coinmetrics", root=EVIDENCE_ROOT)
+        definition = coinmetrics[("coinmetrics", "fact", "priceusd_definition")]["value_as_published"]
+        daily = loader.load_bitcoin_daily(FIXTURES_ROOT, "priceusd_btc_1d")
+        with make_recorder("fred") as rec:
+            graph = fetch_checked(
+                rec, "fred", "fredgraph_cbbtcusd", FRED_GRAPH_URL, "csv",
+                withhold_body=True, withheld_reason=FRED_WITHHELD_REASON,
+            )
+            if graph.status != 200:
+                print(f"SELF-CHECK FAILED: HTTP status {graph.status} for fredgraph_cbbtcusd")
+                return 1
+            levels, fallbacks = loader.fred_month_end_values(graph.body.decode("utf-8-sig"), "CBBTCUSD")
+            fred_returns = loader.log_returns_from_levels(levels)
+            documented = compare_monthly(loader.bitcoin_month_end_log_returns(daily), fred_returns)
+            alternative = compare_monthly(loader.bitcoin_month_end_log_returns(daily, shift_days=-1), fred_returns)
+            verdict = "within tolerance" if within_tolerance(documented) else "outside tolerance"
+            rec.fact(
+                "cbbtcusd_cross_check",
+                statement=(
+                    "Month-end log returns of Coin Metrics PriceUSD against FRED CBBTCUSD on their common months: "
+                    "summary statistics only, no price level; the FRED body is not stored"
+                ),
+                convention_documented=(
+                    "PriceUSD value stamped on the last calendar day of the month; Coin Metrics definition: " + definition
+                ),
+                fallback_days=fallbacks,
+                alternative_convention={
+                    "description": "PriceUSD value stamped on the first day of the next month",
+                    **alternative,
+                },
+                tolerance=TOLERANCE,
+                tolerance_reason=TOLERANCE_REASON,
+                verdict=verdict,
+                **documented,
+            )
+            print(
+                f"cbbtcusd_cross_check: n {documented['n_months']} {documented['first_month']} to {documented['last_month']} "
+                f"corr {documented['corr']:.4f} max_abs_diff {documented['max_abs_diff']:.4f} "
+                f"median_abs_diff {documented['median_abs_diff']:.4f} fallback months {fallbacks} -> {verdict}"
+            )
+            print(
+                f"largest difference in month {documented['max_abs_diff_month']}; months over 0.02: "
+                f"{documented['n_months_diff_over_0_02']}; months over 0.05: {documented['n_months_diff_over_0_05']}"
+            )
+            print(
+                f"alternative (next-month first day): corr {alternative['corr']:.4f} "
+                f"max_abs_diff {alternative['max_abs_diff']:.4f} median_abs_diff {alternative['median_abs_diff']:.4f}"
+            )
+            series = fetch_checked(
+                rec, "fred", "fred_series_cbbtcusd", FRED_SERIES_URL, "html",
+                withhold_body=True, withheld_reason=FRED_WITHHELD_REASON,
+            )
+            record_series_page_notes(rec, series.body, series.status)
+            if verdict != "within tolerance":
+                print("STOP: the Coin Metrics month-end convention is outside tolerance against CBBTCUSD")
+                return 2
+    except recorder.HostDenied as exc:
+        return _denied(exc)
+    except Stop as exc:
+        print(exc)
+        return exc.code
+    except (ValueError, KeyError) as exc:
+        print(f"SELF-CHECK FAILED: {type(exc).__name__}: {exc}")
+        return 1
+    return 0
+
+
 # -- descriptive checks of the returns files (no network, no index, D-10) --------------------------------
 
 
@@ -705,10 +860,8 @@ def main(argv=None) -> int:
         "french": part_french,
         "coinmetrics": part_coinmetrics,
         "describe": part_describe,
+        "fred": part_fred,
     }
-    if args.part not in runners:
-        print(f"part {args.part!r} is added by a later task")
-        return 2
     return runners[args.part]()
 
 

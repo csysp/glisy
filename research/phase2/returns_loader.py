@@ -265,6 +265,70 @@ def _previous_month(month: str) -> str:
     return f"{year - 1}-12" if number == 1 else f"{year}-{number - 1:02d}"
 
 
+def log_returns_from_levels(levels: typing.Mapping[str, float]) -> dict[str, float]:
+    """``ln(L_m / L_{m-1})`` for every month whose previous month is also present."""
+    out: dict[str, float] = {}
+    for month in sorted(levels):
+        previous = _previous_month(month)
+        if previous in levels:
+            if levels[month] <= 0.0 or levels[previous] <= 0.0:
+                raise ValueError(f"non-positive level around {month}")
+            out[month] = math.log(levels[month] / levels[previous])
+    return out
+
+
+# -- FRED fredgraph.csv: month-end values for the private cross-check -----------------------------------
+
+
+def fred_month_end_values(text: str, series_id: str) -> tuple[dict[str, float], int]:
+    """``(value by month, fallbacks)``: the value on the last calendar day of each complete month.
+
+    The header must be ``observation_date,<series_id>``; ``.`` and an empty cell are missing.
+    A month whose last day has no value falls back to the last earlier non-missing day of the
+    same month and is counted once in ``fallbacks``; a month with no value at all raises. A month
+    whose last calendar day is after the last observation is incomplete and left out, and months
+    before the first observation are not reported. The values are used in memory only.
+    """
+    reader = csv.reader(io.StringIO(text.lstrip("﻿")))
+    header = next(reader, None)
+    if header is None or [h.strip() for h in header] != ["observation_date", series_id]:
+        raise ValueError(f"unexpected header, expected observation_date,{series_id}")
+    values: dict[str, float] = {}
+    for row in reader:
+        if not row:
+            continue
+        if len(row) != 2:
+            raise ValueError("row without exactly two fields")
+        day, cell = row[0].strip(), row[1].strip()
+        dt.date.fromisoformat(day)
+        if cell in ("", "."):
+            continue
+        if not _NUMBER_RE.match(cell):
+            raise ValueError(f"{day}: non-numeric cell")
+        values[day] = float(cell)
+    if not values:
+        raise ValueError("no observations")
+    last = dt.date.fromisoformat(max(values))
+    first = dt.date.fromisoformat(min(values))
+    out: dict[str, float] = {}
+    fallbacks = 0
+    year, month = first.year, first.month
+    while (year, month) <= (last.year, last.month):
+        end = _last_day_of_month(year, month)
+        if end <= last:
+            key = f"{year}-{month:02d}"
+            day = end
+            while day.month == month and day.isoformat() not in values:
+                day -= dt.timedelta(days=1)
+            if day.month != month:
+                raise ValueError(f"no value in month {key}")
+            if day != end:
+                fallbacks += 1
+            out[key] = values[day.isoformat()]
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return out, fallbacks
+
+
 # -- descriptive helpers (returns files only, D-10) -----------------------------------------------------
 
 

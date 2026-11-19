@@ -66,6 +66,9 @@ CROSS_CHECK_KEYS = {
     "corr",
     "max_abs_diff",
     "median_abs_diff",
+    "max_abs_diff_month",
+    "n_months_diff_over_0_02",
+    "n_months_diff_over_0_05",
     "fallback_days",
     "alternative_convention",
     "tolerance",
@@ -274,7 +277,7 @@ def test_the_cross_check_fact_holds_statistics_and_no_price_level(repo_root):
     def numbers(node):
         if isinstance(node, dict):
             for key, value in node.items():
-                if key not in ("n_months", "fallback_days"):
+                if not (key.startswith("n_months") or key == "fallback_days"):  # counts, not statistics
                     yield from numbers(value)
         elif isinstance(node, (int, float)) and not isinstance(node, bool):
             yield node
