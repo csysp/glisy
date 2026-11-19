@@ -61,7 +61,9 @@ def _split(text: str):
     if len(matches) != 1:
         return None
     match = HEADING.search(text)
-    return text[: match.start()], text[match.end() :]
+    block = text[match.end() :]
+    nxt = re.search(r"^## ", block, re.MULTILINE)
+    return text[: match.start()], block[: nxt.start()] if nxt else block
 
 
 def _rows(block: str) -> list[tuple[str, list[str]]]:
