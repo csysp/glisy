@@ -455,7 +455,7 @@ def test_the_document_states_what_it_must_and_nothing_it_must_not():
     ):
         assert phrase in text, phrase
     lowered = text.lower()
-    assert "no relationship" not in lowered
+    assert bvd.power_rules.BANNED_PHRASE not in lowered
     assert "forecasting power" not in lowered
 
 
