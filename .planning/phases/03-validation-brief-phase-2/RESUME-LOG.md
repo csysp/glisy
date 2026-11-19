@@ -15,3 +15,8 @@ Hand-over between Claude sessions, newest last.
 - Next: wave 2 (03-02 scaffold B, 03-03 alignment, 03-04 data pull, 03-05 engine), then 03-06 protocol and hash, 03-07 panel, 03-08 to 03-10 results, 03-11 document, 03-12 decisions and the G3 checkpoint.
 
 (Where this session left off is updated at the end of each wave.)
+
+## Wave 2 (plans 03-02..03-05) merged 2026-11-19
+- Merged all four; fast suite 1,260 passed (8 deselected), scrub 996 files 0 hits, freeze --check 0 differences, no src/gli, frozen paths diff empty.
+- Open for owner (carry to G3, not decided): (1) Coin Metrics terms page redirects to talos.com (not an allowed host), so credit/licence wording unverified; (2) CBBTCUSD cross-check max abs diff 0.0534 vs 0.05 pre-registered limit (only 2015-01 exceeds; corr 0.9983, median 0.0023); tolerance NOT loosened; (3) French licence unverified; (4) evidence-bar threshold is oos_alpha/number of survivors (not full Holm) per 03-05; (5) design-sim minimum detectable correlation 0.30 vs research 0.37, cite design_sims.json.
+- Plan 03-06 must pin SHA-256 of alignment.py, inference.py, power_rules.py, design_sims.json, returns_loader.py at its own time.
