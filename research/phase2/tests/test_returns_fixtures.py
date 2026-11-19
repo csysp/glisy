@@ -228,3 +228,85 @@ def test_returns_root_holds_only_family_directories_and_the_readme(repo_root):
         return
     strays = [p.name for p in root.iterdir() if p.is_file() and p.name != "README.md"]
     assert not strays, f"files outside a family directory: {strays}"
+
+
+# -- the copyrighted FRED series: sidecar only, statistics only (K37, D-01) -----------------------------
+
+REQUIRED_CROSS_CHECK_KEYS = {
+    "n_months",
+    "first_month",
+    "last_month",
+    "corr",
+    "max_abs_diff",
+    "median_abs_diff",
+    "fallback_days",
+    "alternative_convention",
+    "tolerance",
+    "verdict",
+}
+
+
+def test_every_cbbtcusd_sidecar_is_withheld_with_a_reason_and_has_no_body_file(repo_root):
+    seen = 0
+    for family in _families(repo_root):
+        for sidecar_path in _sidecars(repo_root, family):
+            meta = _load(sidecar_path)
+            if "cbbtcusd" not in meta["url"].lower():
+                continue
+            seen += 1
+            assert meta["body_withheld"] is True, f"{sidecar_path.name}: body must be withheld"
+            assert meta["withheld_reason"], f"{sidecar_path.name}: no withheld_reason"
+            assert not _body_path(sidecar_path, meta).exists(), f"{sidecar_path.name}: a body file exists"
+    if "fred" in _families(repo_root):
+        assert seen >= 1, "the fred family holds no CBBTCUSD sidecar"
+
+
+def test_the_cross_check_fact_holds_statistics_and_no_price_level(repo_root):
+    if "fred" not in _families(repo_root):
+        return
+    fact = _latest(repo_root).get(("fred", "fact", "cbbtcusd_cross_check"))
+    assert fact is not None, "fact cbbtcusd_cross_check is missing"
+    assert REQUIRED_CROSS_CHECK_KEYS <= set(fact), f"missing {sorted(REQUIRED_CROSS_CHECK_KEYS - set(fact))}"
+    assert set(fact) <= CROSS_CHECK_KEYS, f"unexpected fields {sorted(set(fact) - CROSS_CHECK_KEYS)}"
+    assert fact["fixture"] is None and fact["value_as_published"] is None
+    assert fact["verdict"] in ("within tolerance", "outside tolerance")
+
+    def numbers(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key not in ("n_months", "fallback_days"):
+                    yield from numbers(value)
+        elif isinstance(node, (int, float)) and not isinstance(node, bool):
+            yield node
+
+    # month-to-month log-return statistics are small; a Bitcoin price level since 2014 is not
+    assert all(abs(x) <= 10 for x in numbers(fact)), "a field looks like a price level"
+
+
+# -- the Sources and modifications text (K29, D-03, D-11) --------------------------------------------------
+
+SOURCES_FILE = ("research", "phase2", "sources_and_modifications.md")
+
+
+def test_sources_text_carries_the_wording_actually_seen(repo_root):
+    path = repo_root.joinpath(*SOURCES_FILE)
+    assert path.is_file(), "research/phase2/sources_and_modifications.md is missing"
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith("## Sources and modifications")
+    latest = _latest(repo_root)
+    footer = latest[("french", "fact", "french_footer")]["value_as_published"]
+    assert footer in text, "the French footer wording is not quoted verbatim"
+    credit = latest.get(("coinmetrics", "fact", "coinmetrics_credit"))
+    if credit is not None:
+        assert credit["value_as_published"] in text, "the Coin Metrics credit wording is not quoted verbatim"
+    else:
+        assert ("coinmetrics", "fact", "coinmetrics_credit_not_found") in latest
+        assert "credit and licence wording was not found" in text
+    for phrase in (
+        "Federal Reserve Bank of St. Louis",
+        "stand-in for the S&P 500",
+        "modified information",
+        "current vintage",
+        "licence is recorded as unverified",
+    ):
+        assert phrase in text, f"sources text lacks {phrase!r}"

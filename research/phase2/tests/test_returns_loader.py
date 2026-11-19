@@ -287,3 +287,32 @@ def test_load_targets_returns_all_seven_series_without_a_gap_from_2013_or_earlie
         for earlier, later in zip(months, months[1:]):
             assert later == rl._next_month(earlier), f"{target}: gap between {earlier} and {later}"
         assert all(math.isfinite(v) for v in values.values()), target
+
+
+# -- FRED fredgraph month-end values (private cross-check only) -----------------------------------------
+
+FRED = (
+    "observation_date,CBBTCUSD\n"
+    "2020-01-30,100\n"
+    "2020-01-31,.\n"
+    "2020-02-28,200.5\n"
+    "2020-02-29,210\n"
+    "2020-03-01,300\n"
+)
+
+
+def test_fred_month_end_values_use_the_last_day_and_fall_back_to_the_last_earlier_value():
+    values, fallbacks = rl.fred_month_end_values(FRED, "CBBTCUSD")
+    # January 31 is missing, so January 30 stands in (one fallback); March is incomplete
+    assert values == {"2020-01": 100.0, "2020-02": 210.0}
+    assert fallbacks == 1
+
+
+def test_fred_month_end_values_refuse_another_header_a_bad_cell_and_an_empty_month():
+    with pytest.raises(ValueError, match="header"):
+        rl.fred_month_end_values(FRED.replace("CBBTCUSD", "OTHER"), "CBBTCUSD")
+    with pytest.raises(ValueError, match="non-numeric"):
+        rl.fred_month_end_values(FRED.replace("210", "=1+1"), "CBBTCUSD")
+    empty_month = "observation_date,CBBTCUSD\n2020-01-30,100\n2020-02-28,.\n2020-02-29,.\n2020-03-31,5\n"
+    with pytest.raises(ValueError, match="2020-02"):
+        rl.fred_month_end_values(empty_month, "CBBTCUSD")
