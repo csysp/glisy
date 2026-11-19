@@ -12,7 +12,9 @@ Research tooling for brief phase 2, not the ``gli`` package (K36).
 
 from __future__ import annotations
 
+import hashlib
 import json
+import tomllib
 
 import power_rules
 import pytest
@@ -81,3 +83,76 @@ def test_every_label_is_a_pre_registered_label_and_the_banned_phrase_never_appea
 def test_the_robustness_results_hold_no_evidence_bar_key(repo_root):
     data = _load(repo_root, ROBUSTNESS)
     assert "evidence_bar" not in set(_all_keys(data))
+
+
+# ---- sensitivities (Task 2) ---------------------------------------------------------------------
+
+PROTOCOL = "research/phase2/protocol.toml"
+FREEZE = "research/phase2/inputs/returns_freeze.json"
+BITCOIN_FIXTURE = "tests/fixtures_returns/coinmetrics/priceusd_btc_1d.json"
+ROLE_WORDS = ("reported", "never deciding")
+
+
+def _protocol(repo_root):
+    return tomllib.loads((repo_root / PROTOCOL).read_text(encoding="utf-8"))
+
+
+def _is_family_p_result(outcome, split):
+    return outcome["family"] == "P" and outcome["split"] == split and outcome["n_cells"] == 28 and len(outcome["cells"]) == 28
+
+
+def test_the_unpurged_in_sample_split_is_family_p_with_28_cells_and_a_role(robustness):
+    outcome = robustness["unpurged_in_sample"]
+    assert _is_family_p_result(outcome, "in_sample_unpurged")
+    assert all(word in outcome["role"] for word in ROLE_WORDS)
+    assert {c["n"] for c in outcome["cells"]} == {60}  # every print up to the in-sample end, windows may reach into 2019
+
+
+def test_the_block_sensitivity_runs_blocks_3_and_12_with_the_protocols_resamples_and_seed(repo_root, robustness):
+    protocol = _protocol(repo_root)
+    sensitivity = robustness["block_sensitivity"]
+    assert set(sensitivity) == {"3", "12"}
+    assert [int(b) for b in protocol["sensitivities"]["blocks"]] == [3, 12]
+    for block, by_split in sensitivity.items():
+        assert set(by_split) == {"in_sample_purged", "full"}
+        for split, outcome in by_split.items():
+            assert _is_family_p_result(outcome, split)
+            assert outcome["block"] == int(block)
+            assert outcome["resamples"] == int(protocol["null"]["resamples"])
+            assert outcome["seed"] == int(protocol["null"]["seed"])
+            assert all(word in outcome["role"] for word in ROLE_WORDS)
+
+
+def test_the_bitcoin_shift_holds_the_four_bitcoin_cells_per_split_and_its_fixture_hash_equals_the_freeze(repo_root, robustness):
+    shift = robustness["bitcoin_shift"]
+    freeze = json.loads((repo_root / FREEZE).read_text(encoding="utf-8"))
+    entry = next(f for f in freeze["files"] if f["fixture"] == "coinmetrics/priceusd_btc_1d.json")
+    actual = hashlib.sha256((repo_root / BITCOIN_FIXTURE).read_bytes()).hexdigest()
+    assert shift["daily_fixture_sha256"] == entry["sha256"] == actual
+    assert shift["hash_matches"] is True and shift["shift_days"] == _protocol(repo_root)["sensitivities"]["bitcoin_shift_days"]
+    for split in ("full", "out_of_sample"):
+        outcome = shift[split]
+        assert outcome["split"] == split and outcome["family"] == "P"
+        assert [(c["target"], c["h"]) for c in outcome["cells"]] == [("btc_coinmetrics", h) for h in (1, 3, 6, 12)]
+        assert all(c["lag"] == 0 and c["predictor"] == "level" and "spearman" in c for c in outcome["cells"])
+        assert all(word in outcome["role"] for word in ROLE_WORDS)
+
+
+def test_a_shifted_bitcoin_cell_has_the_same_prints_as_its_unshifted_reference_and_a_different_r(robustness):
+    shift, reference = robustness["bitcoin_shift"], robustness["bitcoin_shift_reference"]
+    for split in ("full", "out_of_sample"):
+        for moved, plain in zip(shift[split]["cells"], reference[split]["cells"]):
+            assert (moved["cell_id"], moved["n"], moved["first_print"], moved["last_print"]) == (
+                plain["cell_id"],
+                plain["n"],
+                plain["first_print"],
+                plain["last_print"],
+            )
+            assert moved["r"] != plain["r"]
+
+
+def test_every_sensitivity_carries_a_role_and_no_result_is_a_verdict(repo_root, robustness):
+    data = _load(repo_root, ROBUSTNESS)
+    assert not {"evidence_bar", "passing", "met", "kept_sign"} & set(_all_keys(data))
+    assert "role" in robustness["unpurged_in_sample"]
+    assert all("role" in o for by_split in robustness["block_sensitivity"].values() for o in by_split.values())
