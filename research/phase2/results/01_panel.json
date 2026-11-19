@@ -1,0 +1,1275 @@
+{
+  "freeze_sha256": "011ea1ecd4f3d951b068ebc981c5aa7d91938cad553812fd479fd30b348ffe19",
+  "methodology_sha256": "829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c",
+  "notebook": "01_panel",
+  "protocol_sha256": "3a69019e4afe02d1231d4dd709d48481351ee70a9b18ecfcca0a4e8243b6d1be",
+  "values": {
+    "cbbtcusd_cross_check": {
+      "cell": "c06",
+      "value": {
+        "alternative_convention": {
+          "corr": 0.9819360486625538,
+          "description": "PriceUSD value stamped on the first day of the next month",
+          "first_month": "2015-01",
+          "last_month": "2026-10",
+          "max_abs_diff": 0.16896912482648085,
+          "max_abs_diff_month": "2018-02",
+          "median_abs_diff": 0.016988843195890536,
+          "n_months": 142,
+          "n_months_diff_over_0_02": 63,
+          "n_months_diff_over_0_05": 19
+        },
+        "convention_documented": "PriceUSD value stamped on the last calendar day of the month; Coin Metrics definition: The fixed closing price of the asset as of 00:00 UTC the following day (i.e., midnight UTC of the current day) denominated in USD.",
+        "corr": 0.998320956474447,
+        "encoding": "utf-8",
+        "fallback_days": 1,
+        "family": "fred",
+        "first_month": "2015-01",
+        "fixture": null,
+        "kind": "fact",
+        "last_month": "2026-10",
+        "max_abs_diff": 0.053426813797012807,
+        "max_abs_diff_month": "2015-01",
+        "median_abs_diff": 0.0022998741754474625,
+        "n_months": 142,
+        "n_months_diff_over_0_02": 14,
+        "n_months_diff_over_0_05": 1,
+        "name": "cbbtcusd_cross_check",
+        "recorded_utc": "2026-11-19T01:36:38Z",
+        "statement": "Month-end log returns of Coin Metrics PriceUSD against FRED CBBTCUSD on their common months: summary statistics only, no price level; the FRED body is not stored",
+        "tolerance": {
+          "corr_min": 0.99,
+          "max_abs_diff_max": 0.05,
+          "median_abs_diff_max": 0.01
+        },
+        "tolerance_reason": "The research suggested a 0.02 maximum, but a Coinbase 5 PM Pacific stamp and a midnight UTC stamp can differ by up to an hour at each month end, which alone moves a monthly return by about one percent in volatile months; a one-day misalignment shows as a correlation near 0.97 and differences near 0.1, which this tolerance still catches",
+        "value_as_published": null,
+        "verdict": "outside tolerance"
+      }
+    },
+    "cell_counts": {
+      "cell": "c04",
+      "value": {
+        "P": {
+          "before_distortion": {
+            "h1": {
+              "l0": {
+                "level": 74
+              }
+            },
+            "h12": {
+              "l0": {
+                "level": 74
+              }
+            },
+            "h3": {
+              "l0": {
+                "level": 74
+              }
+            },
+            "h6": {
+              "l0": {
+                "level": 74
+              }
+            }
+          },
+          "from_distortion": {
+            "h1": {
+              "l0": {
+                "level": 77
+              }
+            },
+            "h12": {
+              "l0": {
+                "level": 66
+              }
+            },
+            "h3": {
+              "l0": {
+                "level": 75
+              }
+            },
+            "h6": {
+              "l0": {
+                "level": 72
+              }
+            }
+          },
+          "full": {
+            "h1": {
+              "l0": {
+                "level": 151
+              }
+            },
+            "h12": {
+              "l0": {
+                "level": 140
+              }
+            },
+            "h3": {
+              "l0": {
+                "level": 149
+              }
+            },
+            "h6": {
+              "l0": {
+                "level": 146
+              }
+            }
+          },
+          "full_ex_distortion": {
+            "h1": {
+              "l0": {
+                "level": 117
+              }
+            },
+            "h12": {
+              "l0": {
+                "level": 106
+              }
+            },
+            "h3": {
+              "l0": {
+                "level": 115
+              }
+            },
+            "h6": {
+              "l0": {
+                "level": 112
+              }
+            }
+          },
+          "in_sample_purged": {
+            "h1": {
+              "l0": {
+                "level": 58
+              }
+            },
+            "h12": {
+              "l0": {
+                "level": 47
+              }
+            },
+            "h3": {
+              "l0": {
+                "level": 56
+              }
+            },
+            "h6": {
+              "l0": {
+                "level": 53
+              }
+            }
+          },
+          "in_sample_unpurged": {
+            "h1": {
+              "l0": {
+                "level": 60
+              }
+            },
+            "h12": {
+              "l0": {
+                "level": 60
+              }
+            },
+            "h3": {
+              "l0": {
+                "level": 60
+              }
+            },
+            "h6": {
+              "l0": {
+                "level": 60
+              }
+            }
+          },
+          "out_of_sample": {
+            "h1": {
+              "l0": {
+                "level": 91
+              }
+            },
+            "h12": {
+              "l0": {
+                "level": 80
+              }
+            },
+            "h3": {
+              "l0": {
+                "level": 89
+              }
+            },
+            "h6": {
+              "l0": {
+                "level": 86
+              }
+            }
+          },
+          "out_of_sample_ex_distortion": {
+            "h1": {
+              "l0": {
+                "level": 57
+              }
+            },
+            "h12": {
+              "l0": {
+                "level": 46
+              }
+            },
+            "h3": {
+              "l0": {
+                "level": 55
+              }
+            },
+            "h6": {
+              "l0": {
+                "level": 52
+              }
+            }
+          }
+        },
+        "S1": {
+          "full": {
+            "h1": {
+              "l0": {
+                "d1": 150,
+                "d3": 148,
+                "d6": 145
+              }
+            },
+            "h12": {
+              "l0": {
+                "d1": 139,
+                "d3": 137,
+                "d6": 134
+              }
+            },
+            "h3": {
+              "l0": {
+                "d1": 148,
+                "d3": 146,
+                "d6": 143
+              }
+            },
+            "h6": {
+              "l0": {
+                "d1": 145,
+                "d3": 143,
+                "d6": 140
+              }
+            }
+          },
+          "in_sample_purged": {
+            "h1": {
+              "l0": {
+                "d1": 57,
+                "d3": 55,
+                "d6": 52
+              }
+            },
+            "h12": {
+              "l0": {
+                "d1": 46,
+                "d3": 44,
+                "d6": 41
+              }
+            },
+            "h3": {
+              "l0": {
+                "d1": 55,
+                "d3": 53,
+                "d6": 50
+              }
+            },
+            "h6": {
+              "l0": {
+                "d1": 52,
+                "d3": 50,
+                "d6": 47
+              }
+            }
+          },
+          "out_of_sample": {
+            "h1": {
+              "l0": {
+                "d1": 91,
+                "d3": 91,
+                "d6": 91
+              }
+            },
+            "h12": {
+              "l0": {
+                "d1": 80,
+                "d3": 80,
+                "d6": 80
+              }
+            },
+            "h3": {
+              "l0": {
+                "d1": 89,
+                "d3": 89,
+                "d6": 89
+              }
+            },
+            "h6": {
+              "l0": {
+                "d1": 86,
+                "d3": 86,
+                "d6": 86
+              }
+            }
+          }
+        },
+        "S2": {
+          "full": {
+            "h1": {
+              "l1": {
+                "d1": 149,
+                "d3": 147,
+                "d6": 144,
+                "level": 150
+              },
+              "l2": {
+                "d1": 148,
+                "d3": 146,
+                "d6": 143,
+                "level": 149
+              },
+              "l3": {
+                "d1": 147,
+                "d3": 145,
+                "d6": 142,
+                "level": 148
+              },
+              "l4": {
+                "d1": 146,
+                "d3": 144,
+                "d6": 141,
+                "level": 147
+              },
+              "l5": {
+                "d1": 145,
+                "d3": 143,
+                "d6": 140,
+                "level": 146
+              },
+              "l6": {
+                "d1": 144,
+                "d3": 142,
+                "d6": 139,
+                "level": 145
+              }
+            },
+            "h12": {
+              "l1": {
+                "d1": 138,
+                "d3": 136,
+                "d6": 133,
+                "level": 139
+              },
+              "l2": {
+                "d1": 137,
+                "d3": 135,
+                "d6": 132,
+                "level": 138
+              },
+              "l3": {
+                "d1": 136,
+                "d3": 134,
+                "d6": 131,
+                "level": 137
+              },
+              "l4": {
+                "d1": 135,
+                "d3": 133,
+                "d6": 130,
+                "level": 136
+              },
+              "l5": {
+                "d1": 134,
+                "d3": 132,
+                "d6": 129,
+                "level": 135
+              },
+              "l6": {
+                "d1": 133,
+                "d3": 131,
+                "d6": 128,
+                "level": 134
+              }
+            },
+            "h3": {
+              "l1": {
+                "d1": 147,
+                "d3": 145,
+                "d6": 142,
+                "level": 148
+              },
+              "l2": {
+                "d1": 146,
+                "d3": 144,
+                "d6": 141,
+                "level": 147
+              },
+              "l3": {
+                "d1": 145,
+                "d3": 143,
+                "d6": 140,
+                "level": 146
+              },
+              "l4": {
+                "d1": 144,
+                "d3": 142,
+                "d6": 139,
+                "level": 145
+              },
+              "l5": {
+                "d1": 143,
+                "d3": 141,
+                "d6": 138,
+                "level": 144
+              },
+              "l6": {
+                "d1": 142,
+                "d3": 140,
+                "d6": 137,
+                "level": 143
+              }
+            },
+            "h6": {
+              "l1": {
+                "d1": 144,
+                "d3": 142,
+                "d6": 139,
+                "level": 145
+              },
+              "l2": {
+                "d1": 143,
+                "d3": 141,
+                "d6": 138,
+                "level": 144
+              },
+              "l3": {
+                "d1": 142,
+                "d3": 140,
+                "d6": 137,
+                "level": 143
+              },
+              "l4": {
+                "d1": 141,
+                "d3": 139,
+                "d6": 136,
+                "level": 142
+              },
+              "l5": {
+                "d1": 140,
+                "d3": 138,
+                "d6": 135,
+                "level": 141
+              },
+              "l6": {
+                "d1": 139,
+                "d3": 137,
+                "d6": 134,
+                "level": 140
+              }
+            }
+          },
+          "in_sample_purged": {
+            "h1": {
+              "l1": {
+                "d1": 56,
+                "d3": 54,
+                "d6": 51,
+                "level": 57
+              },
+              "l2": {
+                "d1": 55,
+                "d3": 53,
+                "d6": 50,
+                "level": 56
+              },
+              "l3": {
+                "d1": 54,
+                "d3": 52,
+                "d6": 49,
+                "level": 55
+              },
+              "l4": {
+                "d1": 53,
+                "d3": 51,
+                "d6": 48,
+                "level": 54
+              },
+              "l5": {
+                "d1": 52,
+                "d3": 50,
+                "d6": 47,
+                "level": 53
+              },
+              "l6": {
+                "d1": 51,
+                "d3": 49,
+                "d6": 46,
+                "level": 52
+              }
+            },
+            "h12": {
+              "l1": {
+                "d1": 45,
+                "d3": 43,
+                "d6": 40,
+                "level": 46
+              },
+              "l2": {
+                "d1": 44,
+                "d3": 42,
+                "d6": 39,
+                "level": 45
+              },
+              "l3": {
+                "d1": 43,
+                "d3": 41,
+                "d6": 38,
+                "level": 44
+              },
+              "l4": {
+                "d1": 42,
+                "d3": 40,
+                "d6": 37,
+                "level": 43
+              },
+              "l5": {
+                "d1": 41,
+                "d3": 39,
+                "d6": 36,
+                "level": 42
+              },
+              "l6": {
+                "d1": 40,
+                "d3": 38,
+                "d6": 35,
+                "level": 41
+              }
+            },
+            "h3": {
+              "l1": {
+                "d1": 54,
+                "d3": 52,
+                "d6": 49,
+                "level": 55
+              },
+              "l2": {
+                "d1": 53,
+                "d3": 51,
+                "d6": 48,
+                "level": 54
+              },
+              "l3": {
+                "d1": 52,
+                "d3": 50,
+                "d6": 47,
+                "level": 53
+              },
+              "l4": {
+                "d1": 51,
+                "d3": 49,
+                "d6": 46,
+                "level": 52
+              },
+              "l5": {
+                "d1": 50,
+                "d3": 48,
+                "d6": 45,
+                "level": 51
+              },
+              "l6": {
+                "d1": 49,
+                "d3": 47,
+                "d6": 44,
+                "level": 50
+              }
+            },
+            "h6": {
+              "l1": {
+                "d1": 51,
+                "d3": 49,
+                "d6": 46,
+                "level": 52
+              },
+              "l2": {
+                "d1": 50,
+                "d3": 48,
+                "d6": 45,
+                "level": 51
+              },
+              "l3": {
+                "d1": 49,
+                "d3": 47,
+                "d6": 44,
+                "level": 50
+              },
+              "l4": {
+                "d1": 48,
+                "d3": 46,
+                "d6": 43,
+                "level": 49
+              },
+              "l5": {
+                "d1": 47,
+                "d3": 45,
+                "d6": 42,
+                "level": 48
+              },
+              "l6": {
+                "d1": 46,
+                "d3": 44,
+                "d6": 41,
+                "level": 47
+              }
+            }
+          },
+          "out_of_sample": {
+            "h1": {
+              "l1": {
+                "d1": 90,
+                "d3": 90,
+                "d6": 90,
+                "level": 90
+              },
+              "l2": {
+                "d1": 89,
+                "d3": 89,
+                "d6": 89,
+                "level": 89
+              },
+              "l3": {
+                "d1": 88,
+                "d3": 88,
+                "d6": 88,
+                "level": 88
+              },
+              "l4": {
+                "d1": 87,
+                "d3": 87,
+                "d6": 87,
+                "level": 87
+              },
+              "l5": {
+                "d1": 86,
+                "d3": 86,
+                "d6": 86,
+                "level": 86
+              },
+              "l6": {
+                "d1": 85,
+                "d3": 85,
+                "d6": 85,
+                "level": 85
+              }
+            },
+            "h12": {
+              "l1": {
+                "d1": 79,
+                "d3": 79,
+                "d6": 79,
+                "level": 79
+              },
+              "l2": {
+                "d1": 78,
+                "d3": 78,
+                "d6": 78,
+                "level": 78
+              },
+              "l3": {
+                "d1": 77,
+                "d3": 77,
+                "d6": 77,
+                "level": 77
+              },
+              "l4": {
+                "d1": 76,
+                "d3": 76,
+                "d6": 76,
+                "level": 76
+              },
+              "l5": {
+                "d1": 75,
+                "d3": 75,
+                "d6": 75,
+                "level": 75
+              },
+              "l6": {
+                "d1": 74,
+                "d3": 74,
+                "d6": 74,
+                "level": 74
+              }
+            },
+            "h3": {
+              "l1": {
+                "d1": 88,
+                "d3": 88,
+                "d6": 88,
+                "level": 88
+              },
+              "l2": {
+                "d1": 87,
+                "d3": 87,
+                "d6": 87,
+                "level": 87
+              },
+              "l3": {
+                "d1": 86,
+                "d3": 86,
+                "d6": 86,
+                "level": 86
+              },
+              "l4": {
+                "d1": 85,
+                "d3": 85,
+                "d6": 85,
+                "level": 85
+              },
+              "l5": {
+                "d1": 84,
+                "d3": 84,
+                "d6": 84,
+                "level": 84
+              },
+              "l6": {
+                "d1": 83,
+                "d3": 83,
+                "d6": 83,
+                "level": 83
+              }
+            },
+            "h6": {
+              "l1": {
+                "d1": 85,
+                "d3": 85,
+                "d6": 85,
+                "level": 85
+              },
+              "l2": {
+                "d1": 84,
+                "d3": 84,
+                "d6": 84,
+                "level": 84
+              },
+              "l3": {
+                "d1": 83,
+                "d3": 83,
+                "d6": 83,
+                "level": 83
+              },
+              "l4": {
+                "d1": 82,
+                "d3": 82,
+                "d6": 82,
+                "level": 82
+              },
+              "l5": {
+                "d1": 81,
+                "d3": 81,
+                "d6": 81,
+                "level": 81
+              },
+              "l6": {
+                "d1": 80,
+                "d3": 80,
+                "d6": 80,
+                "level": 80
+              }
+            }
+          }
+        }
+      }
+    },
+    "cell_totals": {
+      "cell": "c04",
+      "value": {
+        "P": {
+          "before_distortion": 28,
+          "from_distortion": 28,
+          "full": 28,
+          "full_ex_distortion": 28,
+          "in_sample_purged": 28,
+          "in_sample_unpurged": 28,
+          "out_of_sample": 28,
+          "out_of_sample_ex_distortion": 28
+        },
+        "S1": {
+          "full": 84,
+          "in_sample_purged": 84,
+          "out_of_sample": 84
+        },
+        "S2": {
+          "full": 672,
+          "in_sample_purged": 672,
+          "out_of_sample": 672
+        }
+      }
+    },
+    "download_date": {
+      "cell": "c02",
+      "value": "2026-11-19"
+    },
+    "end_month": {
+      "cell": "c02",
+      "value": "2026-09"
+    },
+    "first_admissible_return_month_rule": {
+      "cell": "c03",
+      "value": "M+2"
+    },
+    "first_preliminary_date": {
+      "cell": "c03",
+      "value": "2014-02-27"
+    },
+    "first_print": {
+      "cell": "c02",
+      "value": "2014-01"
+    },
+    "freeze_facts": {
+      "cell": "c06",
+      "value": {
+        "downloaded_utc_first": "2026-11-19T01:28:06Z",
+        "downloaded_utc_last": "2026-11-19T01:32:52Z",
+        "end_month": "2026-09",
+        "end_month_rule": "E = the last month present in all seven target series at download; no later month is used",
+        "first_month": "2013-12",
+        "monthly_csv_sha256": "92f51318b877028409aab4eef1b5c476ba5ce92e13f71234b114c53e3be9c4e0",
+        "months": 154,
+        "n_series_files": 7
+      }
+    },
+    "last_preliminary_date": {
+      "cell": "c03",
+      "value": "2026-10-27"
+    },
+    "last_print": {
+      "cell": "c02",
+      "value": "2026-09"
+    },
+    "n_eff": {
+      "cell": "c05",
+      "value": {
+        "d1": {
+          "h1": {
+            "n": 150,
+            "n_eff": 150.0,
+            "ratio": 1.0
+          },
+          "h12": {
+            "n": 139,
+            "n_eff": 98.3999751222848,
+            "ratio": 0.7079134900883799
+          },
+          "h3": {
+            "n": 148,
+            "n_eff": 127.16910626364846,
+            "ratio": 0.8592507179976248
+          },
+          "h6": {
+            "n": 145,
+            "n_eff": 106.22671143735779,
+            "ratio": 0.7325980099128123
+          }
+        },
+        "d3": {
+          "h1": {
+            "n": 148,
+            "n_eff": 148.0,
+            "ratio": 1.0
+          },
+          "h12": {
+            "n": 137,
+            "n_eff": 40.05670633927713,
+            "ratio": 0.2923847178049425
+          },
+          "h3": {
+            "n": 146,
+            "n_eff": 63.19090855364928,
+            "ratio": 0.43281444214828274
+          },
+          "h6": {
+            "n": 143,
+            "n_eff": 46.720569713814925,
+            "ratio": 0.3267172707259785
+          }
+        },
+        "d6": {
+          "h1": {
+            "n": 145,
+            "n_eff": 145.0,
+            "ratio": 1.0
+          },
+          "h12": {
+            "n": 134,
+            "n_eff": 25.303242651515788,
+            "ratio": 0.1888301690411626
+          },
+          "h3": {
+            "n": 143,
+            "n_eff": 54.96411267616026,
+            "ratio": 0.384364424308813
+          },
+          "h6": {
+            "n": 140,
+            "n_eff": 33.745109105119205,
+            "ratio": 0.2410364936079943
+          }
+        },
+        "level": {
+          "h1": {
+            "n": 151,
+            "n_eff": 151.0,
+            "ratio": 1.0
+          },
+          "h12": {
+            "n": 140,
+            "n_eff": 16.15478503656013,
+            "ratio": 0.11539132168971522
+          },
+          "h3": {
+            "n": 149,
+            "n_eff": 52.384560918389106,
+            "ratio": 0.35157423435160473
+          },
+          "h6": {
+            "n": 146,
+            "n_eff": 27.873946086543455,
+            "ratio": 0.19091743894892776
+          }
+        }
+      }
+    },
+    "n_prints": {
+      "cell": "c02",
+      "value": 153
+    },
+    "n_return_months": {
+      "cell": "c02",
+      "value": 154
+    },
+    "predictor_acf": {
+      "cell": "c05",
+      "value": {
+        "d1": [
+          0.02245070417122629,
+          0.20080559961392175,
+          0.07379537746436632,
+          -0.05960018356150178,
+          0.07735353441524757,
+          -0.2222090677771672,
+          0.12585432995175524,
+          -0.021183247249844814,
+          0.03524227055929413,
+          0.11854378938927412,
+          -0.0623321572482156,
+          0.07727417148527149
+        ],
+        "d3": [
+          0.734911073618229,
+          0.4958662723891007,
+          0.1719501012248081,
+          0.025893432020339835,
+          -0.04340658202514268,
+          -0.10624107807680566,
+          -0.008593909259585005,
+          0.03788877866234436,
+          0.1013117642176286,
+          0.10198569938814026,
+          0.04832574218498115,
+          0.024502333991679868
+        ],
+        "d6": [
+          0.845638304614958,
+          0.7112697897959281,
+          0.514774431131759,
+          0.32116150715624747,
+          0.18633110754795537,
+          0.0266544001417322,
+          0.05025187955706833,
+          0.03456564058219896,
+          0.04909948068737557,
+          0.06133497464348241,
+          0.03386794893593614,
+          0.039421039708000316
+        ],
+        "level": [
+          0.941580999211985,
+          0.88336226142799,
+          0.8022300431086498,
+          0.7151083257493231,
+          0.6353377701571571,
+          0.5495930733955989,
+          0.49195286557533613,
+          0.426328729457505,
+          0.36856241984917565,
+          0.30759561867184465,
+          0.23414669382953032,
+          0.16726628065289414
+        ]
+      }
+    },
+    "preliminary_before_first_admissible_month": {
+      "cell": "c03",
+      "value": true
+    },
+    "preliminary_dates_all_27th": {
+      "cell": "c03",
+      "value": true
+    },
+    "priceusd_definition": {
+      "cell": "c06",
+      "value": {
+        "description_full": "The fixed closing price of the asset as of 00:00 UTC the following day (i.e., midnight UTC of the current day) denominated in USD. This price is generated by Coin Metrics' fixing/reference rate service. Real-time PriceUSD is the fixed closing price of the asset as of the timestamp set by the block's miner.",
+        "encoding": "utf-8",
+        "family": "coinmetrics",
+        "fixture": "tests/fixtures_returns/coinmetrics/priceusd_definition.json",
+        "kind": "fact",
+        "name": "priceusd_definition",
+        "recorded_utc": "2026-11-19T01:32:50Z",
+        "sentence_decoded": "The fixed closing price of the asset as of 00:00 UTC the following day (i.e., midnight UTC of the current day) denominated in USD.",
+        "sentence_names_a_time": true,
+        "statement": "Coin Metrics catalogue entry for PriceUSD: value_as_published is the sentence that states the time the daily value refers to (the whole description when no sentence names a time); description_full is the whole description",
+        "value_as_published": "The fixed closing price of the asset as of 00:00 UTC the following day (i.e., midnight UTC of the current day) denominated in USD."
+      }
+    },
+    "return_first_month": {
+      "cell": "c02",
+      "value": "2013-12"
+    },
+    "return_summary": {
+      "cell": "c06",
+      "value": {
+        "btc_coinmetrics": {
+          "count": 154,
+          "first": "2013-12",
+          "last": "2026-09",
+          "max": 0.5091622449882272,
+          "mean": 0.028007141563146355,
+          "min": -0.4986445879933187,
+          "sd": 0.1983066206798336
+        },
+        "french_asia_pacific_ex_japan": {
+          "count": 154,
+          "first": "2013-12",
+          "last": "2026-09",
+          "max": 0.13514259394229364,
+          "mean": 0.004060431095488604,
+          "min": -0.21022732604766342,
+          "sd": 0.04695813490248181
+        },
+        "french_developed": {
+          "count": 154,
+          "first": "2013-12",
+          "last": "2026-09",
+          "max": 0.1253101909654466,
+          "mean": 0.008347421524888474,
+          "min": -0.14676138139540384,
+          "sd": 0.040954331095825955
+        },
+        "french_europe": {
+          "count": 154,
+          "first": "2013-12",
+          "last": "2026-09",
+          "max": 0.15383634471486723,
+          "mean": 0.005558504496355003,
+          "min": -0.16629073972142697,
+          "sd": 0.04553093787244807
+        },
+        "french_japan": {
+          "count": 154,
+          "first": "2013-12",
+          "last": "2026-09",
+          "max": 0.10372918576247685,
+          "mean": 0.006761096530785101,
+          "min": -0.12431683450738053,
+          "sd": 0.03928854483607105
+        },
+        "french_north_america": {
+          "count": 154,
+          "first": "2013-12",
+          "last": "2026-09",
+          "max": 0.12513373075676568,
+          "mean": 0.010115584583409028,
+          "min": -0.15047411335483465,
+          "sd": 0.04316142917385404
+        },
+        "french_us": {
+          "count": 154,
+          "first": "2013-12",
+          "last": "2026-09",
+          "max": 0.1275133202989597,
+          "mean": 0.010559204211928519,
+          "min": -0.14213976716112287,
+          "sd": 0.04318407956969483
+        }
+      }
+    },
+    "rf_differences": {
+      "cell": "c06",
+      "value": [
+        {
+          "against": "french_us",
+          "differing": [
+            {
+              "month": "1995-04",
+              "rf": 0.45,
+              "rf_us": 0.44
+            },
+            {
+              "month": "2025-07",
+              "rf": 0.35,
+              "rf_us": 0.34
+            }
+          ],
+          "largest_abs_difference": 0.010000000000000009,
+          "overlapping_months": 435,
+          "target": "french_developed"
+        },
+        {
+          "against": "french_us",
+          "differing": [
+            {
+              "month": "1995-04",
+              "rf": 0.45,
+              "rf_us": 0.44
+            },
+            {
+              "month": "2025-07",
+              "rf": 0.35,
+              "rf_us": 0.34
+            }
+          ],
+          "largest_abs_difference": 0.010000000000000009,
+          "overlapping_months": 435,
+          "target": "french_europe"
+        },
+        {
+          "against": "french_us",
+          "differing": [
+            {
+              "month": "1995-04",
+              "rf": 0.45,
+              "rf_us": 0.44
+            },
+            {
+              "month": "2025-07",
+              "rf": 0.35,
+              "rf_us": 0.34
+            }
+          ],
+          "largest_abs_difference": 0.010000000000000009,
+          "overlapping_months": 435,
+          "target": "french_japan"
+        },
+        {
+          "against": "french_us",
+          "differing": [
+            {
+              "month": "1995-04",
+              "rf": 0.45,
+              "rf_us": 0.44
+            },
+            {
+              "month": "2025-07",
+              "rf": 0.35,
+              "rf_us": 0.34
+            }
+          ],
+          "largest_abs_difference": 0.010000000000000009,
+          "overlapping_months": 435,
+          "target": "french_asia_pacific_ex_japan"
+        },
+        {
+          "against": "french_us",
+          "differing": [
+            {
+              "month": "1995-04",
+              "rf": 0.45,
+              "rf_us": 0.44
+            },
+            {
+              "month": "2025-07",
+              "rf": 0.35,
+              "rf_us": 0.34
+            }
+          ],
+          "largest_abs_difference": 0.010000000000000009,
+          "overlapping_months": 435,
+          "target": "french_north_america"
+        }
+      ]
+    },
+    "split_spans": {
+      "cell": "c04",
+      "value": {
+        "before_distortion": {
+          "first_month": "2014-03",
+          "first_row": 3,
+          "last_month": "2021-09",
+          "last_row": 93,
+          "n_months": 91
+        },
+        "from_distortion": {
+          "first_month": "2020-05",
+          "first_row": 77,
+          "last_month": "2026-09",
+          "last_row": 153,
+          "n_months": 77
+        },
+        "full": {
+          "first_month": "2014-03",
+          "first_row": 3,
+          "last_month": "2026-09",
+          "last_row": 153,
+          "n_months": 151
+        },
+        "full_ex_distortion": {
+          "first_month": "2014-03",
+          "first_row": 3,
+          "last_month": "2026-09",
+          "last_row": 153,
+          "n_months": 151
+        },
+        "in_sample_purged": {
+          "first_month": "2014-03",
+          "first_row": 3,
+          "last_month": "2018-12",
+          "last_row": 60,
+          "n_months": 58
+        },
+        "in_sample_unpurged": {
+          "first_month": "2014-03",
+          "first_row": 3,
+          "last_month": "2020-07",
+          "last_row": 79,
+          "n_months": 77
+        },
+        "out_of_sample": {
+          "first_month": "2019-03",
+          "first_row": 63,
+          "last_month": "2026-09",
+          "last_row": 153,
+          "n_months": 91
+        },
+        "out_of_sample_ex_distortion": {
+          "first_month": "2019-03",
+          "first_row": 63,
+          "last_month": "2026-09",
+          "last_row": 153,
+          "n_months": 91
+        }
+      }
+    },
+    "stand_in_caption": {
+      "cell": "c02",
+      "value": "French US is a stand-in for the S&P 500, not the S&P 500."
+    }
+  },
+  "vintage": "current vintage"
+}
