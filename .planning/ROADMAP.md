@@ -171,7 +171,39 @@ Plans:
   3. `gli run` is idempotent (a second run with unchanged inputs adds no observations and no print), holds a single-run lock (a concurrent run does not proceed), and catches up on boot after missed runs. `gli verify` recomputes every stored print and fails loudly, with a non-zero exit naming the print, on any mismatch, including a deliberately corrupted one.
   4. Nowcast prints follow the report's rules: a stale input carries its last growth rate, the yardstick is frozen at the last official month, and the share of weight on fresh data is reported. A print is flagged degraded when an input is carried or stale, and names which input.
   5. US history is backfilled from ALFRED vintages, other sources start vintages at first fetch, and every back-test output says so.
-**Plans**: TBD
+**Plans**: 17 plans in 7 waves
+
+Plans:
+**Wave 1**
+- [ ] 04-01-PLAN.md — Packaging: the gli package with five runtime pins and a dev group, uv.lock, and the eight frozen guard edits (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 04-02-PLAN.md — CLI entry point with verb discovery, service test tree, opt-in canary hook, offline socket guard, fixtures_service root, ruff and mypy, workflow commands (wave 2)
+- [ ] 04-03-PLAN.md — DECISIONS row K95 for the guard change and the Phase 4 DECISIONS lint (wave 2)
+- [ ] 04-04-PLAN.md — Formula ported once into gli.core with NotComputable; goldens, oracle, differential and import boundary (exit test, first half) (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 04-05-PLAN.md — Append-only SQLite store: schema, REPLACE-proof triggers, version floor, writer, snapshot replay query (wave 3)
+- [ ] 04-06-PLAN.md — Redacting httpx2 fetch path with backoff, settings and the FRED key, connector interface with fallback chains, MockTransport harness (wave 3)
+- [ ] 04-07-PLAN.md — Units and plausibility: full-history level bands, increments-only step limit, cross-check ratio, x1000 matrix (wave 3)
+- [ ] 04-08-PLAN.md — Calendar, print kinds and keys, level-triggered planner with catch-up rules, single-run lock (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 04-09-PLAN.md — FRED connector (v1 with key, fredgraph, v2) and the Treasury and Board XML fallbacks (wave 4)
+- [ ] 04-10-PLAN.md — ECB with the DBnomics fallback, BOJ, and the NY Fed ON RRP Wednesday stock with its cross-check (wave 4)
+- [ ] 04-11-PLAN.md — PBOC link discovery and label parsing, BIS, history seeding, and the manual-override command (wave 4)
+- [ ] 04-12-PLAN.md — Print assembly, gli verify and the replay of stored prints (exit test, second half), gli methodology (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 04-13-PLAN.md — Source registry with named fallbacks and cross-checks, isolated ingest of every consumed series (wave 5)
+- [ ] 04-14-PLAN.md — ALFRED vintage backfill, backfill prints with their basis, gli backfill held behind --live (wave 5)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 04-15-PLAN.md — gli run (idempotent, locked, catch-up) and gli status (wave 6)
+- [ ] 04-16-PLAN.md — End-to-end secret hygiene, repository scans, and the opt-in shape canary (wave 6)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 04-17-PLAN.md — DECISIONS rows from K96, the exit test and the full phase gate (wave 7)
 **UI hint**: no
 **Notes**:
 - Library plus CLI, no HTTP surface yet. Research flag: partial. Targeted spikes for ALFRED realtime-range pagination and row shape, the planner's completeness predicate, and the SQLite source decision; store, planner and verify follow established patterns.
