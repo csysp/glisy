@@ -1,7 +1,7 @@
 [project]
 name = "gli-phase0-research"
 version = "0.0.0"
-description = "Brief phase 0 and phase 1 research tooling (recorder, scrub check, probes, notebook prototype). Not the gli service package."
+description = "Brief phase 0 to phase 2 research tooling (recorder, scrub check, probes, notebook prototype, validation). Not the gli service package."
 requires-python = ">=3.12"
 dependencies = []
 
@@ -16,14 +16,17 @@ research = [
     "numpy==2.5.5",
     "pandas==3.1.1",
     "pytest==9.2.0",
+    "scipy==1.18.1",
+    "statsmodels==0.15.0",
 ]
 
 [tool.uv]
 package = false
+constraint-dependencies = ["narwhals<2.29"]
 
 [tool.pytest.ini_options]
-testpaths = ["research/phase0/tests", "research/phase1/tests"]
-pythonpath = ["research/phase0", "research/phase1", "tests/oracle"]
+testpaths = ["research/phase0/tests", "research/phase1/tests", "research/phase2/tests"]
+pythonpath = ["research/phase0", "research/phase1", "research/phase2", "tests/oracle"]
 markers = [
     "slow: long-running checks (notebook re-execution, trigger calibration); excluded by -m 'not slow'",
 ]
