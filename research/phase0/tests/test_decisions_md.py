@@ -18,6 +18,7 @@ import re
 import pytest
 
 HEADING = re.compile(r"^## \d{4}-\d{2}-\d{2} — GSD Phase 1 \(brief phase 0\) results$", re.M)
+NEXT_SECTION = re.compile(r"^## \d{4}-\d{2}-\d{2} — GSD Phase 3 \(brief phase 2\)", re.MULTILINE)
 ROW = re.compile(r"^\| (K\d+) \| ")
 FIXTURE_PATH = re.compile(r"tests/fixtures/[A-Za-z0-9_./-]+")
 FORBIDDEN = ("DX" + "Y", "US" + "DX")
@@ -33,10 +34,18 @@ def text(repo_root) -> str:
 
 
 def _split(text: str):
+    """Text above the Phase 1 heading, and the block below it up to the Phase 3 heading.
+
+    Rows of later phases are linted by their own phase's lint.
+    """
     match = HEADING.search(text)
     assert match, "the phase heading '## <date> — GSD Phase 1 (brief phase 0) results' is missing"
     assert len(HEADING.findall(text)) == 1, "the phase heading must appear once"
-    return text[: match.start()], text[match.end():]
+    below = text[match.end():]
+    later = NEXT_SECTION.search(below)
+    if later:
+        below = below[: later.start()]
+    return text[: match.start()], below
 
 
 def _rows(block: str) -> list[tuple[str, list[str]]]:
