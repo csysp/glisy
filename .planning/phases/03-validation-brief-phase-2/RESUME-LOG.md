@@ -31,3 +31,11 @@ Hand-over between Claude sessions, newest last.
 - validate/{panel,run}.py, notebook 01_panel (descriptive only), re-execution test. Gates: 1,385 fast passed, scrub 1001 files 0 hits, freeze checks 0 differences, order test 19 passed, no src/gli, pinned files/frozen paths unchanged. Runner proven on planted synthetic panels only; real family results begin in wave 5.
 - Design choice: each split uses one union span over all families' lags/horizons (descriptive P-only splits are slightly longer, e.g. unpurged in-sample ends 2020-07). Must be revisited before any real result if a P-only span is wanted.
 - Next: wave 5 = 03-08 (family P), 03-09 (S1/S2), 03-10 (sub-samples/sensitivities) in parallel.
+
+## Wave 5 (plans 03-08, 03-09, 03-10) merged 2026-11-19
+- Real results, each run once under the hashed protocol, no tuning.
+- Family P (28 cells): 0 in-sample survivors at alpha 0.04 on every split; D-05 evidence bar NOT met (standing sentence unchanged by rule). Smallest adjusted p: 0.833 IS, 0.598 OOS, 0.350 full. Labels: "effects excluded" 23/20/17 of 28 but family MDC reaches 0.90-0.95, so document wording must not read as "no effect".
+- S1/S2: no survivors on any split (smallest adjusted p S1 0.4189/0.1334/0.0766; S2 0.2705/0.3724/0.0635). Lag-1 level companion smallest adj p > 0.98.
+- Sub-samples, sensitivities (unpurged, blocks 3/12, BTC shift), Stambaugh (AR1 0.9416; innovation corr -0.082..+0.072), band variant described only; none creates a pass.
+- Gates on merged tree: 1,466 fast passed, scrub 1013 files 0 hits, freeze checks 0 differences, order test 19 passed, no src/gli, protocol/engine/frozen paths unchanged. Slow suites passed in each worktree (not re-run on merged tree).
+- Next: wave 6 = 03-11 (docs/VALIDATION.md builder + disclaimer.toml), wave 7 = 03-12 (decisions, full gate, blocking G3 checkpoint).
