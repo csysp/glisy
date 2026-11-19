@@ -11,4 +11,7 @@ Hand-over between Claude sessions, newest last.
 - Plans: 12 plans in 7 waves (03-01 to 03-12), committed dc589b5. Plan check: 0 blockers, 0 warnings, 2 info (the checker read 03-02, 03-04, 03-06 and 03-12 in full and sampled the others).
 
 ### Where this session left off
-(updated as waves complete)
+- Wave 1 (03-01 scaffold) merged: scipy 1.18.1 and statsmodels 0.15.0 pinned in the research group only (lock gained exactly the seven planned packages, none changed, 64 to 71, all from PyPI); `narwhals<2.29` constraint; returns-root scrub (`--returns-families`); guard tests for the closed roots, naming, legacy levels, K36 and the D-10 pre-check. Gate after merge: 1089 fast tests, scrub 0 hits (965 files), `freeze.py --check` 0 differences, `uv lock --check` ok, runtime dependencies empty, no `src/gli`.
+- Next: wave 2 (03-02 scaffold B, 03-03 alignment, 03-04 data pull, 03-05 engine), then 03-06 protocol and hash, 03-07 panel, 03-08 to 03-10 results, 03-11 document, 03-12 decisions and the G3 checkpoint.
+
+(Where this session left off is updated at the end of each wave.)

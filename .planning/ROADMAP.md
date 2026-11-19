@@ -126,11 +126,11 @@ Plans:
   2. The protocol was pre-registered before any result was computed: fixed targets and horizons, lags 0 to 6, the nulls, the test family and multiple-testing correction, and the information set (returns begin after each print's Preliminary date). It is committed as a hashed config file ahead of the results.
   3. All lags 0 to 6 and all nulls are published, including those that show nothing, with HAC or block-bootstrap intervals, out-of-sample results from 2019, sub-samples, and a power statement. No "no relationship" claim is made from an underpowered null.
   4. Validation runs on the frozen methodology file and touches no store, adapter or server code; its tools (`statsmodels`, `scipy`) live only in the research extra that never enters the image.
-**Plans**: 12 plans in 7 waves
+**Plans**: 1/12 plans executed in 7 waves
 
 Plans:
 **Wave 1**
-- [ ] 03-01-PLAN.md — Scaffold: scipy and statsmodels in the research group with lock-diff, Phase 3 test tree, scrub over the returns roots, -text attributes, guard change D-12 (closed roots gain CBBTCUSD and the new markers) (wave 1)
+- [x] 03-01-PLAN.md — Scaffold: scipy and statsmodels in the research group with lock-diff, Phase 3 test tree, scrub over the returns roots, -text attributes, guard change D-12 (closed roots gain CBBTCUSD and the new markers) (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 03-02-PLAN.md — Phase 3 notebook runner (protocol and freeze digests), DECISIONS lints scoped per section, Phase 3 heading and K70 guard-change row (wave 2)
@@ -231,7 +231,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 (brief phases 0
 |-------|----------------|--------|-----------|
 | 1. Source smoke tests (brief phase 0) | 11/10 | Complete    | 2026-11-17 |
 | 2. Notebook prototype (brief phase 1) | 17/15 | Complete    | 2026-11-18 |
-| 3. Validation (brief phase 2) | 0/12 | Planned | - |
+| 3. Validation (brief phase 2) | 1/12 | In Progress | - |
 | 4. Core service (brief phase 3) | 0/TBD | Not started | - |
 | 5. Interfaces and packaging (brief phase 4) | 0/TBD | Not started | - |
 | 6. Parallel run (brief phase 5) | 0/TBD | Not started | - |
