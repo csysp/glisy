@@ -16,7 +16,7 @@
     {
       "number": "3",
       "name": "Validation (brief phase 2)",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "4",
@@ -36,8 +36,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (plan phase 3)",
-    "reason": "Phase 3 of 6 — needs a plan"
+    "label": "Advance to the next step",
+    "reason": "Phase 3 of 6 · executing"
   },
-  "updated_at": "2026-11-18T17:56:42.878Z"
+  "updated_at": "2026-11-19T01:13:13.698Z"
 }
