@@ -221,6 +221,92 @@ def test_k71_records_the_protocol_hash_and_order(text, repo_root):
         assert path in reason, f"K71 reason does not cite {path}"
 
 
+TOPICS = (
+    "protocol.toml",
+    "returns_freeze.json",
+    "D-01",
+    "D-16",
+    "D-17",
+    "D-18",
+    "Preliminary date",
+    "CBBTCUSD",
+    "Coin Metrics",
+    "stand-in",
+    "evidence bar",
+    "not determined",
+)
+DEVIATION_TOPICS = ("03-02", "lint", "pinned", "pairs", "tolerance")
+OWNER_ITEMS = ("K24", "K27", "K30", "K33", "K56", "K35")
+
+
+def _french_footer(repo_root: Path) -> str:
+    """The French footer as recorded in the evidence file (the rendered wording)."""
+    for line in (repo_root / "research" / "phase2" / "evidence" / "french.jsonl").read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        if record.get("kind") == "fact" and record.get("name") == "french_footer":
+            return record["rendered_without_script"]
+    raise AssertionError("no french_footer fact in research/phase2/evidence/french.jsonl")
+
+
+def _real_rows(text: str) -> list[tuple[str, list[str]]]:
+    rows = _rows(_split(text)[1])
+    assert all(cells is not None for _, cells in rows)
+    return rows
+
+
+def test_rows_cover_every_required_topic(text):
+    block = _split(text)[1]
+    for topic in TOPICS:
+        assert topic in block, f"no Phase 3 row mentions {topic!r}"
+
+
+def test_the_recorded_french_footer_is_quoted(text, repo_root):
+    footer = _french_footer(repo_root)
+    assert footer in _split(text)[1], f"the recorded French footer {footer!r} is not quoted in a Phase 3 row"
+
+
+def test_owner_answers_are_records(text):
+    rows = dict(_real_rows(text))
+    for row_id, topics in (("K72", ("D-01", "D-05")), ("K73", ("D-16", "D-17", "D-18"))):
+        decision = rows[row_id][1]
+        assert decision.startswith("**Record (owner answers, 2026-11-18)"), row_id
+        for topic in topics:
+            assert topic in decision, f"{row_id} does not record {topic}"
+
+
+def test_deviation_rows_cover_the_required_topics(text):
+    deviations = [cells[1] + " " + cells[2] for _, cells in _real_rows(text) if cells[1].startswith("**Deviation:")]
+    assert len(deviations) >= 5
+    for topic in DEVIATION_TOPICS:
+        assert any(topic in row for row in deviations), f"no Deviation row covers {topic!r}"
+
+
+def test_the_result_row_is_open_for_the_owner(text):
+    rows = _real_rows(text)
+    open_rows = [(row_id, cells) for row_id, cells in rows if cells[1].lstrip("* ").startswith(OPEN_MARKER)]
+    assert len(open_rows) >= 2
+    assert any("evidence" in c[1].lower() and "NOT MET" in c[1] for _, c in open_rows)
+
+
+def test_the_last_row_lists_the_open_owner_items(text):
+    rows = _real_rows(text)
+    row_id, cells = rows[-1]
+    decision = cells[1]
+    assert decision.lstrip("* ").startswith(OPEN_MARKER), f"the last row {row_id} is not an open-items row"
+    for item in OWNER_ITEMS:
+        assert item in decision, f"the last row does not name {item}"
+
+
+def test_no_phase3_row_is_decided_before_g3(text):
+    for row_id, cells in _real_rows(text):
+        assert not cells[1].lstrip("* ").startswith("Decided"), f"{row_id} claims a decision before G3"
+
+
+def test_in_force_is_still_the_standing_line(repo_root):
+    body = (repo_root / "research" / "phase2" / "disclaimer.toml").read_text(encoding="utf-8")
+    assert re.search(r'^in_force = "standing"$', body, re.MULTILINE)
+
+
 # -- teeth: planted text must be reported -------------------------------------------
 
 LEVELS = ["111.11", "222.22"]
