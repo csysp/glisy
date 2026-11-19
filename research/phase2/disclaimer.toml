@@ -1,0 +1,17 @@
+# The disclaimer constant (brief phase 2, D-05, D-17). This is the only file under research/,
+# tests/ and methodology/ that holds the standing sentence; tests and the document builder read
+# it from here.
+#
+# standing  the sentence the service carries on every response until the owner approves other
+#           wording at gate G3. It is decision D12 of BUILD_BRIEF.md written as one sentence, and
+#           it is the sentence of D-17.
+# proposed  written ONLY by research/phase2/build_validation_doc.py from the pre-registered wording
+#           rule of protocol.toml [wording]: equal to standing unless the evidence bar of D-05 is
+#           met. Do not edit this line by hand; run the builder.
+# in_force  names which of the two sentences above is in force: "standing" until G3. The G3 change
+#           is this one edit (D-17): set it to "proposed" if the owner approves the proposal.
+
+[disclaimer]
+standing = "The index has not been shown to forecast returns."
+proposed = "The index has not been shown to forecast returns."
+in_force = "standing"
