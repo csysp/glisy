@@ -183,10 +183,10 @@ Plans:
 - [x] 04-04-PLAN.md — Formula ported once into gli.core with NotComputable; goldens, oracle, differential and import boundary (exit test, first half) (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 04-05-PLAN.md — Append-only SQLite store: schema, REPLACE-proof triggers, version floor, writer, snapshot replay query (wave 3)
-- [ ] 04-06-PLAN.md — Redacting httpx2 fetch path with backoff, settings and the FRED key, connector interface with fallback chains, MockTransport harness (wave 3)
-- [ ] 04-07-PLAN.md — Units and plausibility: full-history level bands, increments-only step limit, cross-check ratio, x1000 matrix (wave 3)
-- [ ] 04-08-PLAN.md — Calendar, print kinds and keys, level-triggered planner with catch-up rules, single-run lock (wave 3)
+- [x] 04-05-PLAN.md — Append-only SQLite store: schema, REPLACE-proof triggers, version floor, writer, snapshot replay query (wave 3)
+- [x] 04-06-PLAN.md — Redacting httpx2 fetch path with backoff, settings and the FRED key, connector interface with fallback chains, MockTransport harness (wave 3)
+- [x] 04-07-PLAN.md — Units and plausibility: full-history level bands, increments-only step limit, cross-check ratio, x1000 matrix (wave 3)
+- [x] 04-08-PLAN.md — Calendar, print kinds and keys, level-triggered planner with catch-up rules, single-run lock (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 04-09-PLAN.md — FRED connector (v1 with key, fredgraph, v2) and the Treasury and Board XML fallbacks (wave 4)
