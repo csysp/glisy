@@ -45,3 +45,9 @@ Hand-over between Claude sessions, newest last.
 - Gates on merged tree: 1,526 fast passed, scrub 1013 files 0 hits, freeze 0 differences, order test 19 passed, no src/gli, results/notebooks/protocol/DECISIONS/frozen paths unchanged; banned phrase and forbidden dollar-index names absent from VALIDATION.md. Executor ran slow suite alone: 13 passed.
 - Flag for 03-12/owner: pinned wording template would read "...return (stand-in...) returns" if the bar were ever met (not an issue now); appendix tables unrendered by a Markdown renderer.
 - Next: wave 7 = 03-12 (DECISIONS rows from K71, full gate, blocking G3 checkpoint).
+
+## Wave 7 (plan 03-12 tasks 1-2) merged 2026-11-23: STOPPED AT GATE G3
+- DECISIONS rows K71..K99 (protocol record, owner-answer records, info set, freeze, licences, verdict, power, secondary results, 17 new deviation rows, last row = open owner items). K1..K70 unchanged. in_force = standing.
+- Gates on merged tree: 1,535 fast passed, scrub 1013 files 0 hits, freeze 0 differences, order test 19 passed, no src/gli. Executor ran slow suite: 13 passed (not re-run on merged tree). Requests 18 of 25. origin/main is 42d23f9 (plan expected 3aebb90; nothing pushed to main by us).
+- Known issue for G3: docs/VALIDATION.md "Assumptions and limitations" attributes the MSCI/Bloomberg vendor sentence to the Developed Markets files, but evidence says it ends the International Indices paragraph. Recorded in K76/K99, not fixed (fix = back to G3).
+- Waiting on owner: G3 answer (approve / approve-with-answers / change / redirect). Do not start Phase 4 or push to main before it.
