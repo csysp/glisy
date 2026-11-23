@@ -178,9 +178,9 @@ Plans:
 - [x] 04-01-PLAN.md — Packaging: the gli package with five runtime pins and a dev group, uv.lock, and the eight frozen guard edits (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 04-02-PLAN.md — CLI entry point with verb discovery, service test tree, opt-in canary hook, offline socket guard, fixtures_service root, ruff and mypy, workflow commands (wave 2)
-- [ ] 04-03-PLAN.md — DECISIONS row K95 for the guard change and the Phase 4 DECISIONS lint (wave 2)
-- [ ] 04-04-PLAN.md — Formula ported once into gli.core with NotComputable; goldens, oracle, differential and import boundary (exit test, first half) (wave 2)
+- [x] 04-02-PLAN.md — CLI entry point with verb discovery, service test tree, opt-in canary hook, offline socket guard, fixtures_service root, ruff and mypy, workflow commands (wave 2)
+- [x] 04-03-PLAN.md — DECISIONS row K95 for the guard change and the Phase 4 DECISIONS lint (wave 2)
+- [x] 04-04-PLAN.md — Formula ported once into gli.core with NotComputable; goldens, oracle, differential and import boundary (exit test, first half) (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 04-05-PLAN.md — Append-only SQLite store: schema, REPLACE-proof triggers, version floor, writer, snapshot replay query (wave 3)
