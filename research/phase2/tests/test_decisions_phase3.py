@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -203,6 +204,34 @@ def test_k70_records_the_guard_change(text):
         "research/phase2/tests/test_decisions_phase3.py",
     ):
         assert path in reason, f"K70 reason does not cite {path}"
+
+
+def _git(repo_root: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", *args], cwd=repo_root, capture_output=True, text=True, check=True
+    )
+    return done.stdout.strip()
+
+
+def test_k71_records_the_protocol_hash_and_order(text, repo_root):
+    rows = dict(_rows(_split(text)[1]))
+    assert "K71" in rows and rows["K71"] is not None
+    decision, reason = rows["K71"][1], rows["K71"][2]
+    assert decision.startswith("**Record: the validation protocol was pre-registered")
+    # the digest is read from the stored file, never typed here
+    digest = (repo_root / "research/phase2/protocol.toml.sha256").read_text(encoding="utf-8").split()[0]
+    assert re.fullmatch(r"[0-9a-f]{64}", digest)
+    assert digest in decision, "K71 does not quote the digest stored in protocol.toml.sha256"
+    assert hashlib.sha256((repo_root / "research/phase2/protocol.toml").read_bytes()).hexdigest() == digest
+    # the commit that added the protocol, as git records it
+    added = _git(repo_root, "log", "--diff-filter=A", "--format=%H", "--", "research/phase2/protocol.toml")
+    assert re.fullmatch(r"[0-9a-f]{40}", added.splitlines()[-1])
+    assert added.splitlines()[-1] in decision, "K71 does not quote the commit that added the protocol"
+    for needle in ("test_protocol_order.py", "D-10", "[engine]"):
+        assert needle in decision, f"K71 decision does not name {needle!r}"
+    assert OPEN_MARKER not in decision
+    for path in ("research/phase2/protocol.toml", "research/phase2/tests/test_protocol_order.py"):
+        assert path in reason, f"K71 reason does not cite {path}"
 
 
 # -- teeth: planted text must be reported -------------------------------------------
