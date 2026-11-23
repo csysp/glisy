@@ -66,6 +66,7 @@ def _split(text: str):
     if len(HEADING.findall(text)) != 1:
         return None
     match = HEADING.search(text)
+    assert match is not None
     block = text[match.end() :]
     nxt = re.search(r"^## ", block, re.MULTILINE)
     return text[: match.start()], block[: nxt.start()] if nxt else block

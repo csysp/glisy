@@ -112,6 +112,7 @@ module = [
     "recorder",
     "parse_pboc",
     "pboc_history",
+    "cases",
 ]
 ignore_missing_imports = true
 follow_imports = "skip"

@@ -30,7 +30,7 @@ from liqindex import pipeline as research_pipeline
 from liqio.methodology_file import load_methodology as research_load_methodology
 
 import gli.core
-from gli.core import compare, modes, pipeline
+from gli.core import compare, modes, pipeline, stages
 from gli.core.methodology import load_methodology
 
 CORE = Path(gli.core.__file__).resolve().parent
@@ -155,7 +155,7 @@ def test_gli_core_and_the_oracle_agree_at_every_stage_and_month(root, params):
 
 def test_a_perturbed_stage_is_reported_with_its_period_and_column(root, params):
     def perturbed(z, weights, *, mad_scale, clip):
-        two = pipeline.stages.stage_two(z, weights, mad_scale=mad_scale, clip=clip)
+        two = stages.stage_two(z, weights, mad_scale=mad_scale, clip=clip)
         return two._replace(Z=two.Z + 1e-6)
 
     frame, formula, oracle = _both(root, params, stage_two_fn=perturbed)
@@ -276,7 +276,15 @@ FORBIDDEN = frozenset(
         "liqindex", "liqio", "recorder", "clients", "parse_pboc", "pboc_history", "goldens", "plain_oracle", "scipy", "statsmodels",
     }
 )  # fmt: skip
-RESEARCH_MODULES = FORBIDDEN | {"cases", "nbrun", "freeze", "compute_k", "census_core", "census_pboc"}
+# Research-only code (and the research-group packages) no service module may import. FORBIDDEN is the
+# narrower rule for gli.core alone (it also bans the standard library's I/O modules, which the rest of
+# the service legitimately uses).
+RESEARCH_MODULES = frozenset(
+    {
+        "liqindex", "liqio", "recorder", "clients", "parse_pboc", "pboc_history", "goldens", "plain_oracle",
+        "scipy", "statsmodels", "cases", "nbrun", "freeze", "compute_k", "census_core", "census_pboc",
+    }
+)  # fmt: skip
 FORBIDDEN_CALLS = frozenset({"open", "__import__", "exec", "eval"})
 
 
@@ -292,19 +300,19 @@ def boundary_violations(paths):
                 names = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom):
                 if node.level >= 2:
-                    found.append(f"{path.name}:{node.lineno}: relative import leaves gli.core")
+                    found.append(f"{path.name}:{getattr(node, "lineno", 0)}: relative import leaves gli.core")
                     continue
                 names = [] if node.level else [node.module or ""]
             for name in names:
                 root = name.split(".")[0]
                 if root in FORBIDDEN:
-                    found.append(f"{path.name}:{node.lineno}: imports forbidden module {root}")
+                    found.append(f"{path.name}:{getattr(node, "lineno", 0)}: imports forbidden module {root}")
                 elif name == "gli.core" or name.startswith("gli.core."):
                     continue
                 elif root not in allowed:
-                    found.append(f"{path.name}:{node.lineno}: imports {name}, which is not on the allowed list")
+                    found.append(f"{path.name}:{getattr(node, "lineno", 0)}: imports {name}, which is not on the allowed list")
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in FORBIDDEN_CALLS:
-                found.append(f"{path.name}:{node.lineno}: calls {node.func.id}()")
+                found.append(f"{path.name}:{getattr(node, "lineno", 0)}: calls {node.func.id}()")
     return found
 
 
@@ -323,7 +331,7 @@ def test_no_module_of_the_service_imports_research_code():
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
             names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) and not node.level else []
             for name in names:
-                assert name.split(".")[0] not in RESEARCH_MODULES, f"{path}:{node.lineno} imports {name}"
+                assert name.split(".")[0] not in RESEARCH_MODULES, f"{path}:{getattr(node, "lineno", 0)} imports {name}"
 
 
 @pytest.mark.parametrize(

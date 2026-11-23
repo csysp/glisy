@@ -16,6 +16,7 @@ import csv
 import hashlib
 import json
 import shutil
+from typing import Any
 
 import cases
 import goldens
@@ -83,7 +84,7 @@ def _records(frame):
     for period, row in zip(frame.index, frame.itertuples(index=False, name=None)):
         raw = dict(zip(columns, row))
         has_window = not pd.isna(raw["score"])
-        typed = {}
+        typed: dict[str, Any] = {}
         for name in columns:
             value = raw[name]
             kind = _column_kind(name)
@@ -114,7 +115,7 @@ def _read_expected(path):
         header = next(reader)
         for fields in reader:
             assert len(fields) == len(header), f"{path}: row of {len(fields)} fields, header of {len(header)}"
-            row = {}
+            row: dict[str, Any] = {}
             for name, text in zip(header[1:], fields[1:]):
                 kind = _column_kind(name)
                 if text == "":
@@ -132,7 +133,7 @@ def _read_expected(path):
 
 def _monthly_mismatches(expected, actual):
     """``["<period> <column>: expected e got a", ...]`` over every period and column; the comparator is ``gli.core.compare``."""
-    problems = []
+    problems: list[str] = []
     if list(expected) != list(actual):
         return [f"periods differ: expected {len(expected)} rows, got {len(actual)}"]
     for period, want in expected.items():
@@ -265,7 +266,7 @@ def _hand_mismatches(base):
     expected = json.loads((base / "hand" / "expected.json").read_text(encoding="utf-8"))
     obs = _read_inputs(base / "hand" / "inputs.csv")
     records = _records(pipeline.compute_monthly(obs, toy, end="2020-09"))
-    problems = []
+    problems: list[str] = []
     checked = 0
     for group in ("months", "support_months"):
         for month, entries in expected[group].items():
@@ -321,7 +322,7 @@ def _compare_json(where, want, got, problems):
 
 def _case_mismatches(committed, result, exact_fields, digest):
     """Differences between a committed case file and a ``compute_print`` result (empty when it reproduces)."""
-    problems = []
+    problems: list[str] = []
     for key in ("inputs_canonical", "inputs_hash"):
         if committed[key] != result[key]:
             problems.append(f"{key}: committed and computed differ")
@@ -376,7 +377,7 @@ def test_each_edge_case_reproduces_through_score_from_signals(golden, params, ca
     assert committed["kind"] == "signals" and committed["window"] == params["normalisation"]["window"]
     scored = pipeline.score_from_signals(committed["x"], params)
     got = {key: scored[key].tolist() for key in committed["expected"]}
-    problems = []
+    problems: list[str] = []
     _compare_json("expected", committed["expected"], got, problems)
     assert problems == []
     assert len(committed["expected"]["score"]) == 6  # six windows: the comparison is not vacuous
