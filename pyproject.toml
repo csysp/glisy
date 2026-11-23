@@ -45,4 +45,5 @@ testpaths = ["research/phase0/tests", "research/phase1/tests", "research/phase2/
 pythonpath = ["research/phase0", "research/phase1", "research/phase2", "tests/oracle", "src"]
 markers = [
     "slow: long-running checks (notebook re-execution, trigger calibration); excluded by -m 'not slow'",
+    "canary: live calls to the data hosts in docs/SOURCES.md; skipped unless --run-canary or GLI_RUN_CANARY=1 (RQ-1)",
 ]
