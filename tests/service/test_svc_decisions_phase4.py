@@ -258,3 +258,134 @@ def test_k95_records_the_guard_change(text, root):
     ):
         assert path in reason, f"K95 reason does not cite {path}"
         assert (root / path).is_file(), f"K95 cites a file that does not exist: {path}"
+
+
+# -- teeth: planted text must be reported -------------------------------------------
+
+LEVELS = ["111.11", "222.22"]
+PLANT_ABOVE = "intro\n\n| K93 | the last Phase 3 row |\n"
+GOOD_94 = "| K94 | **Record (owner answer, 2026-11-19): a** | Evidence `pyproject.toml`. |"
+GOOD_95 = "| K95 | **Guard change (D-22)** b | Evidence `pyproject.toml` and `docs/DECISIONS.md`. |"
+
+
+def _plant(tmp_path: Path, rows: list[str], *, above: str | None = None) -> str:
+    """A minimal DECISIONS text: an above-heading block, the Phase 4 heading, the table header and the rows."""
+    (tmp_path / "docs").mkdir(exist_ok=True)
+    (tmp_path / "docs" / "DECISIONS.md").write_text("x\n", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text("x = 1\n", encoding="utf-8")
+    header = "## 2026-11-19 — GSD Phase 4 (brief phase 3) core service\n\n| # | Decision | Reason |\n|---|---|---|\n"
+    return (PLANT_ABOVE if above is None else above) + header + "\n".join(rows) + "\n"
+
+
+def _sha(block: str) -> str:
+    return hashlib.sha256(block.encode("utf-8")).hexdigest()
+
+
+def test_planted_good_rows_pass(tmp_path):
+    plant = _plant(tmp_path, [GOOD_94, GOOD_95])
+    assert find_row_problems(plant, tmp_path, levels=LEVELS) == []
+    assert find_frozen_problems(plant, above_sha=_sha(PLANT_ABOVE.rstrip("\n") + "\n"), k94_sha=_sha(GOOD_94)) == []
+
+
+def test_planted_missing_heading_is_reported(tmp_path):
+    problems = find_row_problems(GOOD_94 + "\n", tmp_path, levels=LEVELS)
+    assert any("heading" in p for p in problems)
+    assert any("heading" in p for p in find_frozen_problems(GOOD_94 + "\n"))
+
+
+def test_planted_id_gap_is_reported(tmp_path):
+    rows = [GOOD_94, GOOD_95.replace("K95", "K96")]
+    problems = find_row_problems(_plant(tmp_path, rows), tmp_path, levels=LEVELS)
+    assert any("consecutive" in p for p in problems)
+
+
+def test_planted_first_row_not_k94_is_reported(tmp_path):
+    problems = find_row_problems(_plant(tmp_path, [GOOD_95]), tmp_path, levels=LEVELS)
+    assert any("consecutive" in p for p in problems)
+
+
+def test_planted_two_cell_row_is_reported(tmp_path):
+    problems = find_row_problems(_plant(tmp_path, ["| K94 | only two |"]), tmp_path, levels=LEVELS)
+    assert any("K94" in p and "cells" in p for p in problems)
+
+
+def test_planted_row_without_a_closing_bar_is_reported(tmp_path):
+    problems = find_row_problems(_plant(tmp_path, ["| K94 | a | b"]), tmp_path, levels=LEVELS)
+    assert any("closing bar" in p for p in problems)
+
+
+def test_planted_empty_cell_is_reported(tmp_path):
+    problems = find_row_problems(_plant(tmp_path, ["| K94 | **Record** a |   |"]), tmp_path, levels=LEVELS)
+    assert any("K94" in p and "empty cell" in p for p in problems)
+
+
+def test_planted_missing_path_is_reported(tmp_path):
+    row = "| K94 | **Record** a | Evidence `tests/no_such_file.py`. |"
+    problems = find_row_problems(_plant(tmp_path, [row]), tmp_path, levels=LEVELS)
+    assert any("K94" in p and "does not exist" in p for p in problems)
+
+
+def test_planted_row_without_a_path_is_reported(tmp_path):
+    problems = find_row_problems(_plant(tmp_path, ["| K94 | **Record** a | no citation here |"]), tmp_path, levels=LEVELS)
+    assert any("K94" in p and "no repository path" in p for p in problems)
+
+
+def test_planted_decided_opening_is_reported(tmp_path):
+    row = "| K94 | **Decided (owner, G4): a** | Evidence `pyproject.toml`. |"
+    problems = find_row_problems(_plant(tmp_path, [row]), tmp_path, levels=LEVELS)
+    assert any("K94" in p and "Decided" in p for p in problems)
+
+
+def test_planted_unknown_opening_is_reported(tmp_path):
+    row = "| K94 | Something else | Evidence `pyproject.toml`. |"
+    problems = find_row_problems(_plant(tmp_path, [row]), tmp_path, levels=LEVELS)
+    assert any("K94" in p and "allowed marker" in p for p in problems)
+
+
+def test_planted_open_owner_row_passes_and_misplaced_open_marker_is_reported(tmp_path):
+    good = "| K94 | **Open (owner, G4)** a | Evidence `pyproject.toml`. |"
+    assert find_row_problems(_plant(tmp_path, [good]), tmp_path, levels=LEVELS) == []
+    bad = "| K94 | **Record** then Open (owner, G4) | Evidence `pyproject.toml`. |"
+    problems = find_row_problems(_plant(tmp_path, [bad]), tmp_path, levels=LEVELS)
+    assert any("open marker is not first" in p for p in problems)
+
+
+@pytest.mark.parametrize("word", FORBIDDEN)
+def test_planted_forbidden_name_is_reported(tmp_path, word):
+    row = f"| K94 | **Record** the {word} index | Evidence `pyproject.toml`. |"
+    problems = find_row_problems(_plant(tmp_path, [row]), tmp_path, levels=LEVELS)
+    assert any("K94" in p and "forbidden dollar-index name" in p for p in problems)
+
+
+def test_planted_legacy_level_is_reported_by_whole_number_match(tmp_path):
+    bad = "| K94 | **Record** level 111.11 here | Evidence `pyproject.toml`. |"
+    assert any("legacy" in p for p in find_row_problems(_plant(tmp_path, [bad]), tmp_path, levels=LEVELS))
+    near = "| K94 | **Record** level 1111.115 and 0.111.11 | Evidence `pyproject.toml`. |"
+    assert find_row_problems(_plant(tmp_path, [near]), tmp_path, levels=LEVELS) == []
+
+
+def test_planted_edit_above_the_heading_is_reported(tmp_path):
+    frozen = _sha(PLANT_ABOVE.rstrip("\n") + "\n")
+    edited = _plant(tmp_path, [GOOD_94], above=PLANT_ABOVE.replace("last", "LAST"))
+    problems = find_frozen_problems(edited, above_sha=frozen, k94_sha=_sha(GOOD_94))
+    assert any("above the Phase 4 heading" in p for p in problems)
+
+
+def test_planted_edit_of_the_k94_line_is_reported(tmp_path):
+    plant = _plant(tmp_path, [GOOD_94.replace("Evidence", "Evidences")])
+    problems = find_frozen_problems(plant, above_sha=_sha(PLANT_ABOVE.rstrip("\n") + "\n"), k94_sha=_sha(GOOD_94))
+    assert any("K94" in p and "edited" in p for p in problems)
+
+
+def test_planted_missing_or_duplicated_k94_line_is_reported(tmp_path):
+    frozen = _sha(PLANT_ABOVE.rstrip("\n") + "\n")
+    missing = _plant(tmp_path, [GOOD_95])
+    assert any("exactly one K94" in p for p in find_frozen_problems(missing, above_sha=frozen, k94_sha=_sha(GOOD_94)))
+    doubled = _plant(tmp_path, [GOOD_94, GOOD_94])
+    assert any("exactly one K94" in p for p in find_frozen_problems(doubled, above_sha=frozen, k94_sha=_sha(GOOD_94)))
+
+
+def test_planted_repeated_heading_is_reported(tmp_path):
+    plant = _plant(tmp_path, [GOOD_94])
+    problems = find_row_problems(plant + plant, tmp_path, levels=LEVELS)
+    assert any("exactly once" in p for p in problems)
