@@ -1,7 +1,9 @@
 """Every Phase 3 notebook re-executes offline and reproduces its committed results (V-15, D-10, T-3-32, T-3-33).
 
-The notebooks are discovered from the ``*.cells.py`` files under ``research/phase2/notebooks``, so the
-plans that add a notebook need not edit this file.
+The notebooks are discovered from the ``*.cells.py`` files under ``research/phase2/notebooks`` (protocol
+version 1, superseded and kept reproducible) and ``research/phase2/v2/notebooks`` (protocol version 2, Bitcoin
+removed by the owner on 2026-11-23), so the plans that add a notebook need not edit this file. Each version is
+checked against its own protocol digest, freeze manifest and results directory.
 
 Fast checks (static): no code cell of a committed notebook imports or names a network, recorder or
 return-pull module or calls a fetch function; each committed ``.ipynb`` is exactly what ``nbrun2.build``
@@ -36,6 +38,16 @@ RESULTS_DIR = "research/phase2/results"
 PROTOCOL_HASH = "research/phase2/protocol.toml.sha256"
 FREEZE = "research/phase2/inputs/returns_freeze.json"
 METHODOLOGY_HASH = "methodology/gli-v1.0.toml.sha256"
+VERSIONS = {
+    "v1": {"notebooks": NOTEBOOK_DIR, "results": RESULTS_DIR, "protocol_hash": PROTOCOL_HASH, "freeze": FREEZE, "sources": nbrun2.SOURCES_FILE},
+    "v2": {
+        "notebooks": "research/phase2/v2/notebooks",
+        "results": "research/phase2/v2/results",
+        "protocol_hash": "research/phase2/v2/protocol.toml.sha256",
+        "freeze": "research/phase2/v2/inputs/returns_freeze.json",
+        "sources": nbrun2.V2_SOURCES_FILE,
+    },
+}
 
 FORBIDDEN_MODULES = {
     "httpx",
@@ -55,17 +67,23 @@ FETCH_CALL_PREFIXES = ("fetch", "pull_", "download", "urlopen", "urlretrieve")
 RESULT_KEYS = {"notebook", "vintage", "protocol_sha256", "methodology_sha256", "freeze_sha256", "values"}
 
 
-def discovered_notebooks() -> list[str]:
-    folder = REPO / NOTEBOOK_DIR
+def discovered_notebooks(version: str = "v1") -> list[str]:
+    folder = REPO / VERSIONS[version]["notebooks"]
     return sorted(p.name[: -len(".cells.py")] for p in folder.glob("*.cells.py"))
 
 
 NOTEBOOKS = discovered_notebooks()
+ALL = [(v, name) for v in VERSIONS for name in discovered_notebooks(v)]
+ALL_IDS = [f"{v}-{name}" for v, name in ALL]
 
 
 @pytest.fixture(scope="module")
 def notebook_dir(repo_root):
     return repo_root / NOTEBOOK_DIR
+
+
+def _dir(repo_root, version: str, kind: str) -> Path:
+    return repo_root / VERSIONS[version][kind]
 
 
 def network_names(source: str) -> list[str]:
@@ -106,23 +124,26 @@ def _stored(path: Path) -> str:
 # -- fast: static checks ------------------------------------------------------------------
 
 
-def test_the_panel_notebook_exists_and_every_notebook_has_its_cells_file(notebook_dir):
-    assert "01_panel" in NOTEBOOKS
-    committed = sorted(p.name[: -len(".ipynb")] for p in notebook_dir.glob("*.ipynb"))
-    assert committed == NOTEBOOKS
+@pytest.mark.parametrize("version", list(VERSIONS))
+def test_the_panel_notebook_exists_and_every_notebook_has_its_cells_file(repo_root, version):
+    names = discovered_notebooks(version)
+    assert names == ["01_panel", "02_primary", "03_secondary", "04_robustness", "05_diagnostics"]
+    committed = sorted(p.name[: -len(".ipynb")] for p in _dir(repo_root, version, "notebooks").glob("*.ipynb"))
+    assert committed == names
 
 
-@pytest.mark.parametrize("name", NOTEBOOKS)
-def test_each_notebook_carries_the_canonical_sources_cell(notebook_dir, repo_root, name):
-    sources = (repo_root / nbrun2.SOURCES_FILE).read_text(encoding="utf-8")
-    nb = read_notebook(notebook_dir / f"{name}.ipynb")
+@pytest.mark.parametrize("version, name", ALL, ids=ALL_IDS)
+def test_each_notebook_carries_the_canonical_sources_cell(repo_root, version, name):
+    sources = (repo_root / VERSIONS[version]["sources"]).read_text(encoding="utf-8")
+    nb = read_notebook(_dir(repo_root, version, "notebooks") / f"{name}.ipynb")
     markdown = [cell.source for cell in nb.cells if cell.cell_type == "markdown"]
     assert sources in markdown
+    assert nbrun2.sources_file_for(_dir(repo_root, version, "notebooks") / f"{name}.cells.py") == VERSIONS[version]["sources"]
 
 
-@pytest.mark.parametrize("name", NOTEBOOKS)
-def test_no_code_cell_imports_a_network_or_recorder_module_or_fetches(notebook_dir, name):
-    nb = read_notebook(notebook_dir / f"{name}.ipynb")
+@pytest.mark.parametrize("version, name", ALL, ids=ALL_IDS)
+def test_no_code_cell_imports_a_network_or_recorder_module_or_fetches(repo_root, version, name):
+    nb = read_notebook(_dir(repo_root, version, "notebooks") / f"{name}.ipynb")
     code = [cell for cell in nb.cells if cell.cell_type == "code"]
     assert code, name
     for cell in code:
@@ -159,20 +180,21 @@ def test_the_static_scan_finds_planted_network_code_and_passes_plain_code(source
         assert found == []
 
 
-@pytest.mark.parametrize("name", NOTEBOOKS)
-def test_each_committed_notebook_is_what_nbrun2_builds_from_its_cells_file(notebook_dir, name):
-    built = nbrun2.build(notebook_dir / f"{name}.cells.py")
-    committed = read_notebook(notebook_dir / f"{name}.ipynb")
+@pytest.mark.parametrize("version, name", ALL, ids=ALL_IDS)
+def test_each_committed_notebook_is_what_nbrun2_builds_from_its_cells_file(repo_root, version, name):
+    folder = _dir(repo_root, version, "notebooks")
+    built = nbrun2.build(folder / f"{name}.cells.py")
+    committed = read_notebook(folder / f"{name}.ipynb")
     assert cell_triples(built) == cell_triples(committed)
     assert [t[2] for t in cell_triples(built)] == [f"c{i:02d}" for i in range(len(built.cells))]  # deterministic ids
 
 
-@pytest.mark.parametrize("name", NOTEBOOKS)
-def test_the_first_code_cell_calls_the_hash_printer_and_its_output_has_the_protocol_digest(notebook_dir, repo_root, name):
-    nb = read_notebook(notebook_dir / f"{name}.ipynb")
+@pytest.mark.parametrize("version, name", ALL, ids=ALL_IDS)
+def test_the_first_code_cell_calls_the_hash_printer_and_its_output_has_the_protocol_digest(repo_root, version, name):
+    nb = read_notebook(_dir(repo_root, version, "notebooks") / f"{name}.ipynb")
     first = next(cell for cell in nb.cells if cell.cell_type == "code")
-    assert "nbrun2.print_hashes()" in first.source
-    digest = _stored(repo_root / PROTOCOL_HASH)
+    assert ("nbrun2.print_hashes()" if version == "v1" else "nbrun2.print_hashes(version=2)") in first.source
+    digest = _stored(repo_root / VERSIONS[version]["protocol_hash"])
     printed = "".join(o.get("text", "") for o in first.outputs)
     assert digest in printed
 
@@ -252,39 +274,40 @@ def _reject_constant(value):
     raise ValueError(f"non-finite constant {value} in a results file")
 
 
-@pytest.mark.parametrize("name", NOTEBOOKS)
-def test_each_results_file_parses_as_plain_json_and_carries_the_digests(repo_root, name):
-    path = repo_root / RESULTS_DIR / f"{name}.json"
+@pytest.mark.parametrize("version, name", ALL, ids=ALL_IDS)
+def test_each_results_file_parses_as_plain_json_and_carries_the_digests(repo_root, version, name):
+    path = _dir(repo_root, version, "results") / f"{name}.json"
     assert path.is_file(), f"{name}: no results file"
     data = json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_constant)
     assert set(data) == RESULT_KEYS, name
     assert data["notebook"] == name
     assert data["vintage"] == "current vintage" and data["values"], name
-    assert data["protocol_sha256"] == _stored(repo_root / PROTOCOL_HASH)
+    assert data["protocol_sha256"] == _stored(repo_root / VERSIONS[version]["protocol_hash"])
     assert data["methodology_sha256"] == _stored(repo_root / METHODOLOGY_HASH)
-    assert data["freeze_sha256"] == _sha256_file(repo_root / FREEZE)
+    assert data["freeze_sha256"] == _sha256_file(repo_root / VERSIONS[version]["freeze"])
     for key, entry in data["values"].items():
         assert set(entry) == {"value", "cell"}, f"{name}.{key}"
 
 
-def test_every_results_file_belongs_to_a_notebook(repo_root):
-    stems = sorted(p.stem for p in (repo_root / RESULTS_DIR).glob("*.json"))
-    assert stems == NOTEBOOKS
+@pytest.mark.parametrize("version", list(VERSIONS))
+def test_every_results_file_belongs_to_a_notebook(repo_root, version):
+    stems = sorted(p.stem for p in _dir(repo_root, version, "results").glob("*.json"))
+    assert stems == discovered_notebooks(version)
 
 
 # -- slow: re-execute each notebook offline ---------------------------------------------------
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("name", NOTEBOOKS)
-def test_re_executing_a_notebook_offline_reproduces_its_committed_results(name, tmp_path, monkeypatch, repo_root):
+@pytest.mark.parametrize("version, name", ALL, ids=ALL_IDS)
+def test_re_executing_a_notebook_offline_reproduces_its_committed_results(version, name, tmp_path, monkeypatch, repo_root):
     monkeypatch.setenv("NBRUN_RESULTS_DIR", str(tmp_path))
-    nb = nbrun2.build(repo_root / NOTEBOOK_DIR / f"{name}.cells.py")
+    nb = nbrun2.build(_dir(repo_root, version, "notebooks") / f"{name}.cells.py")
     nbrun2.execute(nb, repo_root)
     nbrun2.write(nb, tmp_path / f"{name}.ipynb")
     written = sorted(p for p in tmp_path.glob("*.json"))
     assert len(written) == 1, f"{name} wrote {[p.name for p in written]} to the results directory"
-    committed = json.loads((repo_root / RESULTS_DIR / written[0].name).read_text(encoding="utf-8"))
+    committed = json.loads((_dir(repo_root, version, "results") / written[0].name).read_text(encoding="utf-8"))
     rerun = json.loads(written[0].read_text(encoding="utf-8"))
     assert committed["notebook"] == rerun["notebook"] == name
     problems = result_differences(committed, rerun, "results")
