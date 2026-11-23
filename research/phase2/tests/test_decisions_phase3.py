@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -203,6 +204,139 @@ def test_k70_records_the_guard_change(text):
         "research/phase2/tests/test_decisions_phase3.py",
     ):
         assert path in reason, f"K70 reason does not cite {path}"
+
+
+def _git(repo_root: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", *args], cwd=repo_root, capture_output=True, text=True, check=True
+    )
+    return done.stdout.strip()
+
+
+def test_k71_records_the_protocol_hash_and_order(text, repo_root):
+    rows = dict(_rows(_split(text)[1]))
+    assert "K71" in rows and rows["K71"] is not None
+    decision, reason = rows["K71"][1], rows["K71"][2]
+    assert decision.startswith("**Record: the validation protocol was pre-registered")
+    # the digest is read from the stored file, never typed here
+    digest = (repo_root / "research/phase2/protocol.toml.sha256").read_text(encoding="utf-8").split()[0]
+    assert re.fullmatch(r"[0-9a-f]{64}", digest)
+    assert digest in decision, "K71 does not quote the digest stored in protocol.toml.sha256"
+    assert hashlib.sha256((repo_root / "research/phase2/protocol.toml").read_bytes()).hexdigest() == digest
+    # the commit that added the protocol, as git records it
+    added = _git(repo_root, "log", "--diff-filter=A", "--format=%H", "--", "research/phase2/protocol.toml")
+    assert re.fullmatch(r"[0-9a-f]{40}", added.splitlines()[-1])
+    assert added.splitlines()[-1] in decision, "K71 does not quote the commit that added the protocol"
+    for needle in ("test_protocol_order.py", "D-10", "[engine]"):
+        assert needle in decision, f"K71 decision does not name {needle!r}"
+    assert OPEN_MARKER not in decision
+    for path in ("research/phase2/protocol.toml", "research/phase2/tests/test_protocol_order.py"):
+        assert path in reason, f"K71 reason does not cite {path}"
+
+
+TOPICS = (
+    "protocol.toml",
+    "returns_freeze.json",
+    "D-01",
+    "D-16",
+    "D-17",
+    "D-18",
+    "Preliminary date",
+    "CBBTCUSD",
+    "Coin Metrics",
+    "stand-in",
+    "evidence bar",
+    "not determined",
+)
+DEVIATION_WORDS = ("03-02", "lint", "pinned", "pairs", "tolerance")
+LAST_ROW_ITEMS = ("K24", "K27", "K30", "K33", "K56", "K35")
+
+
+def _phase3_rows(text: str) -> list[tuple[str, list[str]]]:
+    rows = _rows(_split(text)[1])
+    assert all(cells is not None for _, cells in rows)
+    return rows
+
+
+def _row_text(rows, row_id: str) -> str:
+    return " ".join(dict(rows)[row_id])
+
+
+def test_rows_cover_the_required_topics(text):
+    block = " ".join(" ".join(cells) for _, cells in _phase3_rows(text))
+    for topic in TOPICS:
+        assert topic in block, f"no Phase 3 row mentions {topic!r}"
+
+
+def test_the_recorded_french_footer_is_quoted_from_the_evidence(text, repo_root):
+    facts = [
+        json.loads(line)
+        for line in (repo_root / "research/phase2/evidence/french.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    footer = [f for f in facts if f.get("name") == "french_footer"]
+    assert len(footer) == 1
+    block = " ".join(" ".join(cells) for _, cells in _phase3_rows(text))
+    assert footer[0]["value_as_published"] in block
+    assert footer[0]["rendered_without_script"] in block
+
+
+def test_the_freeze_row_quotes_the_manifest_hashes(text, repo_root):
+    manifest = json.loads((repo_root / "research/phase2/inputs/returns_freeze.json").read_text(encoding="utf-8"))
+    rows = _phase3_rows(text)
+    freeze_rows = [row_id for row_id, cells in rows if "returns_freeze.json" in cells[1] and manifest["download_date"] in cells[1]]
+    assert freeze_rows, "no row records the download date of the freeze"
+    decision = _row_text(rows, freeze_rows[0])
+    for entry in manifest["files"]:
+        assert entry["sha256"] in decision, f"the freeze row does not quote the hash of {entry['target']}"
+    assert manifest["end_month"] in decision
+    assert manifest["monthly_csv_sha256"] in decision
+    assert hashlib.sha256((repo_root / "research/phase2/inputs/returns_freeze.json").read_bytes()).hexdigest() in decision
+
+
+def test_owner_answers_are_records_and_open_items_are_marked(text):
+    rows = _phase3_rows(text)
+    by_marker = {
+        row_id: cells[1] for row_id, cells in rows if cells[1].startswith("**Record (owner answers, 2026-11-18)")
+    }
+    for needle in ("D-01", "D-02", "D-03", "D-04", "D-05"):
+        assert any(needle in decision for decision in by_marker.values()), f"no owner-answer record names {needle}"
+    for needle in ("D-16", "D-17", "D-18"):
+        assert any(needle in decision for decision in by_marker.values()), f"no owner-answer record names {needle}"
+    assert any(
+        cells[1].lstrip("* ").startswith(OPEN_MARKER) and "evidence bar" in cells[1].lower() for _, cells in rows
+    ), "the evidence-bar verdict row must be an open owner item"
+
+
+def test_there_are_enough_deviation_rows_covering_the_planned_topics(text):
+    rows = _phase3_rows(text)
+    deviations = [(row_id, cells) for row_id, cells in rows if cells[1].startswith("**Deviation")]
+    assert len(deviations) >= 5
+    joined = " ".join(" ".join(cells) for _, cells in deviations)
+    for word in DEVIATION_WORDS:
+        assert word in joined, f"no Deviation row covers {word!r}"
+
+
+def decided_rows(rows) -> list[str]:
+    """Row ids whose Decision cell starts with 'Decided' (none may before the owner answers G3)."""
+    return [row_id for row_id, cells in rows if cells[1].lstrip("* ").startswith("Decided")]
+
+
+def test_no_phase3_row_starts_with_decided(text):
+    assert decided_rows(_phase3_rows(text)) == []
+
+
+def test_planted_decided_row_is_reported(tmp_path):
+    rows = _rows(_split(_plant(tmp_path, [GOOD_70, "| K71 | **Decided (owner, G3):** x | Evidence `research/phase2/protocol.toml`. |"]))[1])
+    assert decided_rows(rows) == ["K71"]
+
+
+def test_the_last_row_lists_the_owner_items_still_open(text):
+    rows = _phase3_rows(text)
+    last_id, cells = rows[-1]
+    assert cells[1].lstrip("* ").startswith(OPEN_MARKER), f"the last row {last_id} must start with {OPEN_MARKER!r}"
+    for item in LAST_ROW_ITEMS:
+        assert item in cells[1], f"the last row does not name {item}"
 
 
 # -- teeth: planted text must be reported -------------------------------------------
