@@ -102,3 +102,12 @@ def test_no_v2_results_file_names_bitcoin_or_the_banned_phrase(repo_root, nb):
     for word in ("btc_coinmetrics", "bitcoin", "cbbtcusd", "priceusd"):
         assert word not in text, word
     assert power_rules.BANNED_PHRASE not in text
+
+
+def test_no_v2_notebook_or_sources_text_uses_the_banned_phrase(repo_root):
+    """The protocol defines the phrase (labels.banned_phrase); no v2 notebook or sources text may use it."""
+    root = repo_root / "research/phase2/v2"
+    paths = sorted(p for p in root.glob("notebooks/*") if p.is_file()) + [root / "sources_and_modifications.md"]
+    assert paths
+    for path in paths:
+        assert power_rules.BANNED_PHRASE not in path.read_text(encoding="utf-8").lower(), path.name

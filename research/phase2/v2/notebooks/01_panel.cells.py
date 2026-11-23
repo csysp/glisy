@@ -165,8 +165,8 @@ results.record("freeze_facts", freeze_facts, cell="c06")
 # The freeze facts of cell c06 are copied from the version 2 manifest. The stored history is current vintage: the
 # value of month M used on its Preliminary date presumes it equalled the later, revised value, and the
 # foreign-currency weights are constant 2025 means applied to all history (protocol, alignment). French US is a
-# stand-in for the S&P 500, not the S&P 500. No relationship statistic of the index with a return is computed here;
-# those are the later notebooks, under the same hashed protocol.
+# stand-in for the S&P 500, not the S&P 500. No statistic pairing the index with a return is computed here; those
+# are the later notebooks, under the same hashed protocol.
 
 # %% [markdown] sources
 
