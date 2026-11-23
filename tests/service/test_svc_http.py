@@ -21,7 +21,7 @@ pytestmark = pytest.mark.usefixtures("sleeps")
 
 ECB_RECENT = FIXTURES / "ecb" / "ilm_recent"
 
-SENTINEL = "s3nt" * 8  # 32 lower-case alphanumeric characters, built at runtime
+SENTINEL = "".join(["s3nt"] * 8)  # 32 lower-case alphanumeric characters, built at runtime (no folded constant)
 URL = "https://example.test/data.csv?series=A"
 URL2 = "https://other.test/data.csv?series=A"
 
