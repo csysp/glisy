@@ -13,10 +13,13 @@ sockets refused.
 
 from __future__ import annotations
 
+import datetime as dt
 import os
 import socket
 
 import pytest
+
+from gli.connectors import http
 
 CANARY_SKIP_REASON = "canary: opt-in, pass --run-canary or set GLI_RUN_CANARY=1"
 NETWORK_DISABLED = "network disabled in service tests (RQ-1)"
@@ -86,3 +89,43 @@ def tmp_data_dir(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
     return data
+
+
+class Sleeps(list[float]):
+    """Waits recorded by the HTTP wrapper; a fake clock advances by each wait.
+
+    `now` is the monotonic clock in seconds and `utcnow()` the wall clock, both
+    starting at fixed values, so retry, Retry-After and pacing tests never wait.
+    """
+
+    START_UTC = dt.datetime(2026, 11, 23, 12, 0, 0, tzinfo=dt.UTC)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.now = 1000.0
+
+    def sleep(self, seconds: float) -> None:
+        self.append(seconds)
+        self.now += seconds
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def utcnow(self) -> dt.datetime:
+        return self.START_UTC + dt.timedelta(seconds=self.now - 1000.0)
+
+
+@pytest.fixture
+def sleeps(monkeypatch):
+    """Record every wait of `gli.connectors.http` instead of sleeping.
+
+    Jitter is zero by default (tests that need it set `http._random`), the pacing
+    table starts empty and the clock is fake.
+    """
+    recorded = Sleeps()
+    monkeypatch.setattr(http, "_sleep", recorded.sleep)
+    monkeypatch.setattr(http, "_monotonic", recorded.monotonic)
+    monkeypatch.setattr(http, "_utcnow", recorded.utcnow)
+    monkeypatch.setattr(http, "_random", lambda: 0.0)
+    monkeypatch.setattr(http, "_last_request", {})
+    return recorded
