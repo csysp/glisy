@@ -53,7 +53,7 @@ class NotComputable(ValueError):
 
 # --- end NotComputable ---
 
-LABEL ="pseudo-real-time, current vintage"
+LABEL = "pseudo-real-time, current vintage"
 KINDS = ("official", "flash", "nowcast")
 
 _WEEKDAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
