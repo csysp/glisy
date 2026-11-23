@@ -55,6 +55,10 @@ SOURCES_FILE = "research/phase2/sources_and_modifications.md"
 PROTOCOL = "research/phase2/protocol.toml"
 METHODOLOGY = "methodology/gli-v1.0.toml"
 FREEZE = "research/phase2/inputs/returns_freeze.json"
+V2_DIR = "research/phase2/v2"
+V2_PROTOCOL = "research/phase2/v2/protocol.toml"
+V2_FREEZE = "research/phase2/v2/inputs/returns_freeze.json"
+V2_SOURCES_FILE = "research/phase2/v2/sources_and_modifications.md"
 PYTHONPATH_DIRS = ("research/phase2", "research/phase1", "research/phase0", "tests/oracle")
 DEAD_PROXY = "http://127.0.0.1:9"
 VINTAGE = "current vintage"
@@ -67,6 +71,22 @@ def _resolve(rel: str) -> Path:
     return REPO_ROOT / rel
 
 
+def _paths(version: int) -> tuple[str, str]:
+    """``(protocol, freeze manifest)`` of protocol ``version`` (1, the default and superseded, or 2)."""
+    if version == 1:
+        return PROTOCOL, FREEZE
+    if version == 2:
+        return V2_PROTOCOL, V2_FREEZE
+    raise ValueError(f"unknown protocol version {version!r}")
+
+
+def sources_file_for(cells_path) -> str:
+    """The sources file a notebook embeds: version 2's for a cells file under ``research/phase2/v2``, else version 1's."""
+    resolved = Path(cells_path).resolve()
+    v2_dir = (REPO_ROOT / V2_DIR).resolve()
+    return V2_SOURCES_FILE if resolved.is_relative_to(v2_dir) else SOURCES_FILE
+
+
 # -- building ---------------------------------------------------------------------
 
 
@@ -76,7 +96,7 @@ def build(cells_path):
 
     text = Path(cells_path).read_text(encoding="utf-8")
     wants_sources = any(line.strip() == "# %% [markdown] sources" for line in text.splitlines())
-    sources_text = _resolve(SOURCES_FILE).read_text(encoding="utf-8") if wants_sources else ""
+    sources_text = _resolve(sources_file_for(cells_path)).read_text(encoding="utf-8") if wants_sources else ""
     nb = nbformat.v4.new_notebook()
     nb.metadata["kernelspec"] = dict(KERNELSPEC)
     for index, (cell_type, source) in enumerate(cells_from_percent(text, sources_text=sources_text)):
@@ -162,25 +182,28 @@ def main(argv=None) -> int:
 # -- for use inside notebooks ------------------------------------------------------
 
 
-def _protocol_digest() -> str:
-    """SHA-256 of protocol.toml, which must equal the digest in its ``.sha256`` file (D-10)."""
-    protocol = _resolve(PROTOCOL)
+def _protocol_digest(version: int = 1) -> str:
+    """SHA-256 of the protocol of ``version``, which must equal the digest in its ``.sha256`` file (D-10)."""
+    protocol = _resolve(_paths(version)[0])
     if not protocol.is_file():
         raise RuntimeError("protocol.toml does not exist")
     return _check_stored("protocol.toml", protocol)
 
 
-def print_hashes() -> None:
+def print_hashes(version: int = 1) -> None:
     """Print the protocol, methodology and returns-freeze digests (every notebook's first code cell).
 
-    Raises when ``protocol.toml`` or its ``.sha256`` is missing, or when a stored digest differs
-    from the bytes it names. The freeze line is printed only when the freeze file exists.
+    ``version`` selects the protocol and its freeze (1, the default, or 2). Raises when the protocol or
+    its ``.sha256`` is missing, or when a stored digest differs from the bytes it names. The freeze line
+    is printed only when the freeze file exists.
     """
-    print(f"protocol.toml sha256 {_protocol_digest()}")
+    protocol_rel, freeze_rel = _paths(version)
+    label = "protocol.toml" if version == 1 else f"protocol.toml (version {version})"
+    print(f"{label} sha256 {_protocol_digest(version)}")
     methodology = _resolve(METHODOLOGY)
     if methodology.is_file():
         print(f"methodology sha256 {_check_stored('methodology', methodology)}")
-    freeze = _resolve(FREEZE)
+    freeze = _resolve(freeze_rel)
     if freeze.is_file():
         print(f"returns_freeze.json sha256 {_sha256_file(freeze)}")
 
@@ -188,8 +211,10 @@ def print_hashes() -> None:
 class Results:
     """Numbers a notebook records; every number a later document cites comes from such a file."""
 
-    def __init__(self, notebook: str):
+    def __init__(self, notebook: str, *, version: int = 1):
+        _paths(version)  # an unknown version raises here
         self.notebook = notebook
+        self.version = version
         self.values: dict[str, dict] = {}
 
     def record(self, key: str, value, *, cell: str) -> None:
@@ -206,11 +231,11 @@ class Results:
         redirect = os.environ.get("NBRUN_RESULTS_DIR")
         if redirect:
             path = Path(redirect) / path.name
-        methodology, freeze = _resolve(METHODOLOGY), _resolve(FREEZE)
+        methodology, freeze = _resolve(METHODOLOGY), _resolve(_paths(self.version)[1])
         obj = {
             "notebook": self.notebook,
             "vintage": VINTAGE,
-            "protocol_sha256": _protocol_digest(),
+            "protocol_sha256": _protocol_digest(self.version),
             "methodology_sha256": _sha256_file(methodology) if methodology.is_file() else None,
             "freeze_sha256": _sha256_file(freeze) if freeze.is_file() else None,
             "values": self.values,

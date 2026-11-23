@@ -45,6 +45,9 @@ from liqio.methodology_file import load_methodology
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
 PROTOCOL_FILE = "research/phase2/protocol.toml"
+"""Protocol version 1 (seven targets), the default; superseded by version 2 but kept reproducible."""
+PROTOCOL_FILE_V2 = "research/phase2/v2/protocol.toml"
+"""Protocol version 2 (the six French targets; Bitcoin removed by the owner on 2026-11-23)."""
 
 DECISION_SPLITS = ("in_sample_purged", "out_of_sample", "full")
 DESCRIPTIVE_SPLITS = (
@@ -86,9 +89,10 @@ class Panel:
     """Everything the validation needs, from frozen files only.
 
     ``predictors`` maps a predictor id to ``{print month: value}``; a month with no value (a change
-    whose earlier print does not exist) is absent. ``monthly`` is a (months x 7) array of monthly log
-    returns in ``returns_loader.TARGET_IDS`` order, row 0 being ``months[0]``. ``freeze`` is the parsed
-    freeze manifest (empty for a panel built by hand).
+    whose earlier print does not exist) is absent. ``monthly`` is a (months x targets) array of monthly log
+    returns in ``target_ids`` order, row 0 being ``months[0]``; ``target_ids`` is the protocol's target list
+    (the seven ``returns_loader.TARGET_IDS`` under version 1, their first six under version 2). ``freeze``
+    is the parsed freeze manifest (empty for a panel built by hand).
     """
 
     protocol: dict
@@ -101,11 +105,12 @@ class Panel:
     monthly: np.ndarray
     end_month: str
     freeze: dict = field(default_factory=dict)
+    target_ids: tuple = TARGET_IDS
 
     def __post_init__(self) -> None:
         monthly = np.asarray(self.monthly, dtype=float)
-        if monthly.ndim != 2 or monthly.shape[1] != len(TARGET_IDS):
-            raise ValueError(f"Panel: monthly must have {len(TARGET_IDS)} columns")
+        if monthly.ndim != 2 or monthly.shape[1] != len(self.target_ids):
+            raise ValueError(f"Panel: monthly must have {len(self.target_ids)} columns")
         if monthly.shape[0] != len(self.months) or not self.months:
             raise ValueError("Panel: monthly and months must have the same length")
         if self.months[-1] != self.end_month:
@@ -164,9 +169,9 @@ def _stored_digest(path: Path) -> str:
     return tokens[0]
 
 
-def load_protocol(root=REPO_ROOT):
-    """``(protocol dict, sha256)`` of ``protocol.toml`` under ``root``; the bytes must equal their ``.sha256``."""
-    path = Path(root) / PROTOCOL_FILE
+def load_protocol(root=REPO_ROOT, protocol_file=PROTOCOL_FILE):
+    """``(protocol dict, sha256)`` of ``protocol_file`` under ``root``; the bytes must equal their ``.sha256``."""
+    path = Path(root) / protocol_file
     data = path.read_bytes()
     digest = _sha256_bytes(data)
     stored = _stored_digest(path.with_name(path.name + ".sha256"))
@@ -208,11 +213,11 @@ def _predictors(protocol: dict, months: list, scores: dict) -> dict:
     return out
 
 
-def _read_returns(path: Path, first_month: str, end_month: str, n_months: int) -> tuple[list, np.ndarray]:
+def _read_returns(path: Path, first_month: str, end_month: str, n_months: int, target_ids=TARGET_IDS) -> tuple[list, np.ndarray]:
     with open(path, newline="", encoding="utf-8") as handle:
         reader = csv.reader(handle)
         header = next(reader, None)
-        if header != ["month", *TARGET_IDS]:
+        if header != ["month", *target_ids]:
             raise ValueError(f"{path.name}: unexpected header")
         months, rows = [], []
         for row in reader:
@@ -228,10 +233,26 @@ def _read_returns(path: Path, first_month: str, end_month: str, n_months: int) -
     return months, np.array(rows, dtype=float)
 
 
-def load_panel(root=REPO_ROOT) -> Panel:
-    """Load the frozen inputs under ``root`` with every hash checked, and build the panel (D-10, D-15)."""
+def _protocol_target_ids(protocol: dict) -> tuple:
+    """The protocol's target ids: version 1 must name the loader's seven targets in order, a later version
+    a leading run of them in the same order (version 2: the six French targets)."""
+    ids = tuple(t["id"] for t in protocol["targets"])
+    if protocol["meta"]["version"] == 1:
+        if ids != TARGET_IDS:
+            raise ValueError("protocol.toml: the targets are not the loader's seven targets in order")
+    elif not ids or ids != TARGET_IDS[: len(ids)]:
+        raise ValueError("protocol.toml: the targets are not a leading run of the loader's targets in order")
+    return ids
+
+
+def load_panel(root=REPO_ROOT, protocol_file=PROTOCOL_FILE) -> Panel:
+    """Load the frozen inputs under ``root`` with every hash checked, and build the panel (D-10, D-15).
+
+    ``protocol_file`` selects the protocol version (default version 1; ``PROTOCOL_FILE_V2`` for version 2);
+    the freeze manifest and series are the ones that protocol's ``[freeze]`` table names.
+    """
     root = Path(root)
-    protocol, protocol_sha = load_protocol(root)
+    protocol, protocol_sha = load_protocol(root, protocol_file)
     frozen = protocol["frozen"]
     params, methodology_sha = load_methodology(str(root / frozen["methodology"]))
     if methodology_sha != frozen["methodology_sha256"]:
@@ -247,10 +268,11 @@ def load_panel(root=REPO_ROOT) -> Panel:
     csv_path = root / protocol["freeze"]["series"]
     if _sha256_bytes(csv_path.read_bytes()) != freeze.get("monthly_csv_sha256"):
         raise ValueError(f"{csv_path.name}: differs from the digest recorded in {freeze_path.name}")
-    if [t["id"] for t in protocol["targets"]] != list(TARGET_IDS):
-        raise ValueError("protocol.toml: the targets are not the loader's seven targets in order")
+    target_ids = _protocol_target_ids(protocol)
     print_months, scores = _read_history(history)
-    months, monthly = _read_returns(csv_path, protocol["construction"]["first_month"], freeze["end_month"], freeze["months"])
+    months, monthly = _read_returns(
+        csv_path, protocol["construction"]["first_month"], freeze["end_month"], freeze["months"], target_ids
+    )
     panel = Panel(
         protocol=protocol,
         protocol_sha256=protocol_sha,
@@ -262,6 +284,7 @@ def load_panel(root=REPO_ROOT) -> Panel:
         monthly=monthly,
         end_month=freeze["end_month"],
         freeze=freeze,
+        target_ids=target_ids,
     )
     check_information_set(panel)
     return panel
@@ -375,7 +398,7 @@ def cell_specs(panel: Panel, family: str, split: str) -> list:
         raise ValueError(f"unknown family {family!r}")
     span = split_span(panel, split)
     specs = []
-    for target_index, target_id in enumerate(TARGET_IDS):
+    for target_index, target_id in enumerate(panel.target_ids):
         for h in (int(v) for v in panel.protocol["horizons"]["values"]):
             for lag in fam[family]["lags"]:
                 for predictor in fam[family]["predictors"]:
