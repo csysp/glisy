@@ -256,6 +256,9 @@ def fetch(
     attempt answers 404 the last 404 response is returned. A retryable status that
     persists raises ``FetchError`` kind ``status``.
 
+    ``params`` replace any query string already in ``url`` (the client's rule), so a
+    connector that needs both builds the whole query into one place.
+
     ``secrets`` are the secret values in use (query parameter or header value);
     they are removed from every URL shown and a response that contains one is
     refused with kind ``secret_in_body``.
