@@ -1,6 +1,12 @@
-"""Data freeze for brief phase 2 (validation): the seven monthly return series and their manifest.
+"""Data freeze for brief phase 2 (validation): the monthly return series and their manifest.
 
-Run with:  uv run --group research python -I research/phase2/freeze_returns.py [--check] [--root DIR]
+Run with:  uv run --group research python -I research/phase2/freeze_returns.py [--version 2] [--check] [--root DIR]
+
+Version 1 (the default, seven series including Bitcoin) is unchanged and superseded; version 2 (the six French
+series, Bitcoin removed by the owner on 2026-11-23) reads ``research/phase2/v2/protocol.toml`` and writes the two
+files that protocol's ``[freeze]`` table names under ``research/phase2/v2/inputs``. Version 2 builds the series with
+the same pinned loader functions (``load_french_rows``, ``french_log_returns``, ``last_common_month``) and never
+reads a Bitcoin or CBBTCUSD fixture.
 
 Research tooling for brief phase 2, not the gli service package (K36). It runs only after the protocol
 is committed: it reads ``research/phase2/protocol.toml``, verifies the stored hash, and refuses to write
@@ -49,26 +55,29 @@ SUPPORTING = (
     ("french", "french_developed_details", "html"),
     ("coinmetrics", "priceusd_definition", "json"),
 )
+V2_PROTOCOL = "research/phase2/v2/protocol.toml"
+V2_PROTOCOL_HASH = "research/phase2/v2/protocol.toml.sha256"
+V2_SUPPORTING = SUPPORTING[:2]
 
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def read_protocol(root: Path) -> tuple[dict, str]:
+def read_protocol(root: Path, protocol: str = PROTOCOL, protocol_hash: str = PROTOCOL_HASH) -> tuple[dict, str]:
     """The parsed protocol and its digest; raises ``ValueError`` if the stored hash does not match the bytes."""
-    data = (root / PROTOCOL).read_bytes()
+    data = (root / protocol).read_bytes()
     digest = sha256_bytes(data)
-    stored = (root / PROTOCOL_HASH).read_text(encoding="ascii").split()[0]
+    stored = (root / protocol_hash).read_text(encoding="ascii").split()[0]
     if stored != digest:
-        raise ValueError(f"{PROTOCOL}: the stored SHA-256 does not match the bytes")
+        raise ValueError(f"{protocol}: the stored SHA-256 does not match the bytes")
     return tomllib.loads(data.decode("utf-8")), digest
 
 
-def protocol_is_committed(root: Path) -> bool:
+def protocol_is_committed(root: Path, protocol: str = PROTOCOL) -> bool:
     """True when git history holds at least one commit that touches the protocol."""
     result = subprocess.run(
-        ["git", "log", "--format=%H", "--", PROTOCOL], cwd=root, capture_output=True, text=True, check=False
+        ["git", "log", "--format=%H", "--", protocol], cwd=root, capture_output=True, text=True, check=False
     )
     return result.returncode == 0 and bool(result.stdout.split())
 
@@ -220,6 +229,102 @@ def build_freeze(root) -> tuple[dict, str]:
     return manifest, csv_text
 
 
+def _rf_differences(ids, french_rows) -> list[dict]:
+    """The regional RF comparison against the US file, the same rule as version 1 (descriptive only)."""
+    us_rows = french_rows["french_us"]
+    out = []
+    for target in ids:
+        if target in french_rows and target != "french_us":
+            differing = loader.rf_differences(french_rows[target], us_rows)
+            overlap = len({r.month for r in french_rows[target]} & {r.month for r in us_rows})
+            out.append(
+                {
+                    "target": target,
+                    "against": "french_us",
+                    "overlapping_months": overlap,
+                    "differing": [{"month": m, "rf": a, "rf_us": b} for m, a, b in differing],
+                    "largest_abs_difference": max((abs(a - b) for _, a, b in differing), default=0.0),
+                }
+            )
+    return out
+
+
+def build_freeze_v2(root) -> tuple[dict, str, dict]:
+    """``(manifest dict, CSV text, {"csv": path, "manifest": path})`` of protocol version 2: the six French series.
+
+    The targets must all be French files and equal, in order, the first entries of ``returns_loader.TARGET_IDS``;
+    each series is built by ``load_french_rows`` and ``french_log_returns`` from its recorded zip and E is
+    ``last_common_month`` over the six. No Bitcoin or CBBTCUSD fixture or evidence fact is read.
+    """
+    root = Path(root)
+    protocol, protocol_digest = read_protocol(root, V2_PROTOCOL, V2_PROTOCOL_HASH)
+    if protocol["meta"]["version"] != 2:
+        raise ValueError(f"{V2_PROTOCOL}: meta.version is not 2")
+    targets = protocol["targets"]
+    ids = [t["id"] for t in targets]
+    if any(t["construction"] != "french" for t in targets):
+        raise ValueError("protocol version 2 names a target that is not a French file")
+    if ids != list(loader.TARGET_IDS[: len(ids)]):
+        raise ValueError("protocol version 2 target ids are not the first returns_loader.TARGET_IDS in order")
+    fixtures_root = root / FIXTURES
+    french_rows = {t["id"]: loader.load_french_rows(fixtures_root, t["file"]) for t in targets}
+    series = {tid: loader.french_log_returns(rows) for tid, rows in french_rows.items()}
+    end_month = loader.last_common_month(series)
+    first_month = protocol["construction"]["first_month"]
+    months = _months(first_month, end_month)
+    for target_id in ids:
+        missing = [m for m in months if m not in series[target_id]]
+        if missing:
+            raise ValueError(f"{target_id}: no value for {missing[0]} (first month {first_month}, last {end_month})")
+
+    files = []
+    for target in targets:
+        rows = french_rows[target["id"]]
+        entry = _fixture_entry(root, "french", target["fixture"], "zip")
+        with zipfile.ZipFile(root / FIXTURES / "french" / f"{target['fixture']}.zip") as archive:
+            member = archive.infolist()[0].filename
+        entry.update(
+            target=target["id"],
+            member=member,
+            rows=len(rows),
+            first_month=rows[0].month,
+            last_month=rows[-1].month,
+            return_months=len(series[target["id"]]),
+        )
+        files.append({k: entry[k] for k in sorted(entry)})
+    supporting = []
+    for family, name, ext in V2_SUPPORTING:
+        entry = _fixture_entry(root, family, name, ext)
+        supporting.append({k: entry[k] for k in sorted(entry)})
+
+    csv_lines = ["month," + ",".join(ids)]
+    for month in months:
+        csv_lines.append(month + "," + ",".join(repr(float(series[t][month])) for t in ids))
+    csv_text = "\n".join(csv_lines) + "\n"
+    paths = {"csv": protocol["freeze"]["series"], "manifest": protocol["freeze"]["manifest"]}
+
+    fetched = sorted(f["fetched_utc"] for f in files)
+    manifest = {
+        "protocol_version": 2,
+        "protocol_sha256": protocol_digest,
+        "vintage": "current vintage",
+        "download_date": fetched[-1][:10],
+        "downloaded_utc_first": fetched[0],
+        "downloaded_utc_last": fetched[-1],
+        "first_month": first_month,
+        "end_month": end_month,
+        "end_month_rule": protocol["construction"]["end_month_rule"],
+        "files": files,
+        "supporting_files": supporting,
+        "monthly_csv": paths["csv"].rsplit("/", 1)[-1],
+        "monthly_csv_sha256": sha256_bytes(csv_text.encode("utf-8")),
+        "months": len(months),
+        "rf_differences": _rf_differences(ids, french_rows),
+        "construction": protocol["construction"],
+    }
+    return manifest, csv_text, paths
+
+
 def manifest_text(manifest: dict) -> str:
     return json.dumps(manifest, indent=2, sort_keys=True, allow_nan=False) + "\n"
 
@@ -233,17 +338,24 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Freeze the monthly return series under the committed protocol.")
     parser.add_argument("--check", action="store_true", help="compare the committed files with a fresh build")
     parser.add_argument("--root", default=str(REPO_ROOT), help="repository root (default: this checkout)")
+    parser.add_argument("--version", type=int, choices=(1, 2), default=1, help="protocol version (default 1)")
     args = parser.parse_args(argv)
     root = Path(args.root)
-    if not args.check and not protocol_is_committed(root):
-        print(f"REFUSED: {PROTOCOL} has no commit in git history; the freeze runs only after it (D-10)")
+    protocol_path = V2_PROTOCOL if args.version == 2 else PROTOCOL
+    if not args.check and not protocol_is_committed(root, protocol_path):
+        print(f"REFUSED: {protocol_path} has no commit in git history; the freeze runs only after it (D-10)")
         return 2
     try:
-        manifest, csv_text = build_freeze(root)
+        if args.version == 2:
+            manifest, csv_text, paths = build_freeze_v2(root)
+            csv_path, manifest_path = paths["csv"], paths["manifest"]
+        else:
+            manifest, csv_text = build_freeze(root)
+            csv_path, manifest_path = CSV_PATH, MANIFEST_PATH
     except (ValueError, OSError, KeyError) as exc:
         print(f"FAILED: {exc}")
         return 2
-    expected = {CSV_PATH: csv_text, MANIFEST_PATH: manifest_text(manifest)}
+    expected = {csv_path: csv_text, manifest_path: manifest_text(manifest)}
     if args.check:
         differing = []
         for rel, text in expected.items():
@@ -258,8 +370,8 @@ def main(argv=None) -> int:
         return 0
     for rel, text in expected.items():
         _write(root / rel, text)
-    print(f"wrote {CSV_PATH} ({manifest['months']} months, {manifest['first_month']} to {manifest['end_month']})")
-    print(f"wrote {MANIFEST_PATH} (download date {manifest['download_date']}, {len(manifest['files'])} fixtures)")
+    print(f"wrote {csv_path} ({manifest['months']} months, {manifest['first_month']} to {manifest['end_month']})")
+    print(f"wrote {manifest_path} (download date {manifest['download_date']}, {len(manifest['files'])} fixtures)")
     return 0
 
 
