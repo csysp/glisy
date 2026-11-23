@@ -41,7 +41,7 @@ GUARDED = ("raw_payload", "fetch", "observation", "methodology", "print", "print
 
 
 def sentinel() -> str:
-    return "k3y9" * 8
+    return "".join(["k3y9"] * 8)
 
 
 @pytest.fixture
