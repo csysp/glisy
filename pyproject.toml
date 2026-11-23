@@ -97,6 +97,14 @@ module = ["tests.service.*"]
 disallow_untyped_defs = false
 disallow_incomplete_defs = false
 
+# The service test harness (tests/service/svc_fixtures.py) is imported by bare name through
+# the pytest rootdir-relative sys.path entry; mypy checks the file itself as
+# tests.service.svc_fixtures and does not follow the bare-name import.
+[[tool.mypy.overrides]]
+module = ["svc_fixtures"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
 # Untyped research modules that service tests import through the pytest pythonpath.
 # mypy never checks research code.
 [[tool.mypy.overrides]]
