@@ -197,7 +197,7 @@ Plans:
 - [x] 04-14-PLAN.md — gli override pboc and the opt-in live canary; default run proven offline (wave 4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 04-15-PLAN.md — gli verify (recompute, corruption, replay, goldens), gli latest and gli status with the derived regime (wave 5)
+- [x] 04-15-PLAN.md — gli verify (recompute, corruption, replay, goldens), gli latest and gli status with the derived regime (wave 5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 04-16-PLAN.md — Exit test from the CLI, full gate, DECISIONS K122 onward, validation map; nothing pushed to main (wave 6)
