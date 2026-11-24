@@ -302,6 +302,41 @@ def test_a_bare_date_known_at_is_stored_as_the_start_of_that_day(conn, catalog):
     assert conn.execute("SELECT known_at FROM observation").fetchone()[0] == "2026-11-12T00:00:00Z"
 
 
+def test_a_payload_with_no_source_key_is_quarantined_not_a_crash(conn, catalog):
+    """``pboc.source_key_for`` can return None for a URL no allow-list accepts."""
+    meta = {"url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=WALCL"}
+    payload = small_payload("x", meta, source_key=None)
+    unit = {SERIES: "Millions of U.S. Dollars"}
+    connector = Canned(ParseResult([obs("2026-11-11", 6758867.0)], unit))
+    outcome = ingest_payload(conn, connector, payload, run_id=None, now=NOW, catalog=catalog)
+    assert outcome.parse_ok is False and outcome.error_code == "source_key" and outcome.rows_new == 0
+    row = conn.execute("SELECT source_key, parse_ok, error_code FROM source_fetch").fetchone()
+    assert row == ("unknown", 0, "source_key")
+    assert count(conn, "raw_payload") == 1 and count(conn, "observation") == 0
+
+
+def test_history_and_fallback_roles_and_flags_are_kept_as_the_connector_set_them(conn, catalog):
+    unit = {SERIES: "Millions of U.S. Dollars"}
+    result = ParseResult(
+        [
+            obs("2026-11-04", 6745635.0, role="history"),
+            obs("2026-11-11", 6758867.0, role="history"),
+            Obs(SERIES, "2026-11-18", 6760000.0, "bis:cbta", role="fallback", flag="bis_backfill"),
+        ],
+        unit,
+    )
+    outcome = run_canned(conn, catalog, Canned(result))
+    assert outcome.parse_ok is True and outcome.rows_new == 3
+    rows = conn.execute("SELECT obs_date, role, flag FROM observation ORDER BY obs_date").fetchall()
+    assert rows == [
+        ("2026-11-04", "primary", "history"),
+        ("2026-11-11", "primary", "history"),
+        ("2026-11-18", "fallback", "bis_backfill"),
+    ]
+    bad = run_canned(conn, catalog, Canned(ParseResult([obs("2026-11-25", 6.7e6, role="other")], unit)), text="r")
+    assert bad.error_code == "plausibility"
+
+
 def test_a_failed_request_stores_the_code_and_the_redacted_url_only(conn, sentinel_key):
     url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id=WALCL&api_key={sentinel_key}"
     failure = FetchFailure("fred:WALCL", "fredgraph", "timeout", url)

@@ -40,6 +40,11 @@ ERROR_CHARS = 200
 PROBLEMS_KEPT = 5
 CODE_PARSE = "parse"
 CODE_PLAUSIBILITY = "plausibility"
+CODE_SOURCE_KEY = "source_key"
+UNKNOWN_SOURCE_KEY = "unknown"
+# A connector route role the store has no column value for (a BOJ definition-step month): stored
+# as a primary row whose flag keeps the word, so the provenance is not lost.
+HISTORY_ROLE = "history"
 
 _STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -75,6 +80,16 @@ def _known_at(value: str | None, fallback: str) -> str | None:
     return None
 
 
+def _source_key(payload: Any) -> str:
+    """The payload's source key, or ``unknown`` when a connector produced none.
+
+    ``source_key_for`` may return None for a URL no allow-list accepts (the PBOC connector does);
+    the fetch row's column is NOT NULL, so a missing key must not crash the ingest.
+    """
+    key = getattr(payload, "source_key", None)
+    return key if isinstance(key, str) and key else UNKNOWN_SOURCE_KEY
+
+
 def _quarantine(
     conn: sqlite3.Connection,
     connector: Any,
@@ -91,7 +106,7 @@ def _quarantine(
         run_id=run_id,
         connector=connector.name,
         connector_version=connector.version,
-        source_key=payload.source_key,
+        source_key=_source_key(payload),
         route=payload.route,
         request_redacted=redact_text(payload.url_redacted),
         fetched_at=payload.fetched_at,
@@ -147,6 +162,16 @@ def ingest_payload(
         raise ValueError(f"unknown payload origin {payload.origin!r}")
     with _atomic(conn):
         digest = writer.store_payload(conn, payload.body, payload.content_type, now=stamp)
+        if _source_key(payload) == UNKNOWN_SOURCE_KEY:
+            return _quarantine(
+                conn,
+                connector,
+                payload,
+                digest,
+                run_id=run_id,
+                code=CODE_SOURCE_KEY,
+                text="payload has no source key (the URL matched no allow-list)",
+            )
         try:
             parsed = connector.parse(payload)
         except ValueError as exc:  # ParseError and the parsers' fail-closed ValueError
@@ -170,11 +195,14 @@ def ingest_payload(
                 known_at = _known_at(obs.known_at, payload.fetched_at)
                 if known_at is None:
                     problems.append(f"known_at:{series_id}:{obs.obs_date}")
-                elif obs.role not in OBSERVATION_ROLES:
+                elif obs.role not in OBSERVATION_ROLES and obs.role != HISTORY_ROLE:
                     problems.append(f"role:{series_id}:{obs.obs_date}")
                 elif obs.vintage_kind not in VINTAGE_KINDS:
                     problems.append(f"vintage_kind:{series_id}:{obs.obs_date}")
                 else:
+                    role, flag = obs.role, obs.flag
+                    if role == HISTORY_ROLE:  # the store has no history role: keep it primary, flagged
+                        role, flag = "primary", flag or HISTORY_ROLE
                     rows.append(
                         {
                             "series_id": series_id,
@@ -182,9 +210,9 @@ def ingest_payload(
                             "value": obs.value,
                             "known_at": known_at,
                             "vintage_kind": obs.vintage_kind,
-                            "role": obs.role,
+                            "role": role,
                             "source_key": obs.source_key,
-                            "flag": obs.flag,
+                            "flag": flag,
                         }
                     )
             recent, previous = _stored_context(
@@ -223,7 +251,7 @@ def ingest_payload(
             run_id=run_id,
             connector=connector.name,
             connector_version=connector.version,
-            source_key=payload.source_key,
+            source_key=_source_key(payload),
             route=payload.route,
             request_redacted=redact_text(payload.url_redacted),
             fetched_at=payload.fetched_at,
@@ -266,7 +294,7 @@ def record_failure(
             run_id=run_id,
             connector=connector_name,
             connector_version=connector_version,
-            source_key=failure.source_key,
+            source_key=failure.source_key or UNKNOWN_SOURCE_KEY,
             route=failure.route,
             request_redacted=redact_text(failure.url_redacted),
             fetched_at=utc_text(now),
