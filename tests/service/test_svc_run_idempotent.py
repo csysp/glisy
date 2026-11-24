@@ -55,7 +55,7 @@ NYFED_RECORDED_END = "2026-11-17"
 NYFED_URL = "https://markets.newyorkfed.org/api/rp/results/search.json?startDate=2003-01-01&endDate={end}&operationType=reverserepo"
 COUNTED = ("observation", "raw_payload", "print", "print_series")
 GROWING = ("source_fetch", "run", "run_connector")
-STANDING = "The index has not been shown to forecast returns."
+STANDING = disclaimer.STANDING_LINE  # never typed here: one tracked file holds the sentence
 
 
 # -- support ---------------------------------------------------------------------------------
