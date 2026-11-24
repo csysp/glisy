@@ -7,7 +7,7 @@ seconds capped at 60 s, at most 3 attempts), caps the body at 5,000,000 bytes, a
 lets the FRED key reach an exception, a log line or a returned URL. Constants are copied
 from the Phase 0 recorder, which proved them.
 
-``raise_for_status`` is never used: ``httpx2`` embeds the full request URL in that error.
+The library's status-raising helper is never used: ``httpx2`` embeds the full request URL in that error.
 Failures raise ``FetchFailed`` carrying only a code and the redacted URL, raised outside
 the ``except`` block so no cause or context holds the original request.
 """

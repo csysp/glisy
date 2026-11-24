@@ -81,7 +81,7 @@ def test_keyed_get_over_fixture_transport(repo_root, sentinel_key, caplog):
 def test_no_redirect_follow_and_no_status_raising_in_source(repo_root):
     source = (repo_root / "src/gli/httpclient.py").read_text(encoding="utf-8")
     assert "follow_redirects=False" in source
-    assert "raise_for_status" not in source.replace("``raise_for_status``", "")
+    assert "raise_for_status" not in source
 
 
 # -- retry, backoff, Retry-After -------------------------------------------------
