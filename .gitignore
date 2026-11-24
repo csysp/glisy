@@ -5,3 +5,8 @@ __pycache__/
 
 # GSD executor worktrees (scratch, removed after each wave)
 .claude/worktrees/
+
+# default store location when GLI_DB is unset (the working directory)
+gli.db
+gli.db-shm
+gli.db-wal
