@@ -17,3 +17,4 @@ tests/fixtures_returns/** -text
 research/phase2/v2/protocol.toml -text
 research/phase2/v2/protocol.toml.sha256 -text
 research/phase2/v2/inputs/** -text
+tests/fixtures_service/** -text
