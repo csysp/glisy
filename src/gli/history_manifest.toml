@@ -1,0 +1,244 @@
+# Recorded Phase 1 history that forms the frozen inputs of GLI v1.0 (plan 04-12).
+#
+# Source of this list: the union of the "fixtures" arrays of
+# research/phase1/inputs/<input>.provenance.json for the ten inputs, the six H.10 rates and the
+# six ECB_EXR series, minus the two bodies the service does not consume
+# (fredgraph_dexchus.csv for DEXCHUS, fredgraph_dtwexbgs.csv for DTWEXBGS).
+# Paths are repository-relative; each body has a <stem>.meta.json sidecar next to it.
+# A test reads the provenance files at test time and fails if this list and their union differ.
+
+[[entry]]
+connector = "fred"
+path = "tests/fixtures_history/fred/fredgraph_dexcaus.csv"
+
+[[entry]]
+connector = "fred"
+path = "tests/fixtures_history/fred/fredgraph_dexjpus.csv"
+
+[[entry]]
+connector = "fred"
+path = "tests/fixtures_history/fred/fredgraph_dexsdus.csv"
+
+[[entry]]
+connector = "fred"
+path = "tests/fixtures_history/fred/fredgraph_dexszus.csv"
+
+[[entry]]
+connector = "fred"
+path = "tests/fixtures_history/fred/fredgraph_dexuseu.csv"
+
+[[entry]]
+connector = "fred"
+path = "tests/fixtures_history/fred/fredgraph_dexusuk.csv"
+
+[[entry]]
+connector = "fred"
+path = "tests/fixtures_history/fred/fredgraph_m2ns.csv"
+
+[[entry]]
+connector = "fred"
+path = "tests/fixtures_history/fred/fredgraph_walcl.csv"
+
+[[entry]]
+connector = "fred"
+path = "tests/fixtures_history/fred/fredgraph_wdtgal.csv"
+
+[[entry]]
+connector = "nyfed"
+path = "tests/fixtures_history/nyfed/rp_results_2003_onward.json"
+
+[[entry]]
+connector = "ecb"
+path = "tests/fixtures_history/ecb/bsi_m2_full.csv"
+
+[[entry]]
+connector = "ecb"
+path = "tests/fixtures_history/ecb/exr_reference_rates_2013_onward.csv"
+
+[[entry]]
+connector = "ecb"
+path = "tests/fixtures_history/ecb/ilm_eurosystem_assets_full.csv"
+
+[[entry]]
+connector = "boj"
+path = "tests/fixtures_history/boj/bs01_mabjmta_full.csv"
+
+[[entry]]
+connector = "boj"
+path = "tests/fixtures_history/boj/md02_m2_full.csv"
+
+[[entry]]
+connector = "boj"
+path = "tests/fixtures_history/boj/md02_m2cds_2003q1.csv"
+
+[[entry]]
+connector = "bis"
+path = "tests/fixtures_history/bis/cbta_cn_full.csv"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/bs_2008.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/bs_2015.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/bs_2016.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/bs_2017.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/bs_2018.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/bs_2019.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/bs_2020.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/bs_2021.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/bs_2022.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/bs_2023.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/bs_2024.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/bs_2025.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/bs_2026.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/ms_2008.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/ms_2015.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/ms_2016.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/ms_2017.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/ms_2018.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/ms_2019.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/ms_2020.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/ms_2021.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/ms_2022.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/ms_2023.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/ms_2024.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/ms_2025.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/ms_2026.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/recheck2_ms_2005.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry2_bs_2005.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry2_bs_2006.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry2_bs_2007.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry_bs_2003.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry_bs_2004.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry_ms_2004.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry_ms_2006.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry_ms_2007.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry_ms_2009.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry_ms_2010.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry_ms_2011.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry_ms_2012.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry_ms_2013.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry_ms_2014.htm"
+
+[[entry]]
+connector = "pboc"
+path = "tests/fixtures_history/pboc/retry_survey_2003.htm"
