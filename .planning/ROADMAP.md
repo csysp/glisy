@@ -171,7 +171,36 @@ Plans:
   3. `gli run` is idempotent (a second run with unchanged inputs adds no observations and no print), holds a single-run lock (a concurrent run does not proceed), and catches up on boot after missed runs. `gli verify` recomputes every stored print and fails loudly, with a non-zero exit naming the print, on any mismatch, including a deliberately corrupted one.
   4. Nowcast prints follow the report's rules: a stale input carries its last growth rate, the yardstick is frozen at the last official month, and the share of weight on fresh data is reported. A print is flagged degraded when an input is carried or stale, and names which input.
   5. US history is backfilled from ALFRED vintages, other sources start vintages at first fetch, and every back-test output says so.
-**Plans**: TBD
+**Plans**: 16 plans in 6 waves
+
+Plans:
+**Wave 1**
+- [ ] 04-01-PLAN.md — Scaffold: gli package (uv_build, console script), D-05 runtime dependencies and lock, CLI dispatcher, offline test infrastructure, six frozen guard amendments (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 04-02-PLAN.md — DECISIONS rows K113 to K121, Phase 3 lint scoped, Phase 4 lint, service-tree guards (wave 2)
+- [ ] 04-03-PLAN.md — Formula ported once into src/gli/core with the availability switch; goldens, cases, oracle agreement, import boundary (wave 2)
+- [ ] 04-04-PLAN.md — Append-only SQLite store: schema, guard triggers, snapshot query, integrity checks (wave 2)
+- [ ] 04-05-PLAN.md — Polite redacting httpx2 client, Secret and settings, single-run lock, fixture transport and fake clock (wave 2)
+- [ ] 04-06-PLAN.md — Connector contract, series catalog with data-derived bands, three-part plausibility, ported parsers (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 04-07-PLAN.md — FRED and ALFRED connector (v1, realtime range, v2 fallback, keyless route, mirror) and labelled synthetic fixtures (wave 3)
+- [ ] 04-08-PLAN.md — ECB, BOJ, NY Fed and BIS connectors proven equal to the golden inputs (wave 3)
+- [ ] 04-09-PLAN.md — PBOC connector: links from the index page, parse by row label, missing never zero (wave 3)
+- [ ] 04-10-PLAN.md — Fallback connectors: DBnomics, Treasury, Board H.6 and H.10 packages (wave 3)
+- [ ] 04-11-PLAN.md — Ingest with quarantine, prints from store snapshots with digest links, mode cases through the store (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 04-12-PLAN.md — Recorded history seed, gli backfill (latest and us_pit), golden files reproduced through the store (wave 4)
+- [ ] 04-13-PLAN.md — Level-triggered planner and gli run: lock, isolation, fallbacks, idempotency, catch-up (wave 4)
+- [ ] 04-14-PLAN.md — gli override pboc and the opt-in live canary; default run proven offline (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 04-15-PLAN.md — gli verify (recompute, corruption, replay, goldens), gli latest and gli status with the derived regime (wave 5)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 04-16-PLAN.md — Exit test from the CLI, full gate, DECISIONS K122 onward, validation map; nothing pushed to main (wave 6)
 **UI hint**: no
 **Notes**:
 - Library plus CLI, no HTTP surface yet. Research flag: partial. Targeted spikes for ALFRED realtime-range pagination and row shape, the planner's completeness predicate, and the SQLite source decision; store, planner and verify follow established patterns.
@@ -232,6 +261,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 (brief phases 0
 | 1. Source smoke tests (brief phase 0) | 11/10 | Complete    | 2026-11-17 |
 | 2. Notebook prototype (brief phase 1) | 17/15 | Complete    | 2026-11-18 |
 | 3. Validation (brief phase 2) | 13/12 | Complete    | 2026-11-24 |
-| 4. Core service (brief phase 3) | 0/TBD | Not started | - |
+| 4. Core service (brief phase 3) | 0/16 | Planned | - |
 | 5. Interfaces and packaging (brief phase 4) | 0/TBD | Not started | - |
 | 6. Parallel run (brief phase 5) | 0/TBD | Not started | - |
