@@ -229,6 +229,83 @@ def test_the_guard_files_named_by_the_rows_are_the_ones_plan_04_01_amended(repo_
         assert (repo_root / path).is_file(), path
 
 
+# -- plan 04-16: the implementation rows K122 to K138 ---------------------------------
+
+FIRST_IMPLEMENTATION_ROW = 122
+LAST_IMPLEMENTATION_ROW = 138
+PHASE4_TOPICS = (
+    "availability",
+    "is_complete",
+    "obs_hwm",
+    "16 digest rows",
+    "22 for flash",
+    "live_from_period",
+    "rule Final date",
+    "us_pit",
+    "fallback_sources",
+    "fredgraph",
+    "K30",
+    "BIS x10",
+    "exit code",
+    "ratio guard",
+    "A1",
+    "K25",
+    "COVERAGE.md",
+    "D-03",
+    "D-04",
+    "origin recorded",
+)
+LAST_ROW_NAMES = ("D-07", "K126", "K128", "G4", "D-09")
+
+
+def find_topic_problems(text: str) -> list[str]:
+    """Findings about the implementation rows: every topic in some row from K122, the last row open."""
+    parts = _split(text)
+    if parts is None:
+        return ["the Phase 4 heading is missing"]
+    rows = [(row_id, cells) for row_id, cells in _rows(parts[1]) if cells is not None]
+    late = [(row_id, cells) for row_id, cells in rows if _number(row_id) >= FIRST_IMPLEMENTATION_ROW]
+    problems: list[str] = []
+    if not late:
+        return [f"no row from K{FIRST_IMPLEMENTATION_ROW}"]
+    late_text = " ".join(" ".join(cells) for _, cells in late)
+    for topic in PHASE4_TOPICS:
+        if topic not in late_text:
+            problems.append(f"no row from K{FIRST_IMPLEMENTATION_ROW} mentions {topic!r}")
+    last_id, last_cells = rows[-1]
+    if not last_cells[1].lstrip("* ").startswith("Open (owner, later gates)"):
+        problems.append(f"the last row {last_id} does not start with the open marker")
+    for needle in LAST_ROW_NAMES:
+        if needle not in " ".join(last_cells):
+            problems.append(f"the last row {last_id} does not name {needle}")
+    for row_id, cells in rows:
+        if cells[1].lstrip("* ").startswith("Decided (owner"):
+            problems.append(f"{row_id} starts with 'Decided (owner'")
+    return problems
+
+
+def test_the_implementation_rows_run_from_k122_to_k138(text):
+    ids = [_number(row_id) for row_id in _phase4_rows(text)]
+    assert ids[0] == FIRST_NEW_ROW
+    assert ids[-1] == LAST_IMPLEMENTATION_ROW
+    assert ids == list(range(FIRST_NEW_ROW, LAST_IMPLEMENTATION_ROW + 1))
+
+
+def test_every_phase4_topic_is_in_a_row_from_k122_and_the_last_row_is_open(text):
+    assert find_topic_problems(text) == []
+
+
+def test_no_phase4_row_records_an_owner_item_as_decided(text):
+    for row_id, cells in _phase4_rows(text).items():
+        assert not cells[1].lstrip("* ").startswith("Decided (owner"), row_id
+
+
+def test_the_open_rows_are_marked_open_first(text):
+    rows = _phase4_rows(text)
+    for row_id in ("K126", "K128", "K138"):
+        assert rows[row_id][1].lstrip("* ").startswith("Open (owner, later gates)"), row_id
+
+
 # -- teeth: planted text must be reported -----------------------------------------
 
 LEVELS = ["111.11", "222.22"]
@@ -351,3 +428,38 @@ def test_the_legacy_levels_are_read_from_the_results_file_not_typed_here(repo_ro
     assert len(levels) == 2
     source = Path(__file__).read_text(encoding="utf-8")
     assert not any(lv in source for lv in levels)
+
+
+def _planted_topic_text(tmp_path, *, drop: str | None = None, last: str | None = None) -> str:
+    body = " ".join(PHASE4_TOPICS)
+    if drop is not None:
+        body = body.replace(drop, "")
+    closing = last or "**Open (owner, later gates): " + " ".join(LAST_ROW_NAMES) + "**"
+    rows = [
+        GOOD_113,
+        f"| K122 | **Record:** {body} | {EVIDENCE_OK} |",
+        f"| K123 | {closing} | {EVIDENCE_OK} |",
+    ]
+    return _plant(tmp_path, rows)
+
+
+def test_planted_complete_topics_pass(tmp_path):
+    assert find_topic_problems(_planted_topic_text(tmp_path)) == []
+
+
+@pytest.mark.parametrize("topic", PHASE4_TOPICS)
+def test_planted_missing_topic_is_reported(tmp_path, topic):
+    problems = find_topic_problems(_planted_topic_text(tmp_path, drop=topic))
+    assert any(repr(topic) in p for p in problems)
+
+
+def test_planted_last_row_without_the_open_marker_or_names_is_reported(tmp_path):
+    problems = find_topic_problems(_planted_topic_text(tmp_path, last="**Record:** nothing open"))
+    assert any("open marker" in p for p in problems)
+    assert any("D-09" in p for p in problems)
+
+
+def test_planted_decided_owner_row_is_reported_by_the_topic_check(tmp_path):
+    rows = [GOOD_113, "| K122 | **Decided (owner, G4):** x | " + EVIDENCE_OK + " |"]
+    problems = find_topic_problems(_plant(tmp_path, rows))
+    assert any("Decided (owner" in p for p in problems)
