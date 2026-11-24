@@ -185,6 +185,50 @@ def test_k113_records_the_owner_answers_d01_to_d09(text):
     assert not decision.lstrip("* ").startswith("Decided")
 
 
+GUARD_FILES = (
+    "research/phase0/tests/test_naming.py",
+    "research/phase1/tests/test_formula_tracer.py",
+    "research/phase1/tests/test_guards_phase1.py",
+    "research/phase2/tests/test_guards_phase3.py",
+    "research/phase1/tests/test_lock_diff.py",
+    "research/phase2/tests/test_stack_phase3.py",
+)
+
+
+def test_scaffold_rows_record_each_guard_change(text):
+    rows = _phase4_rows(text)
+    # K114: the package and its dependencies
+    k114 = rows["K114"][1]
+    for needle in ("D-05", "D-06", "pydantic", "pydantic-core", "annotated-types", "typing-inspection"):
+        assert needle in k114, f"K114 does not name {needle!r}"
+    # K115 to K120: one row per frozen guard file, in order, naming and citing exactly that file
+    named = []
+    for number, path in zip(range(115, 121), GUARD_FILES, strict=True):
+        decision, reason = rows[f"K{number}"][1], rows[f"K{number}"][2]
+        basename = path.rsplit("/", 1)[1]
+        assert decision.startswith("**Guard change (K36 lifted"), f"K{number} is not a guard-change row"
+        in_decision = [g for g in GUARD_FILES if g.rsplit("/", 1)[1] in decision]
+        assert in_decision == [path], f"K{number} must name exactly {basename}, names {in_decision}"
+        assert path in reason, f"K{number} does not cite {path}"
+        named.append(path)
+    assert sorted(named) == sorted(GUARD_FILES)
+    # K121: the lint scope change cites both lint files and the service guards
+    k121 = rows["K121"][2]
+    for path in (
+        "research/phase2/tests/test_decisions_phase3.py",
+        "tests/service/test_svc_decisions.py",
+        "tests/service/test_svc_guards.py",
+    ):
+        assert path in k121, f"K121 does not cite {path}"
+
+
+def test_the_guard_files_named_by_the_rows_are_the_ones_plan_04_01_amended(repo_root):
+    """Every file the rows name exists, and the six are distinct."""
+    assert len(set(GUARD_FILES)) == 6
+    for path in GUARD_FILES:
+        assert (repo_root / path).is_file(), path
+
+
 # -- teeth: planted text must be reported -----------------------------------------
 
 LEVELS = ["111.11", "222.22"]
