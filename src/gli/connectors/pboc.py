@@ -282,4 +282,4 @@ class PbocConnector:
 
 CONNECTOR = PbocConnector()
 
-__all__ = ["CONNECTOR", "INDEX_URL", "NAME", "VERSION", "ALLOWED_HOSTS", "PbocConnector"]
+__all__ = ["ALLOWED_HOSTS", "CONNECTOR", "INDEX_URL", "NAME", "VERSION", "PbocConnector"]
