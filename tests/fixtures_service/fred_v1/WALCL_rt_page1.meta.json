@@ -1,0 +1,27 @@
+{
+  "assumption": "A1: the v1 real-time row shape is documentation-level; no keyed v1 response was ever recorded",
+  "body_encoding": "decoded",
+  "body_withheld": false,
+  "bytes": 776,
+  "client": "none (synthetic, never fetched)",
+  "derived_from": [
+    "tests/fixtures/alfred/downloaddata_post_walcl.zip"
+  ],
+  "ext": "json",
+  "family": "fred_v1",
+  "fetched_utc": "1970-01-01T00:00:00Z",
+  "generated_by": "tests/service/svc_synthetic.py:build_committed",
+  "headers": {
+    "content-type": "application/json; charset=UTF-8"
+  },
+  "http_version": "HTTP/1.1",
+  "method": "GET",
+  "name": "WALCL_rt_page1",
+  "request_form_keys": [],
+  "sha256": "87028debf177d7ade26d2fd017b81e3bc68be6f037253d5013773f610a623c3e",
+  "status": 200,
+  "synthetic": true,
+  "url": "https://api.stlouisfed.org/fred/series/observations?series_id=WALCL&file_type=json&observation_start=2002-12-01&limit=5&offset=0&realtime_start=1776-07-04&realtime_end=9999-12-31",
+  "wire_content_encoding": null,
+  "withheld_reason": null
+}
