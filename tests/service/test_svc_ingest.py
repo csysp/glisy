@@ -13,9 +13,9 @@ import pytest
 from svc_support import load_sidecar
 
 from gli.connectors import parsers
-from gli.connectors.base import Obs, ParseError, ParseResult, Payload
+from gli.connectors.base import FetchFailure, Obs, ParseError, ParseResult, Payload
 from gli.connectors.catalog import load_catalog
-from gli.ingest import IngestOutcome, ingest_payload
+from gli.ingest import IngestOutcome, ingest_payload, record_failure
 from gli.store import max_obs_id, open_writer, snapshot
 
 NOW = "2026-11-24T12:00:00Z"
@@ -180,3 +180,139 @@ def test_a_planted_unit_error_is_quarantined_and_inserts_nothing(conn, catalog, 
     ).fetchone()
     assert row[0] == 0 and row[1] == "plausibility" and row[3] == 0 and row[4] is not None
     assert f"band:{SERIES}:{date}" in row[2] and len(row[2]) <= 200
+
+
+# -- edge cases (plan 04-11, task 2) ---------------------------------------------------------
+
+
+class Canned(MiniFred):
+    """A connector whose parse answers with a prepared result or raises a prepared exception."""
+
+    def __init__(self, result=None, error=None, name="fred"):
+        self._result, self._error = result, error
+        self.name = name
+
+    def parse(self, payload):
+        if self._error is not None:
+            raise self._error
+        return self._result
+
+
+def small_payload(text: str, meta: dict, *, source_key="fred:WALCL") -> Payload:
+    return Payload(
+        connector="fred",
+        connector_version="test-1",
+        source_key=source_key,
+        route="fredgraph",
+        url_redacted=meta["url"],
+        status=200,
+        content_type="text/csv",
+        body=text.encode("utf-8"),
+        fetched_at="2026-11-18T09:00:00Z",
+        origin="manual",
+    )
+
+
+def obs(date, value, *, role="primary", source="fred:WALCL", known_at=None):
+    return Obs(SERIES, date, value, source, role=role, known_at=known_at)
+
+
+def run_canned(conn, catalog, connector, text="x"):
+    meta = {"url": "https://fred.stlouisfed.org/graph/fredgraph.csv?id=WALCL"}
+    return ingest_payload(conn, connector, small_payload(text, meta), run_id=None, now=NOW, catalog=catalog)
+
+
+def test_a_null_first_seen_value_adds_nothing(conn, catalog):
+    result = ParseResult([obs("2026-11-04", None), obs("2026-11-11", 6758867.0)], {SERIES: "Millions of U.S. Dollars"})
+    outcome = run_canned(conn, catalog, Canned(result))
+    assert outcome.parse_ok is True and outcome.rows_seen == 2 and outcome.rows_new == 1
+    assert [r[0] for r in conn.execute("SELECT obs_date FROM observation")] == ["2026-11-11"]
+
+
+def test_a_fallback_row_for_a_date_with_a_primary_row_is_dropped(conn, catalog):
+    unit = {SERIES: "Millions of U.S. Dollars"}
+    run_canned(conn, catalog, Canned(ParseResult([obs("2026-11-11", 6758867.0)], unit)))
+    other = Canned(
+        ParseResult(
+            [
+                obs("2026-11-11", 6758000.0, role="fallback", source="fedboard:h41"),
+                obs("2026-11-18", 6760000.0, role="fallback", source="fedboard:h41"),
+            ],
+            {},
+        ),
+        name="fedboard",
+    )
+    outcome = run_canned(conn, catalog, other, text="y")
+    assert outcome.parse_ok is True and outcome.rows_seen == 2 and outcome.rows_new == 1
+    rows = conn.execute("SELECT obs_date, role, value FROM observation ORDER BY obs_id").fetchall()
+    assert rows == [("2026-11-11", "primary", 6758867.0), ("2026-11-18", "fallback", 6760000.0)]
+
+
+def test_an_exception_inside_the_transaction_leaves_nothing_behind(conn, catalog):
+    with pytest.raises(RuntimeError, match="boom"):
+        run_canned(conn, catalog, Canned(error=RuntimeError("boom")))
+    assert conn.in_transaction is False
+    assert [count(conn, t) for t in ("raw_payload", "source_fetch", "observation")] == [0, 0, 0]
+
+
+def test_a_fault_after_the_checks_rolls_back_the_payload_and_fetch_rows(conn, catalog, monkeypatch):
+    unit = {SERIES: "Millions of U.S. Dollars"}
+
+    def broken_insert(*args, **kwargs):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr("gli.ingest.writer.insert_observations", broken_insert)
+    with pytest.raises(RuntimeError, match="disk full"):
+        run_canned(conn, catalog, Canned(ParseResult([obs("2026-11-11", 6758867.0)], unit)))
+    assert conn.in_transaction is False
+    assert [count(conn, t) for t in ("raw_payload", "source_fetch", "observation")] == [0, 0, 0]
+
+
+def test_a_payload_that_cannot_be_parsed_is_quarantined_with_a_redacted_capped_error(conn, catalog, sentinel_key):
+    message = f"cannot read https://fred.stlouisfed.org/x?api_key={sentinel_key}&id=WALCL " + "z" * 400
+    outcome = run_canned(conn, catalog, Canned(error=ParseError(message, code="not_found")))
+    assert outcome.parse_ok is False and outcome.error_code == "not_found" and outcome.rows_new == 0
+    row = conn.execute(
+        "SELECT parse_ok, error_code, error_redacted, payload_sha256, origin FROM source_fetch"
+    ).fetchone()
+    assert row[0] == 0 and row[1] == "not_found" and row[3] is not None and row[4] == "manual"
+    assert sentinel_key not in row[2] and "****" in row[2] and len(row[2]) <= 200
+    assert count(conn, "raw_payload") == 1 and count(conn, "observation") == 0
+    plain = run_canned(conn, catalog, Canned(error=ValueError("unexpected header")), text="z")
+    assert plain.error_code == "parse"
+
+
+def test_a_wrong_unit_label_an_unknown_series_and_a_bad_timestamp_are_quarantined(conn, catalog):
+    wrong_unit = ParseResult([obs("2026-11-11", 6758867.0)], {SERIES: "Billions of U.S. Dollars"})
+    outcome = run_canned(conn, catalog, Canned(wrong_unit))
+    assert outcome.error_code == "plausibility"
+    assert f"unit:{SERIES}" in conn.execute("SELECT error_redacted FROM source_fetch").fetchone()[0]
+
+    stray = ParseResult([Obs("not_a_series", "2026-11-11", 1.0, "x")], {})
+    assert run_canned(conn, catalog, Canned(stray), text="b").error_code == "plausibility"
+
+    stamped = ParseResult([obs("2026-11-11", 6758867.0, known_at="yesterday")], {SERIES: "Millions of U.S. Dollars"})
+    assert run_canned(conn, catalog, Canned(stamped), text="c").error_code == "plausibility"
+    assert count(conn, "observation") == 0 and count(conn, "source_fetch") == 3
+
+
+def test_a_bare_date_known_at_is_stored_as_the_start_of_that_day(conn, catalog):
+    unit = {SERIES: "Millions of U.S. Dollars"}
+    run_canned(conn, catalog, Canned(ParseResult([obs("2026-11-11", 6758867.0, known_at="2026-11-12")], unit)))
+    assert conn.execute("SELECT known_at FROM observation").fetchone()[0] == "2026-11-12T00:00:00Z"
+
+
+def test_a_failed_request_stores_the_code_and_the_redacted_url_only(conn, sentinel_key):
+    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id=WALCL&api_key={sentinel_key}"
+    failure = FetchFailure("fred:WALCL", "fredgraph", "timeout", url)
+    fetch_id = record_failure(conn, "fred", failure, run_id=None, now=NOW, origin="live", connector_version="test-1")
+    cursor = conn.execute("SELECT * FROM source_fetch WHERE fetch_id = ?", (fetch_id,))
+    record = dict(zip([d[0] for d in cursor.description], cursor.fetchone(), strict=True))
+    assert record["error_code"] == "timeout" and record["parse_ok"] == 0
+    assert record["error_redacted"] is None and record["payload_sha256"] is None and record["http_status"] is None
+    assert record["request_redacted"].endswith("id=WALCL&api_key=****")
+    assert sentinel_key not in repr(record)
+    assert (record["connector"], record["origin"], record["rows_seen"], record["rows_new"]) == ("fred", "live", 0, 0)
+    assert count(conn, "raw_payload") == 0 and count(conn, "observation") == 0
+    with pytest.raises(ValueError, match="unknown fetch origin"):
+        record_failure(conn, "fred", failure, run_id=None, now=NOW, origin="elsewhere")
