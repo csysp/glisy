@@ -12,13 +12,14 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import functools
+import itertools
 import json
 from pathlib import Path
 
 import pytest
 from svc_support import FakeClock, FixtureTransport, load_sidecar
 
-from gli.connectors import dbnomics
+from gli.connectors import dbnomics, treasury
 from gli.connectors.base import FetchContext, ParseError, Payload, perform
 from gli.httpclient import PoliteClient
 from gli.redact import canonical_url
@@ -187,3 +188,235 @@ def test_dbnomics_tracer_request_through_the_client_to_golden_rows():
     rows = dbnomics.CONNECTOR.parse(payload).observations
     gold = golden()["ea_m2"]
     assert sum(1 for r in rows if r.obs_date in gold and r.value == gold[r.obs_date]) == len(gold)
+
+
+# ---------------------------------------------------------------------------
+# Treasury Fiscal Data: the TGA closing balance on Wednesdays
+# ---------------------------------------------------------------------------
+
+OCB_RECENT = TREASURY / "ocb_recent.json"
+OCB_FIRST = TREASURY / "ocb_first.json"
+OCB_HOLIDAY = TREASURY / "ocb_holiday_window.json"
+OCB_FAIL = TREASURY / "fail_bad_field.json"
+TREASURY_FILES = (OCB_RECENT, OCB_FIRST, OCB_HOLIDAY)
+
+
+def treasury_payload(path: Path = OCB_HOLIDAY, body: bytes | None = None) -> Payload:
+    payload = stored_payload(path, treasury.CONNECTOR, treasury.ROUTE, treasury.SOURCE_KEY)
+    if body is None:
+        return payload
+    return Payload(**{**payload.__dict__, "body": body})
+
+
+def planted_treasury(mutate, path: Path = OCB_HOLIDAY) -> Payload:
+    document = json.loads(path.read_bytes())
+    mutate(document)
+    return treasury_payload(path, json.dumps(document).encode())
+
+
+def with_wednesday_copy(document: dict, source_date: str = "2026-11-10", new_date: str = "2026-11-11") -> None:
+    """Synthetic: copy the recorded rows of ``source_date`` under ``new_date`` (a Wednesday)."""
+    assert dt.date.fromisoformat(new_date).weekday() == 2
+    copies = [dict(row, record_date=new_date) for row in document["data"] if row["record_date"] == source_date]
+    assert len(copies) == 4
+    document["data"].extend(copies)
+
+
+def set_closing_field(document: dict, day: str, field: str, value: str) -> None:
+    for row in document["data"]:
+        if row["record_date"] == day and row["account_type"] == treasury.CLOSING_LABEL:
+            row[field] = value
+
+
+def recorded_closing_rows() -> list[dict]:
+    rows = []
+    for path in TREASURY_FILES:
+        rows += [r for r in json.loads(path.read_bytes())["data"] if "Closing Balance" in r["account_type"]]
+    return rows
+
+
+def test_treasury_closing_label_is_read_from_the_recorded_response():
+    labels = {r["account_type"] for r in recorded_closing_rows() if "Treasury General Account" in r["account_type"]}
+    assert labels == {treasury.CLOSING_LABEL}
+    assert treasury.CLOSING_LABEL == "Treasury General Account (TGA) Closing Balance"
+    meta = json.loads(OCB_HOLIDAY.read_bytes())["meta"]
+    assert meta["dataFormats"]["open_today_bal"] == "$1,000,000" == treasury.UNIT_FORMAT
+    assert meta["labels"]["close_today_bal"] == "Closing Balance Today"
+
+
+def test_treasury_connector_declares_fallback_only_routes():
+    conn = treasury.CONNECTOR
+    assert conn.name == "treasury" and conn.allowed_hosts == frozenset({"api.fiscaldata.treasury.gov"})
+    assert list(conn.requests(ctx())) == []
+    enabled = [r for r in conn.routes if r.enabled]
+    assert [(r.route, r.role, r.series) for r in enabled] == [("dts_operating_cash_balance", "fallback", ("us_tga",))]
+    assert all(r.reason for r in conn.routes if not r.enabled)
+    assert conn.fallback_requests(ctx(), ["ea_m2"]) == ()
+
+
+def test_treasury_window_request_has_the_recorded_canonical_url():
+    request = treasury.window_request(dt.date(2026, 11, 9), dt.date(2026, 11, 13))
+    assert canonical_url(request.url, request.params) == canonical_url(load_sidecar(OCB_HOLIDAY)["url"])
+    assert request.route == treasury.ROUTE and request.source_key == treasury.SOURCE_KEY
+
+
+def test_treasury_fallback_request_spans_the_clock_minus_35_days_with_page_size_100():
+    clock = FakeClock(dt.datetime(2026, 11, 13, 9, 0, tzinfo=dt.UTC))
+    (request,) = treasury.CONNECTOR.fallback_requests(FetchContext(now=clock.now(), settings=None), ["us_tga"])
+    start = (dt.date(2026, 11, 13) - dt.timedelta(days=35)).isoformat()
+    assert start == "2026-10-09"
+    assert request.params["filter"] == f"record_date:gte:{start},record_date:lte:2026-11-13"
+    assert request.params["page[size]"] == "100" and request.params["format"] == "json"
+    shape = canonical_url(request.url, request.params)
+    recorded = canonical_url(load_sidecar(OCB_HOLIDAY)["url"])
+    assert shape.replace(start, "2026-11-09") == recorded
+    assert treasury.CONNECTOR.source_key_for(request.url) == treasury.SOURCE_KEY
+    with pytest.raises(ValueError):
+        treasury.CONNECTOR.source_key_for("https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/other")
+
+
+def test_treasury_holiday_window_gives_no_wednesday_row_never_carried_never_zero():
+    document = json.loads(OCB_HOLIDAY.read_bytes())
+    dates = sorted({r["record_date"] for r in document["data"]})
+    assert dates == ["2026-11-09", "2026-11-10", "2026-11-12", "2026-11-13"]  # no record for the holiday Wednesday
+    assert dt.date(2026, 11, 11).weekday() == 2
+    assert list(treasury.CONNECTOR.parse(treasury_payload(OCB_HOLIDAY)).observations) == []
+    # the two probe pages (small page size, so more than one page exist) are not windows:
+    # parse refuses them as truncated, and read directly they hold no Wednesday either
+    for probe in (OCB_RECENT, OCB_FIRST):
+        with pytest.raises(ParseError, match="paged"):
+            treasury.CONNECTOR.parse(treasury_payload(probe))
+        days = treasury.closing_balances(json.loads(probe.read_bytes()), allow_paged=True)
+        assert all(dt.date.fromisoformat(day).weekday() != 2 for day in days)
+    # the 2005 rows use other account types: no TGA closing row at all
+    assert treasury.closing_balances(json.loads(OCB_FIRST.read_bytes()), allow_paged=True) == {}
+    assert sorted(treasury.closing_balances(json.loads(OCB_RECENT.read_bytes()), allow_paged=True)) == [
+        "2026-11-06",
+        "2026-11-09",
+        "2026-11-10",
+        "2026-11-12",
+        "2026-11-13",
+    ]
+
+
+def test_treasury_a_wednesday_with_a_record_is_valued_at_the_closing_balance_in_millions():
+    payload = planted_treasury(with_wednesday_copy)  # synthetic: Tuesday 2026-11-10 rows re-dated to Wednesday
+    (row,) = treasury.CONNECTOR.parse(payload).observations
+    assert (row.series_id, row.obs_date, row.value, row.role) == ("us_tga", "2026-11-11", 912134.0, "fallback")
+    assert row.source_key == treasury.SOURCE_KEY
+    closing = [r for r in json.loads(OCB_HOLIDAY.read_bytes())["data"] if r["record_date"] == "2026-11-10"]
+    value = next(r["open_today_bal"] for r in closing if r["account_type"] == treasury.CLOSING_LABEL)
+    assert row.value == float(value)
+
+
+def test_treasury_non_wednesdays_are_never_emitted():
+    def add_days(document):
+        with_wednesday_copy(document)
+        for day in ("2026-11-14", "2026-11-15"):  # Saturday and Sunday, synthetic
+            document["data"].extend(
+                dict(r, record_date=day) for r in list(document["data"]) if r["record_date"] == "2026-11-10"
+            )
+
+    rows = treasury.CONNECTOR.parse(planted_treasury(add_days)).observations
+    assert [r.obs_date for r in rows] == ["2026-11-11"]
+
+
+def test_treasury_null_balances_are_skipped():
+    def null_wednesday(document):
+        with_wednesday_copy(document)
+        set_closing_field(document, "2026-11-11", "open_today_bal", "null")
+
+    assert list(treasury.CONNECTOR.parse(planted_treasury(null_wednesday)).observations) == []
+
+
+def test_treasury_the_closing_row_is_arithmetically_the_closing_balance():
+    """The value sits in open_today_bal of the closing row (close_today_bal is the text null):
+    opening + deposits - withdrawals equals it, and the next opening equals the previous closing."""
+    data = json.loads(OCB_RECENT.read_bytes())["data"]
+    by_day: dict[str, dict[str, int]] = {}
+    for r in data:
+        by_day.setdefault(r["record_date"], {})[r["account_type"]] = int(r["open_today_bal"])
+    assert all(r["close_today_bal"] == "null" for r in data)
+    days = sorted(by_day)
+    for day in days:
+        v = by_day[day]
+        opening = v["Treasury General Account (TGA) Opening Balance"]
+        net = v["Total TGA Deposits (Table II)"] - v["Total TGA Withdrawals (Table II) (-)"]
+        assert opening + net == v[treasury.CLOSING_LABEL], day
+    # 2026-11-10 to 2026-11-12 skips the holiday, so it is the next recorded day that must chain
+    for prev, nxt in itertools.pairwise(days):
+        assert by_day[nxt]["Treasury General Account (TGA) Opening Balance"] == by_day[prev][treasury.CLOSING_LABEL]
+
+
+def test_treasury_agrees_with_golden_us_tga_where_both_exist_and_reports_the_overlap():
+    """Wednesdays in a recorded Treasury response and in golden us_tga: relative difference < 0.05.
+
+    The recorded Treasury responses hold no Wednesday at all (the Wednesday 2026-11-11 is
+    Veterans Day with no record), so the overlap is empty and the tolerance loop has nothing to
+    compare; the printed report says so. The one recorded comparison there is: golden for the
+    holiday Wednesday equals Treasury's closing balance of the previous business day, exactly.
+    """
+    gold = golden()["us_tga"]
+    parsed = {}
+    for path in TREASURY_FILES:
+        for day, value in treasury.closing_balances(json.loads(path.read_bytes()), allow_paged=True).items():
+            if dt.date.fromisoformat(day).weekday() == 2:
+                parsed[day] = value
+    overlap = sorted(set(parsed) & set(gold))
+    worst = 0.0
+    for day in overlap:
+        rel = abs(parsed[day] - gold[day]) / abs(gold[day])
+        worst = max(worst, rel)
+        assert rel < 0.05, f"{day}: treasury {parsed[day]} vs golden {gold[day]} (relative {rel:.4f})"
+    print(f"treasury us_tga: {len(overlap)} recorded Wednesdays overlap golden, worst relative difference {worst:.4f}")
+    closing = {
+        r["record_date"]: float(r["open_today_bal"])
+        for r in recorded_closing_rows()
+        if r["account_type"] == treasury.CLOSING_LABEL
+    }
+    assert "2026-11-11" not in closing
+    assert gold["2026-11-11"] == closing["2026-11-10"] == 912134.0
+    print("treasury us_tga: golden Wednesday 2026-11-11 equals Treasury closing balance of 2026-11-10 (912134)")
+
+
+def test_treasury_failure_fixture_gives_a_failure_code_and_no_rows():
+    payload = treasury_payload(OCB_FAIL)
+    assert payload.status == 404
+    with pytest.raises(ParseError) as caught:
+        treasury.CONNECTOR.parse(payload)
+    assert caught.value.code == "not_found"
+
+
+def test_treasury_a_changed_unit_format_or_a_paged_response_fails_closed():
+    def unit(document):
+        document["meta"]["dataFormats"]["open_today_bal"] = "$1"
+
+    def paged(document):
+        document["meta"]["total-pages"] = 2
+
+    def both_filled(document):
+        with_wednesday_copy(document)
+        set_closing_field(document, "2026-11-11", "close_today_bal", "5")
+
+    def garbled(document):
+        with_wednesday_copy(document)
+        set_closing_field(document, "2026-11-11", "open_today_bal", "12,5x")
+
+    def duplicated(document):
+        with_wednesday_copy(document)
+        with_wednesday_copy(document)
+
+    for mutate in (unit, paged, both_filled, garbled, duplicated):
+        with pytest.raises(ParseError):
+            treasury.CONNECTOR.parse(planted_treasury(mutate))
+    with pytest.raises(ParseError):
+        treasury.CONNECTOR.parse(treasury_payload(OCB_HOLIDAY, b"<html>not json</html>"))
+
+
+def test_treasury_request_through_the_client_reads_the_recorded_window():
+    now = dt.datetime(2026, 11, 13, 9, 0, tzinfo=dt.UTC)
+    (request,) = treasury.CONNECTOR.fallback_requests(FetchContext(now=now, settings=None), ["us_tga"])
+    alias = {canonical_url(request.url, request.params): canonical_url(load_sidecar(OCB_HOLIDAY)["url"])}
+    payload, transport = fetch_through_client(treasury.CONNECTOR, request, [OCB_HOLIDAY], alias)
+    assert transport.misses == [] and payload.status == 200
+    assert list(treasury.CONNECTOR.parse(payload).observations) == []
