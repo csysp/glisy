@@ -15,11 +15,14 @@ import shutil
 import sqlite3
 from pathlib import Path
 
+import httpx2
 import pytest
 from svc_seed import golden_real_frame, seed_methodology, seed_observations
 from svc_support import FakeClock, FixtureTransport
 
-from gli import cli, disclaimer
+from gli import cli, disclaimer, planner
+from gli.connectors import fred
+from gli.lock import single_run_lock
 from gli.redact import canonical_url
 from gli.store import open_reader, open_writer
 
@@ -213,3 +216,287 @@ def test_the_first_run_added_data_to_the_seeded_store(world):
     assert first["source_fetch"] > before["source_fetch"]
     assert first["raw_payload"] > before["raw_payload"]
 
+
+# -- failure isolation, fallbacks, refetch interval, lock --------------------------------------------
+
+
+def fresh_copy(world, tmp_path) -> Path:
+    db = tmp_path / "gli.db"
+    shutil.copy2(world["first_db"], db)
+    return db
+
+
+def status_rows(db: Path) -> dict[str, tuple[str, str]]:
+    conn = open_reader(db)
+    try:
+        last = conn.execute("SELECT MAX(run_id) FROM run").fetchone()[0]
+        rows = conn.execute("SELECT connector, status, detail FROM run_connector WHERE run_id = ?", (last,)).fetchall()
+        return {c: (s, d) for c, s, d in rows}
+    finally:
+        conn.close()
+
+
+class Wrapped(httpx2.MockTransport):
+    """Answers ``broken`` hosts with a status and everything else from ``inner``."""
+
+    def __init__(self, inner: FixtureTransport, broken: dict[str, int]):
+        self.inner, self.broken = inner, broken
+        self.seen: list[str] = []
+        super().__init__(self._handle)
+
+    def _handle(self, request: httpx2.Request) -> httpx2.Response:
+        self.seen.append(str(request.url.host) + str(request.url.path))
+        status = self.broken.get(request.url.host)
+        if status is not None:
+            return httpx2.Response(status, content=b"unavailable")
+        return self.inner.handle_request(request)
+
+
+def test_a_failing_ecb_does_not_stop_the_others_and_the_dbnomics_fallback_is_requested(world, repo_root, tmp_path):
+    db = fresh_copy(world, tmp_path)
+    clock = FakeClock(NOW + dt.timedelta(days=1))
+    inner = recorded_transport(repo_root, today="2026-11-25")
+    transport = Wrapped(inner, {"data-api.ecb.europa.eu": 500})
+    ctx = make_context(transport, clock)
+    code = run_gli(db, repo_root, ctx, "--force")
+    assert code == 2, ctx.stderr.getvalue()
+    report = report_of(ctx)
+    assert report["status"] == "partial"
+    by_name = {c["name"]: c for c in report["connectors"]}
+    assert by_name["ecb"]["status"] == "failed" and by_name["ecb"]["failure_codes"]
+    for name in ("fred", "nyfed", "boj", "pboc"):
+        assert by_name[name]["status"] == "ok", name
+        assert by_name[name]["payloads"] > 0
+    conn = open_reader(db)
+    try:
+        run = conn.execute("SELECT status FROM run ORDER BY run_id DESC LIMIT 1").fetchone()[0]
+    finally:
+        conn.close()
+    assert run == "partial"
+    assert status_rows(db)["ecb"][0] == "failed"
+    used = {f["connector"]: f for f in report["fallbacks_used"]}
+    assert "dbnomics" in used and used["dbnomics"]["series"] == ["ea_m2"]
+    assert any("api.db.nomics.world" in seen for seen in transport.seen)
+
+
+def test_a_fallback_row_never_replaces_a_primary_value(world, repo_root, tmp_path):
+    db = fresh_copy(world, tmp_path)
+    clock = FakeClock(NOW + dt.timedelta(days=1))
+    ctx = make_context(Wrapped(recorded_transport(repo_root, today="2026-11-25"), {"data-api.ecb.europa.eu": 500}), clock)
+    run_gli(db, repo_root, ctx, "--force")
+    conn = open_reader(db)
+    try:
+        primary = {
+            (d, v)
+            for d, v in conn.execute("SELECT obs_date, value FROM observation WHERE series_id = 'ea_m2' AND role != 'fallback'")
+        }
+        fallback_dates = {d for (d,) in conn.execute("SELECT obs_date FROM observation WHERE series_id = 'ea_m2' AND role = 'fallback'")}
+    finally:
+        conn.close()
+    assert primary  # the earlier primary history is intact
+    assert not ({d for d, _v in primary} & fallback_dates)  # a fallback never covers a date a primary has
+
+
+def test_with_no_fred_key_and_the_keyless_route_off_fred_is_skipped_and_the_package_fallbacks_are_requested(
+    world, repo_root, tmp_path
+):
+    db = fresh_copy(world, tmp_path)
+    clock = FakeClock(NOW + dt.timedelta(days=1))
+    inner = recorded_transport(repo_root, today="2026-11-25")
+    ctx = make_context(inner, clock, {"GLI_FRED_KEYLESS_ROUTE": "0"})
+    code = run_gli(db, repo_root, ctx, "--force")
+    assert code == 0, ctx.stderr.getvalue()
+    report = report_of(ctx)
+    by_name = {c["name"]: c for c in report["connectors"]}
+    assert by_name["fred"]["status"] == "skipped" and by_name["fred"]["detail"] == "no key"
+    assert by_name["fred"]["failure_codes"] == []
+    assert report["status"] == "ok"
+    used = {f["connector"]: f for f in report["fallbacks_used"]}
+    assert used["treasury"]["series"] == ["us_tga"]
+    assert "us_m2" in used["fedboard"]["series"]
+    assert used["fred"]["status"] == "skipped" and used["fred"]["detail"] == "no key"
+    hosts = {url.split("/")[2] if "//" in url else url.split("/")[0] for _m, url in inner.requests}
+    assert "api.fiscaldata.treasury.gov" in hosts and "www.federalreserve.gov" in hosts
+    assert not any(host.endswith("stlouisfed.org") for host in hosts)
+
+
+def test_a_run_inside_the_refetch_interval_fetches_nothing_unless_forced(world, repo_root, tmp_path):
+    db = fresh_copy(world, tmp_path)
+    clock = FakeClock(world["clock_end"] + dt.timedelta(hours=1))
+    transport = recorded_transport(repo_root, today="2026-11-24")
+    ctx = make_context(transport, clock)
+    code = run_gli(db, repo_root, ctx)
+    assert code == 0, ctx.stderr.getvalue()
+    assert transport.requests == []
+    report = report_of(ctx)
+    assert [(c["name"], c["status"], c["detail"]) for c in report["connectors"]] == [
+        (name, "skipped", "recent") for name in ("fred", "nyfed", "ecb", "boj", "pboc")
+    ]
+    assert report["fallbacks_used"] == []
+    # the environment can switch the interval off
+    transport = recorded_transport(repo_root, today="2026-11-24")
+    ctx = make_context(transport, clock, {"GLI_MIN_REFETCH_HOURS": "0"})
+    assert run_gli(db, repo_root, ctx) == 0
+    assert transport.requests != []
+    assert {c["status"] for c in report_of(ctx)["connectors"]} == {"ok"}
+
+
+def test_a_run_after_the_interval_fetches_again(world, repo_root, tmp_path):
+    db = fresh_copy(world, tmp_path)
+    clock = FakeClock(world["clock_end"] + dt.timedelta(hours=7))
+    transport = recorded_transport(repo_root, today="2026-11-24")
+    ctx = make_context(transport, clock)
+    assert run_gli(db, repo_root, ctx) == 0
+    assert transport.requests != []
+
+
+def test_a_held_lock_gives_exit_four_and_leaves_the_database_unchanged(world, repo_root, tmp_path):
+    db = fresh_copy(world, tmp_path)
+    before = db.read_bytes()
+    clock = FakeClock(NOW + dt.timedelta(days=1))
+    transport = recorded_transport(repo_root)
+    ctx = make_context(transport, clock)
+    with single_run_lock(db):
+        code = run_gli(db, repo_root, ctx, "--force")
+    assert code == 4
+    assert ctx.stderr.getvalue().strip() == "gli: another run holds the lock"
+    assert ctx.stdout.getvalue() == ""
+    assert transport.requests == []
+    assert db.read_bytes() == before
+    assert not Path(f"{db}-wal").exists()
+
+
+def test_a_fault_in_one_connector_is_a_code_never_a_message(world, repo_root, tmp_path, monkeypatch, sentinel_key):
+    db = fresh_copy(world, tmp_path)
+    from gli.connectors import boj
+
+    def boom(self, client, ctx):
+        raise RuntimeError(f"upstream said https://example.invalid/x?api_key={sentinel_key}")
+
+    monkeypatch.setattr(type(boj.CONNECTOR), "fetch", boom)
+    clock = FakeClock(NOW + dt.timedelta(days=1))
+    ctx = make_context(recorded_transport(repo_root, today="2026-11-25"), clock)
+    code = run_gli(db, repo_root, ctx, "--force")
+    assert code == 2
+    report = report_of(ctx)
+    by_name = {c["name"]: c for c in report["connectors"]}
+    assert by_name["boj"]["status"] == "failed" and by_name["boj"]["failure_codes"] == ["fault:RuntimeError"]
+    assert by_name["ecb"]["status"] == "ok"
+    text = ctx.stdout.getvalue() + ctx.stderr.getvalue()
+    assert sentinel_key not in text and "upstream said" not in text
+    conn = open_reader(db)
+    try:
+        dump = "\n".join(str(row) for row in conn.iterdump()) if hasattr(conn, "iterdump") else ""
+    finally:
+        conn.close()
+    assert sentinel_key not in dump
+
+
+def test_the_json_report_has_no_keyed_url_no_exception_text_and_the_standing_line(world, repo_root, tmp_path, sentinel_key):
+    db = fresh_copy(world, tmp_path)
+    clock = FakeClock(NOW + dt.timedelta(days=1))
+    ctx = make_context(recorded_transport(repo_root, today="2026-11-25"), clock, {"GLI_FRED_API_KEY": sentinel_key})
+    # with a key the FRED v1 route is requested; no fixture exists for it, so every request misses (599)
+    run_gli(db, repo_root, ctx, "--force")
+    text = ctx.stdout.getvalue()
+    report = json.loads(text)
+    assert sentinel_key not in text
+    assert "api_key" not in text and "Traceback" not in text
+    assert report["disclaimer"] == STANDING
+    conn = open_reader(db)
+    try:
+        stored = " ".join(str(v) for (v,) in conn.execute("SELECT request_redacted FROM source_fetch"))
+        stored += " ".join(str(v) for (v,) in conn.execute("SELECT COALESCE(error_redacted, '') FROM source_fetch"))
+        stored += " ".join(str(v) for (v,) in conn.execute("SELECT COALESCE(report_json, '') FROM run"))
+    finally:
+        conn.close()
+    assert sentinel_key not in stored
+
+
+# -- catch-up through the CLI ----------------------------------------------------------------------
+
+
+def run_no_fetch(db: Path, root: Path, when: dt.datetime) -> tuple[int, dict]:
+    transport = FixtureTransport({})
+    ctx = make_context(transport, FakeClock(when))
+    code = run_gli(db, root, ctx, "--no-fetch")
+    assert transport.requests == []
+    return code, report_of(ctx)
+
+
+def accounted(report: dict) -> None:
+    """Every due item is stored, already existing, or reported as not computable: none is dropped."""
+    outcome = (
+        {(p["kind"], p["ref_period"]) for p in report["prints_stored"]}
+        | {(p["kind"], p["ref_period"]) for p in report["prints_existing"]}
+        | {(p["kind"], p["ref_period"]) for p in report["prints_failed"]}
+    )
+    assert {(d["kind"], d["ref_period"]) for d in report["due"]} == outcome
+
+
+def test_catch_up_after_missed_runs_computes_the_backstop_preliminary_and_one_nowcast(world, repo_root, tmp_path):
+    db = tmp_path / "gli.db"
+    shutil.copy2(world["first_db"], db)
+    code, report = run_no_fetch(db, repo_root, dt.datetime(2026, 12, 8, 14, 0, 0, tzinfo=dt.UTC))
+    assert code == 0
+    due = {(d["kind"], d["ref_period"]): d for d in report["due"]}
+    assert due[("preliminary", "2026-10")]["reason"] == "backstop"
+    assert ("flash", "2026-11") in due
+    assert [d for d in report["due"] if d["kind"] == "nowcast"] == [
+        {"kind": "nowcast", "ref_period": "2026-12", "reason": "weekly", "late": False}
+    ]
+    assert ("flash", "2026-10") not in due  # a past flash is never invented
+    assert not [d for d in report["due"] if d["kind"] == "final"]
+    accounted(report)
+    rows = {(p["kind"], p["ref_period"]): p for p in live_prints(db)}
+    assert ("preliminary", "2026-10") in rows
+    prelim = json.loads(rows[("preliminary", "2026-10")]["result_json"])
+    assert prelim["degraded"] is True
+    assert {"us_m2", "ea_m2"} <= set(prelim["carried"])
+    assert prelim["planner_reason"] == "backstop"
+    weeks = {dt.date.fromisoformat(p["asof_date"]).isocalendar()[1] for p in rows.values() if p["kind"] == "nowcast"}
+    assert 49 not in weeks  # the missed week (2026-11-30 to 2026-12-06) has no nowcast
+
+
+def test_catch_up_later_returns_exactly_what_the_planner_owes_for_the_stored_state(world, repo_root, tmp_path):
+    db = tmp_path / "gli.db"
+    shutil.copy2(world["first_db"], db)
+    run_no_fetch(db, repo_root, dt.datetime(2026, 12, 8, 14, 0, 0, tzinfo=dt.UTC))
+    code, report = run_no_fetch(db, repo_root, dt.datetime(2027, 1, 19, 14, 0, 0, tzinfo=dt.UTC))
+    assert code == 0
+    kinds = {(d["kind"], d["ref_period"]): d["reason"] for d in report["due"]}
+    assert kinds[("preliminary", "2026-11")] == "backstop"
+    assert ("flash", "2026-12") in kinds
+    assert [d["ref_period"] for d in report["due"] if d["kind"] == "nowcast"] == ["2027-01"]
+    finals = {ref for (kind, ref) in kinds if kind == "final"}
+    stored_prelim_nov = ("preliminary", "2026-11") in {(p["kind"], p["ref_period"]) for p in report["prints_stored"]}
+    assert (finals == {"2026-10"}) if stored_prelim_nov else (finals == set())
+    accounted(report)
+
+
+def test_after_the_run_the_planner_agrees_with_the_store_and_owes_nothing(world, tmp_path):
+    db = tmp_path / "gli.db"
+    shutil.copy2(world["first_db"], db)
+    # after the second run, nothing is owed on the same day: the planner agrees with the store
+    conn = open_reader(db)
+    try:
+        stored = frozenset((k, r) for k, r in conn.execute("SELECT kind, ref_period FROM print WHERE origin = 'live'"))
+        weeks = frozenset(
+            dt.date.fromisoformat(a).isocalendar()[:2]
+            for (a,) in conn.execute("SELECT asof_date FROM print WHERE origin = 'live' AND kind = 'nowcast'")
+        )
+    finally:
+        conn.close()
+    state = planner.PlannerState("2026-10", stored, weeks)
+    assert planner.due(NOW, state, lambda _month: False) == []
+
+
+def test_the_run_report_is_written_into_the_run_row(world):
+    conn = open_reader(world["first_db"])
+    try:
+        text = conn.execute("SELECT report_json FROM run WHERE \"trigger\" = 'run' ORDER BY run_id LIMIT 1").fetchone()[0]
+    finally:
+        conn.close()
+    stored = json.loads(text)
+    assert stored["status"] == "ok" and stored["live_from_period"] == "2026-10"
+    assert fred.NAME == "fred"
