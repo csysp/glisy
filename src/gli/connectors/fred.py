@@ -533,6 +533,11 @@ def parse_fredgraph(
         raise ParseError(str(exc)) from None
     observations = []
     for date_text, value_text in rows:
+        if date_text < OBSERVATION_START:
+            # fredgraph.csv cannot be asked for a start date and returns the whole history (M2 from 1959,
+            # exchange rates from 1971); the keyed routes send observation_start, so this one cuts to match.
+            # Older rows are outside every band and never enter the formula.
+            continue
         obs = _make_obs(fred_id, date_text, value_text, source_key=key, role=_ROLE["fredgraph"])
         if obs is not None:
             observations.append(obs)
