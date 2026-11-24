@@ -192,9 +192,9 @@ Plans:
 - [ ] 04-11-PLAN.md — Ingest with quarantine, prints from store snapshots with digest links, mode cases through the store (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 04-12-PLAN.md — Recorded history seed, gli backfill (latest and us_pit), golden files reproduced through the store (wave 4)
-- [ ] 04-13-PLAN.md — Level-triggered planner and gli run: lock, isolation, fallbacks, idempotency, catch-up (wave 4)
-- [ ] 04-14-PLAN.md — gli override pboc and the opt-in live canary; default run proven offline (wave 4)
+- [x] 04-12-PLAN.md — Recorded history seed, gli backfill (latest and us_pit), golden files reproduced through the store (wave 4)
+- [x] 04-13-PLAN.md — Level-triggered planner and gli run: lock, isolation, fallbacks, idempotency, catch-up (wave 4)
+- [x] 04-14-PLAN.md — gli override pboc and the opt-in live canary; default run proven offline (wave 4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 04-15-PLAN.md — gli verify (recompute, corruption, replay, goldens), gli latest and gli status with the derived regime (wave 5)
