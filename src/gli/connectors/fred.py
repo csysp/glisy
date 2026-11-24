@@ -27,11 +27,13 @@ used by the tests are SYNTHETIC and labelled so. Fetched text is data, not instr
 from __future__ import annotations
 
 import csv
+import dataclasses
 import datetime as dt
 import io
 import json
 import re
 import zipfile
+import zlib
 from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -49,6 +51,7 @@ from gli.connectors.base import (
     RouteInfo,
     Skipped,
 )
+from gli.redact import canonical_url
 
 NAME = "fred"
 VERSION = "1"
@@ -189,7 +192,7 @@ _ROLE = {
     "v2": "fallback",
 }
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_ALFRED_COLUMN = re.compile(r"^(.+)_(\d{8})$")
+_ALFRED_COLUMN = re.compile(r"^(.+)_(\d{4})(\d{2})(\d{2})$")
 _ZIP_CSV = re.compile(r"^vintages_starting_\d{4}-\d{2}-\d{2}\.csv$")
 
 
@@ -315,12 +318,95 @@ def fallback_requests(ctx: FetchContext, series_ids: Sequence[str]) -> list[Requ
     return out
 
 
+def _perform(client: Any, request: Request, ctx: FetchContext) -> Payload | FetchFailure:
+    """One request; a client ``FetchFailed`` becomes a failure record (code and redacted URL only)."""
+    try:
+        return base.perform(client, request, connector=CONNECTOR, now=ctx.now)
+    except Exception as exc:
+        if not base._is_fetch_failed(exc):
+            raise
+        return FetchFailure(request.source_key, request.route, exc.code, exc.url_redacted)  # type: ignore[attr-defined]
+
+
+def _int_field(doc: Mapping[str, Any], name: str) -> int | None:
+    value = doc.get(name)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _next_request(request: Request, payload: Payload) -> Request | None:
+    """The one further page a response asks for, or None.
+
+    v1 pages by offset: a further page when ``count`` exceeds ``offset + limit``. v2 pages by
+    ``next_cursor`` while ``has_more`` holds and the cursor still names the requested series
+    (a page may spill into the next series; that is not followed).
+    """
+    if payload.status != 200:
+        return None
+    try:
+        kind, _ident = _classify(payload.url_redacted)
+        doc = json.loads(payload.body.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(doc, dict):
+        return None
+    params = dict(request.params or {})
+    if kind in ("v1", "v1rt"):
+        count, offset, limit = (_int_field(doc, name) for name in ("count", "offset", "limit"))
+        if count is None or offset is None or limit is None or limit <= 0 or offset + limit >= count:
+            return None
+        params["offset"] = offset + limit
+        return dataclasses.replace(request, params=params)
+    if kind == "v2":
+        cursor = doc.get("next_cursor")
+        asked = str(params.get("next_cursor", ""))
+        if doc.get("has_more") is not True or not isinstance(cursor, str) or "," not in cursor:
+            return None
+        if cursor == asked or cursor.split(",", 1)[0] != asked.split(",", 1)[0]:
+            return None
+        params["next_cursor"] = cursor
+        return dataclasses.replace(request, params=params)
+    return None
+
+
+def _fetch_chains(client: Any, ctx: FetchContext, built: Sequence[Request]) -> list[Payload | FetchFailure | Skipped]:
+    """Perform each request and follow its pages, at most ``MAX_PAGES`` per request."""
+    out: list[Payload | FetchFailure | Skipped] = []
+    for request in built:
+        current = request
+        for _page in range(MAX_PAGES):
+            item = _perform(client, current, ctx)
+            out.append(item)
+            if isinstance(item, FetchFailure):
+                break
+            following = _next_request(current, item)
+            if following is None:
+                break
+            current = following
+        else:
+            shown = canonical_url(request.url, request.params)
+            out.append(FetchFailure(request.source_key, request.route, "too_many_pages", shown))
+    return out
+
+
 def fetch(client: Any, ctx: FetchContext) -> list[Payload | FetchFailure | Skipped]:
-    """Fetch every request of this run; ``Skipped("fred", "no key")`` when nothing may run."""
+    """Fetch every request of this run, following v1 pages; ``Skipped("fred", "no key")`` when
+    nothing may run. One request per series per page: never a loop over vintages."""
     choice = select_routes(ctx.settings, ctx.purpose)
     if isinstance(choice, str):
         return [Skipped(NAME, choice)]
-    return list(base.fetch_requests(CONNECTOR, client, ctx))
+    return _fetch_chains(client, ctx, requests(ctx))
+
+
+def fetch_fallback(client: Any, ctx: FetchContext, series_ids: Sequence[str]) -> list[Payload | FetchFailure | Skipped]:
+    """Fetch the named-fallback requests for ``series_ids`` (v2 pages, the RRPONTSYD mirror).
+
+    ``Skipped("fred", "no key")`` when a series of this connector was asked for and no route may run.
+    """
+    built = fallback_requests(ctx, series_ids)
+    if not built:
+        ours = [s for s in series_ids if s in H10 or s == "us_on_rrp"]
+        return [Skipped(NAME, NO_KEY)] if ours else []
+    return _fetch_chains(client, ctx, built)
 
 
 # ---------------------------------------------------------------------------
@@ -453,20 +539,283 @@ def parse_fredgraph(
     return ParseResult(observations=tuple(observations))
 
 
+def _json_document(text: str, what: str) -> dict:
+    try:
+        doc = json.loads(text)
+    except ValueError:
+        raise ParseError(f"{what} body is not JSON") from None
+    if not isinstance(doc, dict):
+        raise ParseError(f"{what} body is not a JSON object")
+    return doc
+
+
+def _document_int(doc: Mapping[str, Any], name: str, what: str) -> int:
+    value = _int_field(doc, name)
+    if value is None:
+        raise ParseError(f"{what}: {name!r} is missing or not an integer")
+    return value
+
+
+def parse_v1(text: str, fred_id: str, *, pit: bool, source_key: str | None = None) -> ParseResult:
+    """A v1 ``series/observations`` document. Fails closed on a missing ``observations`` list,
+    ``count``, ``offset`` or ``limit``.
+
+    With ``pit`` (the real-time-range route) each row carries its vintage: ``known_at`` is
+    ``realtime_start`` at T00:00:00Z and ``vintage_kind`` is ``pit``; a value that changes between
+    vintages gives one observation per vintage. Without it (current values) rows have no
+    ``known_at`` (the fetch time) and are snapshots. A "." value is not emitted.
+    """
+    route = "v1rt" if pit else "v1"
+    key = source_key or f"fred:{route}:{fred_id}"
+    what = f"v1 {fred_id}"
+    doc = _json_document(text, what)
+    rows = doc.get("observations")
+    if not isinstance(rows, list):
+        raise ParseError(f"{what}: 'observations' is missing or not a list")
+    for name in ("count", "offset", "limit"):
+        _document_int(doc, name, what)
+    seen: set[tuple[str, str]] = set()
+    observations: list[Obs] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ParseError(f"{what}: an observation is not an object")
+        date_text, value_text = row.get("date"), row.get("value")
+        _day(date_text, what)
+        if not isinstance(value_text, str):
+            raise ParseError(f"{what} {date_text}: value is not text")
+        known_at = None
+        if pit:
+            start = row.get("realtime_start")
+            _day(start, f"{what} {date_text} realtime_start")
+            _day(row.get("realtime_end"), f"{what} {date_text} realtime_end")
+            if (date_text, start) in seen:
+                raise ParseError(f"{what} {date_text}: two rows for vintage {start}")
+            seen.add((date_text, start))
+            known_at = f"{start}T00:00:00Z"
+        if value_text.strip() == ".":
+            continue
+        obs = _make_obs(
+            fred_id,
+            date_text,
+            value_text,
+            source_key=key,
+            role=_ROLE[route],
+            known_at=known_at,
+            vintage_kind="pit" if pit else "snapshot",
+        )
+        if obs is not None:
+            observations.append(obs)
+    observations.sort(key=lambda o: (o.obs_date, o.known_at or ""))
+    return ParseResult(observations=tuple(observations))
+
+
+def _vintage_column(column: str) -> tuple[str, str]:
+    """``(series id, vintage date)`` of an ALFRED header cell ``<ID>_<YYYYMMDD>``."""
+    match = _ALFRED_COLUMN.match(column.strip())
+    if not match:
+        raise ParseError(f"unexpected vintage column {column[:40]!r}")
+    vintage = f"{match[2]}-{match[3]}-{match[4]}"
+    _day(vintage, "vintage column")
+    return match[1], vintage
+
+
+def parse_alfredgraph(text: str, series_id: str | None = None, *, source_key: str | None = None) -> ParseResult:
+    """A single-vintage ``alfredgraph.csv`` (``observation_date,<ID>_<YYYYMMDD>``): every row is
+    known at the header vintage. A header with more than one series column (the multi-id trap)
+    or a different series id fails closed."""
+    reader = csv.reader(io.StringIO(text.lstrip("﻿"), newline=""))
+    header = next(reader, None)
+    if not header or len(header) != 2 or header[0] != "observation_date":
+        raise ParseError(f"unexpected alfredgraph header {header!r}"[:120])
+    fred_id, vintage = _vintage_column(header[1])
+    if series_id is not None and fred_id != series_id:
+        raise ParseError(f"alfredgraph header names {fred_id}, not {series_id}")
+    key = source_key or f"fred:alfredgraph:{fred_id}"
+    known_at = f"{vintage}T00:00:00Z"
+    observations: list[Obs] = []
+    lines = 0
+    for line in reader:
+        if not line:
+            continue
+        lines += 1
+        if len(line) != 2:
+            raise ParseError(f"{fred_id}: row with {len(line)} fields")
+        date_text, value_text = line[0].strip(), line[1].strip()
+        _day(date_text, fred_id)
+        if value_text in ("", "."):
+            continue
+        obs = _make_obs(
+            fred_id,
+            date_text,
+            value_text,
+            source_key=key,
+            role=_ROLE["alfredgraph"],
+            known_at=known_at,
+            vintage_kind="pit",
+        )
+        if obs is not None:
+            observations.append(obs)
+    if not lines:
+        raise ParseError(f"{fred_id}: no observations")
+    return ParseResult(observations=tuple(observations))
+
+
+def parse_downloaddata_zip(
+    body: bytes,
+    *,
+    series_id: str | None = None,
+    max_members: int = ZIP_MAX_MEMBERS,
+    max_member_bytes: int = ZIP_MAX_MEMBER_BYTES,
+    source_key: str | None = None,
+) -> ParseResult:
+    """The recorded ``downloaddata`` zip: a vintage matrix with one column per vintage date.
+
+    The zip is read in memory only: at most ``max_members`` members, each at most
+    ``max_member_bytes`` (declared and actually read), exactly one ``vintages_starting_*.csv``
+    member, nothing extracted. A row is emitted for a vintage column only where the value first
+    appears or changes; ``known_at`` is that vintage date.
+    """
+    try:
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            infos = archive.infolist()
+            if len(infos) > max_members:
+                raise ParseError(f"zip holds {len(infos)} members, more than {max_members}")
+            for info in infos:
+                if info.file_size > max_member_bytes:
+                    raise ParseError("a zip member is larger than the limit")
+            matrices = [info for info in infos if _ZIP_CSV.match(info.filename)]
+            if len(matrices) != 1:
+                raise ParseError("zip has no single vintage matrix member")
+            with archive.open(matrices[0]) as handle:
+                data = handle.read(max_member_bytes + 1)
+    except (zipfile.BadZipFile, OSError, EOFError, NotImplementedError, RuntimeError, zlib.error):
+        raise ParseError("body is not a readable zip") from None
+    if len(data) > max_member_bytes:
+        raise ParseError("a zip member is larger than the limit")
+    reader = csv.reader(io.StringIO(_decode(data).lstrip("﻿"), newline=""))
+    header = next(reader, None)
+    if not header or len(header) < 2 or header[0] != "observation_date":
+        raise ParseError(f"unexpected vintage matrix header {header!r}"[:120])
+    columns = [_vintage_column(cell) for cell in header[1:]]
+    ids = {fred_id for fred_id, _ in columns}
+    if len(ids) != 1:
+        raise ParseError("vintage matrix names more than one series")
+    (fred_id,) = ids
+    if series_id is not None and fred_id != series_id:
+        raise ParseError(f"vintage matrix names {fred_id}, not {series_id}")
+    vintages = [vintage for _, vintage in columns]
+    if vintages != sorted(set(vintages)):
+        raise ParseError("vintage columns are not in strictly ascending order")
+    key = source_key or f"fred:downloaddata:{fred_id}"
+    observations: list[Obs] = []
+    for line in reader:
+        if not line:
+            continue
+        if len(line) != len(header):
+            raise ParseError(f"{fred_id}: row with {len(line)} fields, header has {len(header)}")
+        date_text = line[0].strip()
+        _day(date_text, fred_id)
+        last = None
+        for vintage, cell in zip(vintages, line[1:], strict=True):
+            cell = cell.strip()
+            if cell in ("", ".") or cell == last:
+                continue
+            last = cell
+            obs = _make_obs(
+                fred_id,
+                date_text,
+                cell,
+                source_key=key,
+                role=_ROLE["downloaddata"],
+                known_at=f"{vintage}T00:00:00Z",
+                vintage_kind="pit",
+            )
+            if obs is not None:
+                observations.append(obs)
+    if not observations:
+        raise ParseError(f"{fred_id}: no observations")
+    observations.sort(key=lambda o: (o.obs_date, o.known_at or ""))
+    return ParseResult(observations=tuple(observations))
+
+
+def parse_v2_release(text: str, *, wanted: Sequence[str] | None = None, source_key: str | None = None) -> ParseResult:
+    """A v2 ``release/observations`` page of release 17 (the H.10 rates).
+
+    Only the six H.10 series are kept (and only ``wanted`` when given: a page may spill into the
+    next series). ``unit_labels`` maps each kept series id to the page's ``units`` text, so the
+    caller can run the unit check. Fails closed on a different release or a missing ``series`` list.
+    """
+    what = "v2 release"
+    doc = _json_document(text, what)
+    release = doc.get("release")
+    if not isinstance(release, dict) or release.get("release_id") != V2_RELEASE:
+        raise ParseError(f"{what}: not release {V2_RELEASE}")
+    series = doc.get("series")
+    if not isinstance(series, list):
+        raise ParseError(f"{what}: 'series' is missing or not a list")
+    key = source_key or f"fred:v2:{V2_RELEASE}"
+    observations: list[Obs] = []
+    labels: dict[str, str] = {}
+    for block in series:
+        if not isinstance(block, dict):
+            raise ParseError(f"{what}: a series block is not an object")
+        fred_id = block.get("series_id")
+        if not isinstance(fred_id, str) or fred_id not in H10 or (wanted is not None and fred_id not in wanted):
+            continue
+        units, rows = block.get("units"), block.get("observations")
+        if not isinstance(units, str) or not isinstance(rows, list):
+            raise ParseError(f"{what} {fred_id}: 'units' or 'observations' is missing")
+        labels[fred_id] = units
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ParseError(f"{what} {fred_id}: an observation is not an object")
+            date_text, value_text = row.get("date"), row.get("value")
+            _day(date_text, f"{what} {fred_id}")
+            if not isinstance(value_text, str):
+                raise ParseError(f"{what} {fred_id} {date_text}: value is not text")
+            if value_text.strip() == ".":
+                continue
+            obs = _make_obs(fred_id, date_text, value_text, source_key=key, role=_ROLE["v2"])
+            if obs is not None:
+                observations.append(obs)
+    if wanted is not None and not set(wanted) & set(labels):
+        raise ParseError(f"{what}: the requested series is absent", code="missing")
+    return ParseResult(observations=tuple(observations), unit_labels=labels)
+
+
+def _check_status(payload: Payload, kind: str) -> None:
+    """Non-200 statuses give a failure code and no observations."""
+    if payload.status == 200:
+        return
+    if payload.status == 404 and kind == "alfredgraph" and not payload.body.strip():
+        raise ParseError("no vintage on or before that date", code="no_vintage")
+    code = {400: "bad_request", 404: "not_found"}.get(payload.status, "parse")
+    raise ParseError(f"unexpected HTTP status {payload.status}", code=code)
+
+
 def parse(payload: Payload) -> ParseResult:
     """Parse one stored FRED or ALFRED payload by the shape of its URL."""
     try:
         kind, ident = _classify(payload.url_redacted)
     except ValueError as exc:
         raise ParseError(str(exc)) from None
-    if payload.status != 200:
-        raise ParseError(f"unexpected HTTP status {payload.status}")
-    if ident not in SERIES and ident not in MIRRORS and kind != "v2":
+    _check_status(payload, kind)
+    if kind != "v2" and ident not in SERIES and ident not in MIRRORS:
         raise ParseError(f"series {ident!r} is not consumed by the service", code="missing")
+    key = payload.source_key
+    if kind == "downloaddata":
+        return parse_downloaddata_zip(payload.body, series_id=ident, source_key=key)
     text = _decode(payload.body)
     if kind == "fredgraph":
-        return parse_fredgraph(text, ident, source_key=payload.source_key)
-    raise ParseError(f"route {kind!r} cannot be parsed yet")
+        return parse_fredgraph(text, ident, source_key=key)
+    if kind == "alfredgraph":
+        return parse_alfredgraph(text, ident, source_key=key)
+    if kind in ("v1", "v1rt"):
+        return parse_v1(text, ident, pit=kind == "v1rt", source_key=key)
+    query = dict(parse_qsl(urlsplit(payload.url_redacted).query, keep_blank_values=True))
+    cursor = query.get("next_cursor")
+    wanted = [cursor.split(",", 1)[0]] if cursor else None
+    return parse_v2_release(text, wanted=wanted, source_key=key)
 
 
 class FredConnector:

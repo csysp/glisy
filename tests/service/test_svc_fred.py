@@ -427,16 +427,20 @@ def test_downloaddata_refuses_a_zip_bomb_and_extracts_nothing(repo_root, tmp_pat
                 archive.writestr(name, data)
         return buffer.getvalue()
 
-    many = planted([(f"f{i}.txt", "x") for i in range(5)] + [("vintages_starting_2020-01-09.csv", "a,b\n")])
+    recorded = (repo_root / ALFRED / "downloaddata_post_walcl.zip").read_bytes()
+    with zipfile.ZipFile(io.BytesIO(recorded)) as archive:
+        matrix_name = next(n for n in archive.namelist() if n.endswith(".csv"))
+        matrix = archive.read(matrix_name)
+    # each planted zip is a valid matrix apart from the one property under test
+    assert len(fred.parse_downloaddata_zip(planted([(matrix_name, matrix)])).observations) == 8
+    many = planted([(f"f{i}.txt", "x") for i in range(5)] + [(matrix_name, matrix)])
     with pytest.raises(ParseError):
         fred.parse_downloaddata_zip(many)
-    big = planted([("README.txt", "x"), ("vintages_starting_2020-01-09.csv", b"0" * 20_000_001)])
+    big = planted([("README.txt", "x"), (matrix_name, matrix + b"\n" * 20_000_001)])
     with pytest.raises(ParseError):
         fred.parse_downloaddata_zip(big)
     with pytest.raises(ParseError):
-        fred.parse_downloaddata_zip(
-            (repo_root / ALFRED / "downloaddata_post_walcl.zip").read_bytes(), max_member_bytes=100
-        )
+        fred.parse_downloaddata_zip(recorded, max_member_bytes=100)
     with pytest.raises(ParseError):
         fred.parse_downloaddata_zip(b"not a zip")
     odd = planted([("../evil.csv", "a,b\n")])
