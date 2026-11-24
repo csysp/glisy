@@ -1,9 +1,22 @@
 [project]
-name = "gli-phase0-research"
-version = "0.0.0"
-description = "Brief phase 0 to phase 2 research tooling (recorder, scrub check, probes, notebook prototype, validation). Not the gli service package."
+name = "gli"
+version = "0.1.0"
+description = "GLI service: connectors, append-only vintage store, prints and verify for GLI v1.0 (brief phase 3)."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "httpx2==2.16.2",
+    "numpy==2.5.5",
+    "pandas==3.1.1",
+    "pydantic>=2.12,<3",
+    "tzdata",
+]
+
+[project.scripts]
+gli = "gli.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
 
 [dependency-groups]
 research = [
@@ -21,12 +34,12 @@ research = [
 ]
 
 [tool.uv]
-package = false
 constraint-dependencies = ["narwhals<2.29"]
 
 [tool.pytest.ini_options]
-testpaths = ["research/phase0/tests", "research/phase1/tests", "research/phase2/tests"]
-pythonpath = ["research/phase0", "research/phase1", "research/phase2", "tests/oracle"]
+testpaths = ["research/phase0/tests", "research/phase1/tests", "research/phase2/tests", "tests/service"]
+pythonpath = ["research/phase0", "research/phase1", "research/phase2", "tests/oracle", "src", "tests/service"]
 markers = [
     "slow: long-running checks (notebook re-execution, trigger calibration); excluded by -m 'not slow'",
+    "canary: live calls to publisher hosts; skipped unless GLI_CANARY=1 and never part of the default run",
 ]

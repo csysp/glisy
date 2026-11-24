@@ -9,7 +9,8 @@ statsmodels) through declared dependency edges.
 
 Phase 3 admits scipy and statsmodels under owner decision D-18, in the research group only
 (never the runtime dependencies), with narwhals held below 2.29. The lock then gains
-exactly the seven packages in ``PHASE3``. Research tooling, not the ``gli`` package (K36).
+exactly the seven packages in ``PHASE3``. Phase 4 admits pydantic and its three dependencies under D-05.
+Research tooling, not the ``gli`` package (K36).
 """
 
 from __future__ import annotations
@@ -54,6 +55,14 @@ PHASE3 = {
     "wrapt": "2.5.2",
 }
 
+# The four packages Phase 4 adds to uv.lock (D-05): pydantic and its three dependencies.
+PHASE4 = {
+    "pydantic": "2.14.4",
+    "pydantic-core": "2.50.5",
+    "annotated-types": "0.8.0",
+    "typing-inspection": "0.4.5",
+}
+
 # The 18 packages in uv.lock at the end of Phase 1 (HEAD c4c1aee).
 BASELINE = {
     "anyio": "4.16.0",
@@ -81,6 +90,16 @@ BASELINE = {
 # ``uv add`` had to move one; any entry is reported in the plan SUMMARY.
 ALLOWED_VERSION_CHANGES: dict[str, tuple[str, str, str]] = {}
 
+# A baseline package that was renamed rather than moved: old name -> (new name, new version,
+# reason). The project itself became ``gli`` when D-05 and D-06 opened the service package.
+RENAMED: dict[str, tuple[str, str, str]] = {
+    "gli-phase0-research": (
+        "gli",
+        "0.1.0",
+        "D-05 and D-06: the project is now the installable gli service package, src layout, uv_build backend",
+    ),
+}
+
 
 def _norm(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
@@ -106,6 +125,11 @@ def test_lock_holds_each_of_the_six_at_its_exact_version(repo_root):
         assert packages[name]["version"] == version, (
             f"{name}: lock has {packages[name]['version']}, expected {version}"
         )
+
+
+def _phase4_names() -> set[str]:
+    """Names Phase 4 adds: the four D-05 packages and the renamed project."""
+    return {_norm(n) for n in PHASE4} | {_norm(new) for new, _v, _r in RENAMED.values()}
 
 
 def _reachable(packages, roots):
@@ -136,7 +160,7 @@ def _reachable(packages, roots):
 def test_every_new_lock_package_is_reachable_from_the_six(repo_root):
     packages = _load_lock(repo_root)
     baseline = {_norm(n) for n in BASELINE}
-    new = set(packages) - baseline
+    new = set(packages) - baseline - _phase4_names()
     reachable = _reachable(packages, {**SIX, "scipy": "1.18.1", "statsmodels": "0.15.0"})
     stray = sorted(new - reachable)
     assert not stray, f"packages in uv.lock that are neither baseline nor reachable from the six: {stray}"
@@ -145,7 +169,7 @@ def test_every_new_lock_package_is_reachable_from_the_six(repo_root):
 def test_phase3_adds_exactly_the_seven_packages(repo_root):
     packages = _load_lock(repo_root)
     baseline = {_norm(n) for n in BASELINE}
-    new = set(packages) - baseline
+    new = set(packages) - baseline - _phase4_names()
     reachable_from_six = _reachable(packages, SIX)
     phase3_only = new - reachable_from_six
     assert phase3_only == {_norm(n) for n in PHASE3}, (
@@ -167,6 +191,13 @@ def test_baseline_packages_keep_their_versions_unless_allowed(repo_root):
     packages = _load_lock(repo_root)
     for name, version in BASELINE.items():
         key = _norm(name)
+        if name in RENAMED:
+            new_name, new_version, reason = RENAMED[name]
+            assert key not in packages and reason, f"renamed package {name} is still in uv.lock"
+            assert packages[_norm(new_name)]["version"] == new_version, (
+                f"{new_name}: lock has {packages[_norm(new_name)]['version']}, expected {new_version}"
+            )
+            continue
         assert key in packages, f"baseline package {name} disappeared from uv.lock"
         actual = packages[key]["version"]
         if name in ALLOWED_VERSION_CHANGES:
@@ -178,3 +209,29 @@ def test_baseline_packages_keep_their_versions_unless_allowed(repo_root):
             assert actual == version, (
                 f"{name}: baseline {version} moved to {actual} without an ALLOWED_VERSION_CHANGES entry"
             )
+
+
+def test_phase4_adds_exactly_pydantic_its_three_dependencies_and_the_rename(repo_root):
+    packages = _load_lock(repo_root)
+    baseline = {_norm(n) for n in BASELINE}
+    new = set(packages) - baseline
+    phase4_only = new - _reachable(packages, SIX) - {_norm(n) for n in PHASE3}
+    expected = {_norm(n) for n in PHASE4} | {"gli"}
+    assert phase4_only == expected, f"extra: {sorted(phase4_only - expected)}; missing: {sorted(expected - phase4_only)}"
+    for name, version in PHASE4.items():
+        assert packages[_norm(name)]["version"] == version, (
+            f"{name}: lock has {packages[_norm(name)]['version']}, expected {version}"
+        )
+    assert packages["gli"]["version"] == "0.1.0"
+
+
+def test_gli_lock_entry_is_editable_with_the_d05_dependencies(repo_root):
+    gli = _load_lock(repo_root)["gli"]
+    assert gli["source"] == {"editable": "."}
+    assert sorted(dep["name"] for dep in gli["dependencies"]) == [
+        "httpx2",
+        "numpy",
+        "pandas",
+        "pydantic",
+        "tzdata",
+    ]
