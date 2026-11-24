@@ -339,7 +339,8 @@ def test_the_last_row_lists_the_owner_items_still_open(text):
     assert k99[1].lstrip("* ").startswith(OPEN_MARKER)
     for item in LAST_ROW_ITEMS:
         assert item in k99[1], f"K99 does not name {item}"
-    last_id, cells = rows[-1]
+    # K112 (2026-11-24) records the G3 answer under its own heading; K111 stays the last open-items row.
+    last_id, cells = [(i, c) for i, c in rows if i != "K112"][-1]
     assert cells[1].lstrip("* ").startswith(OPEN_MARKER), f"the last row {last_id} must start with {OPEN_MARKER!r}"
     for item in LAST_ROW_ITEMS_2026_11_23:
         assert item in cells[1], f"the last row does not name {item}"

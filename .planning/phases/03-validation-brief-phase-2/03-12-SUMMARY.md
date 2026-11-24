@@ -48,7 +48,9 @@ completed: 2026-11-23
 
 `docs/DECISIONS.md` now records the pre-registered protocol and its hash (K71), the owner's answers of 2026-11-18 as records (K72, K73), the information set, data freeze, licences and obligations (K74 to K78), the evidence-bar verdict and proposed wording as an open owner item (K79), the power statement and the secondary results as findings (K80, K81), 26 deviation rows in total (K82 to K98 are the 17 new ones) and a closing row listing the owner items still open (K99); the full phase gate was run on the feature branch and its output is below.
 
-## G3 outcome: pending owner
+## G3 outcome
+
+Owner answered on 2026-11-24 (after the 2026-11-23 amendment, protocol version 2): "approve g3 start phase 4". Recorded as DECISIONS K112. Standing line kept (in_force = standing).
 
 Task 3 (gate G3, `checkpoint:decision`, `blocking-human`) was NOT executed by this plan's executor and nothing was presented to the owner. The orchestrator owns it. Nothing was pushed or merged, `in_force` in `research/phase2/disclaimer.toml` is still `"standing"` and `git rev-parse origin/main` is unchanged (below). The owner's option and answers are to be copied here verbatim by the orchestrator after G3.
 
