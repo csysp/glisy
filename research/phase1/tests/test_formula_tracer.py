@@ -99,5 +99,5 @@ def test_last_row_is_a_complete_print():
 
 
 def test_no_service_package_directory(repo_root):
+    # K36 lifted for src/gli by G2 and G3 approval; see docs/DECISIONS.md GSD Phase 4 rows.
     assert not (repo_root / "research" / "phase1" / "gli").exists()
-    assert not (repo_root / "src" / "gli").exists()

@@ -64,10 +64,16 @@ def test_multipletests_holm_equals_brute_force():
     assert max(_holm(p)) <= 1.0
 
 
-def test_pyproject_keeps_runtime_dependencies_empty(repo_root):
+def test_pyproject_runtime_dependencies_are_the_d05_list(repo_root):
     text = (repo_root / "pyproject.toml").read_text(encoding="utf-8")
     data = tomllib.loads(text)
-    assert data["project"]["dependencies"] == []
+    assert data["project"]["dependencies"] == [
+        "httpx2==2.16.2",
+        "numpy==2.5.5",
+        "pandas==3.1.1",
+        "pydantic>=2.12,<3",
+        "tzdata",
+    ]
     research = data["dependency-groups"]["research"]
     assert "scipy==1.18.1" in research and "statsmodels==0.15.0" in research
     # outside the research group the names appear nowhere in the file
@@ -76,3 +82,6 @@ def test_pyproject_keeps_runtime_dependencies_empty(repo_root):
     outside = text.replace(group_block.group(0), "")
     for name in ("scipy", "statsmodels"):
         assert name not in outside, f"{name} appears outside the research group"
+    # the HTTP surface is Phase 5 (D-05): these appear nowhere in the file
+    for name in ("fastapi", "mcp", "uvicorn"):
+        assert name not in text, f"{name} appears in pyproject.toml"
