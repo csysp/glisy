@@ -200,7 +200,7 @@ Plans:
 - [x] 04-15-PLAN.md — gli verify (recompute, corruption, replay, goldens), gli latest and gli status with the derived regime (wave 5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 04-16-PLAN.md — Exit test from the CLI, full gate, DECISIONS K122 onward, validation map; nothing pushed to main (wave 6)
+- [x] 04-16-PLAN.md — Exit test from the CLI, full gate, DECISIONS K122 onward, validation map; nothing pushed to main (wave 6)
 **UI hint**: no
 **Notes**:
 - Library plus CLI, no HTTP surface yet. Research flag: partial. Targeted spikes for ALFRED realtime-range pagination and row shape, the planner's completeness predicate, and the SQLite source decision; store, planner and verify follow established patterns.
