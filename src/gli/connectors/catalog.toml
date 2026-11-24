@@ -1,0 +1,282 @@
+# Series catalog for the connector plausibility checks (RD-1, RD-2). Package data.
+#
+# One table per consumed series: the ten inputs, six H.10 rates (DEXCHUS only feeds the frozen
+# constant k and is not fetched) and six ECB reference rates. 22 series.
+#
+# band is [lo, hi] in the series' native unit. It is computed, never typed: band_rule says how,
+# band_source names the file, and tests/service/test_svc_connector_asserts.py recomputes every
+# band from that file and compares repr strings.
+# ratio_window: 26 weekly, 60 daily, 12 monthly values (the ratio guard compares a new value
+# with the median of the last ratio_window accepted values, factor 100, base.RATIO_FACTOR).
+# ratio_scope: "all" walks every new row; "latest" ratio-checks only the newest row (see the note
+# on us_on_rrp).
+# unit_labels: expected label text per connector (or connector:route), only where a recorded
+# response carries a label. Label formats: FRED v2 `units` text; BOJ `UNIT` text; PBOC unit row
+# text; ECB and BIS csv "<UNIT> <UNIT_MULT>" ("EUR 6" is EUR millions, "XDC 9" is billions).
+# primary: the connector that serves the series in a run. fallbacks: ordered named fallbacks;
+# a name equal to the primary (the H.10 rates: fred, then fedboard) means that connector's own
+# fallback route (FRED v2 release 17), requested through fallback_requests.
+
+[series.us_fed_total_assets]
+frequency = "weekly"
+band = [356404.5, 17930974.0]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 26
+primary = "fred"
+fallbacks = []
+[series.us_fed_total_assets.unit_labels]
+fred = ["Millions of U.S. Dollars"]
+
+[series.us_tga]
+frequency = "weekly"
+band = [796.0, 3584868.0]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 26
+primary = "fred"
+fallbacks = ["treasury"]
+[series.us_tga.unit_labels]
+fred = ["Millions of U.S. Dollars"]
+
+[series.us_on_rrp]
+frequency = "weekly"
+band = [0.0, 4733596000000.0]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = true
+ratio_window = 26
+primary = "nyfed"
+fallbacks = ["fred"]
+ratio_scope = "latest"
+ratio_scope_note = "The ratio guard at factor 100 against the median of the last 26 weekly values is not usable row by row on this series: its legitimate dynamic range exceeds 100 (the facility fell to under a thousandth of its recent median in 2020 and rose above ten thousand times its recent median in 2021, see test_on_rrp_full_walk_flags_real_history). Only the newest row of a payload is ratio-checked."
+[series.us_on_rrp.unit_labels]
+fred = ["Billions of US Dollars"]
+
+[series.ea_eurosystem_assets]
+frequency = "weekly"
+band = [374980.0, 17671974.0]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 26
+primary = "ecb"
+fallbacks = []
+[series.ea_eurosystem_assets.unit_labels]
+ecb = ["EUR 6"]
+
+[series.jp_boj_assets]
+frequency = "monthly"
+band = [500356.0, 15296230.0]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 12
+primary = "boj"
+fallbacks = []
+[series.jp_boj_assets.unit_labels]
+boj = ["100 million yen"]
+
+[series.cn_pboc_assets]
+frequency = "monthly"
+band = [25553.79, 1027538.38]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 12
+primary = "pboc"
+fallbacks = ["bis"]
+bis_to_native = 10.0
+[series.cn_pboc_assets.unit_labels]
+pboc = ["Unit: 100 Million Yuan"]
+bis = ["XDC 9"]
+
+[series.us_m2]
+frequency = "monthly"
+band = [2900.55, 46679.2]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 12
+primary = "fred"
+fallbacks = ["fedboard"]
+[series.us_m2.unit_labels]
+fred = ["Billions of Dollars"]
+
+[series.ea_m2]
+frequency = "monthly"
+band = [2461807.0, 33011352.112822782]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 12
+primary = "ecb"
+fallbacks = ["dbnomics"]
+[series.ea_m2.unit_labels]
+ecb = ["EUR 6"]
+
+[series.jp_m2]
+frequency = "monthly"
+band = [3357476.0, 25961806.0]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 12
+primary = "boj"
+fallbacks = []
+definition_step_months = ["2003-01", "2003-02", "2003-03"]
+[series.jp_m2.unit_labels]
+boj = ["100 million yen"]
+
+[series.cn_m2]
+frequency = "monthly"
+band = [94222.185, 7192579.4]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 12
+primary = "pboc"
+fallbacks = []
+[series.cn_m2.unit_labels]
+pboc = ["Unit: 100 Million Yuan"]
+
+[series.DEXUSEU]
+frequency = "daily"
+band = [0.4808, 3.202]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 60
+primary = "fred"
+fallbacks = ["fred", "fedboard"]
+[series.DEXUSEU.unit_labels]
+fred = ["U.S. Dollars to One Euro"]
+
+[series.DEXUSUK]
+frequency = "daily"
+band = [0.53515, 4.2208]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 60
+primary = "fred"
+fallbacks = ["fred", "fedboard"]
+[series.DEXUSUK.unit_labels]
+fred = ["U.S. Dollars to One U.K. Pound Sterling"]
+
+[series.DEXJPUS]
+frequency = "daily"
+band = [37.86, 327.72]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 60
+primary = "fred"
+fallbacks = ["fred", "fedboard"]
+[series.DEXJPUS.unit_labels]
+fred = ["Japanese Yen to One U.S. Dollar"]
+
+[series.DEXCAUS]
+frequency = "daily"
+band = [0.4584, 3.16]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 60
+primary = "fred"
+fallbacks = ["fred", "fedboard"]
+[series.DEXCAUS.unit_labels]
+fred = ["Canadian Dollars to One U.S. Dollar"]
+
+[series.DEXSDUS]
+frequency = "daily"
+band = [2.9173, 22.69]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 60
+primary = "fred"
+fallbacks = ["fred", "fedboard"]
+[series.DEXSDUS.unit_labels]
+fred = ["Swedish Kronor to One U.S. Dollar"]
+
+[series.DEXSZUS]
+frequency = "daily"
+band = [0.3648, 2.969]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "tests/golden/gli-v1.0/real/inputs.csv"
+zero_allowed = false
+ratio_window = 60
+primary = "fred"
+fallbacks = ["fred", "fedboard"]
+[series.DEXSZUS.unit_labels]
+fred = ["Swiss Francs to One U.S. Dollar"]
+
+[series.ECB_EXR_USD]
+frequency = "daily"
+band = [0.47825, 2.7906]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "research/phase1/inputs/ECB_EXR_USD.csv"
+zero_allowed = false
+ratio_window = 60
+primary = "ecb"
+fallbacks = []
+[series.ECB_EXR_USD.unit_labels]
+
+[series.ECB_EXR_JPY]
+frequency = "daily"
+band = [55.585, 375.44]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "research/phase1/inputs/ECB_EXR_JPY.csv"
+zero_allowed = false
+ratio_window = 60
+primary = "ecb"
+fallbacks = []
+[series.ECB_EXR_JPY.unit_labels]
+
+[series.ECB_EXR_GBP]
+frequency = "daily"
+band = [0.34815, 1.8597]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "research/phase1/inputs/ECB_EXR_GBP.csv"
+zero_allowed = false
+ratio_window = 60
+primary = "ecb"
+fallbacks = []
+[series.ECB_EXR_GBP.unit_labels]
+
+[series.ECB_EXR_CAD]
+frequency = "daily"
+band = [0.64405, 3.2786]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "research/phase1/inputs/ECB_EXR_CAD.csv"
+zero_allowed = false
+ratio_window = 60
+primary = "ecb"
+fallbacks = []
+[series.ECB_EXR_CAD.unit_labels]
+
+[series.ECB_EXR_SEK]
+frequency = "daily"
+band = [4.38305, 23.9744]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "research/phase1/inputs/ECB_EXR_SEK.csv"
+zero_allowed = false
+ratio_window = 60
+primary = "ecb"
+fallbacks = []
+[series.ECB_EXR_SEK.unit_labels]
+
+[series.ECB_EXR_CHF]
+frequency = "daily"
+band = [0.4504, 2.4766]
+band_rule = "lo = 0.5 x smallest positive value, or 0.0 when the series has exact zeros (zero_allowed); hi = 2 x largest value; over the rows dated 2002-12 or later of band_source"
+band_source = "research/phase1/inputs/ECB_EXR_CHF.csv"
+zero_allowed = false
+ratio_window = 60
+primary = "ecb"
+fallbacks = []
+[series.ECB_EXR_CHF.unit_labels]
+
