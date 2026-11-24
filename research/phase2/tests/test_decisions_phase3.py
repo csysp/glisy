@@ -11,6 +11,8 @@ the start of the Decision cell and never as decided.
 The Phase 1 and Phase 2 lints (``research/phase0/tests/test_decisions_md.py`` and
 ``research/phase1/tests/test_decisions_phase2.py``) stop at this section's heading, so each lint
 keeps exactly its own scope and Phase 3 rows are not forced to cite Phase 1 or Phase 2 evidence.
+This lint in turn stops at the Phase 4 heading; Phase 4 rows are linted by
+``tests/service/test_svc_decisions.py``.
 
 The two trademarked dollar-index names are built from halves so this file does not contain either
 one (D8); the two legacy dollar-index levels are read from the Phase 2 diagnostics results and never
@@ -33,6 +35,7 @@ HEADING = re.compile(
 PHASE2_HEADING = re.compile(
     r"^## \d{4}-\d{2}-\d{2} — GSD Phase 2 \(brief phase 1\) results$", re.MULTILINE
 )
+NEXT_SECTION = re.compile(r"^## \d{4}-\d{2}-\d{2} — GSD Phase 4 \(brief phase 3\)", re.MULTILINE)
 ROW = re.compile(r"^\| (K\d+) \| ")
 EVIDENCE_PATH = re.compile(
     r"(?:research/phase2|research/phase1|research/phase0|tests/fixtures_returns|tests/golden|methodology)"
@@ -57,12 +60,20 @@ FIRST_NEW_ROW = 70
 
 
 def _split(text: str):
-    """Text above the Phase 3 heading and the block below it (``None`` pair when it is missing)."""
+    """Text above the Phase 3 heading and the block below it, cut at the Phase 4 heading.
+
+    ``None`` when the Phase 3 heading is missing or repeated. Rows of later phases are linted by
+    their own phase's lint.
+    """
     matches = HEADING.findall(text)
     if len(matches) != 1:
         return None
     match = HEADING.search(text)
-    return text[: match.start()], text[match.end() :]
+    below = text[match.end() :]
+    later = NEXT_SECTION.search(below)
+    if later:
+        below = below[: later.start()]
+    return text[: match.start()], below
 
 
 def _rows(block: str) -> list[tuple[str, list[str]]]:
@@ -425,6 +436,18 @@ GOOD_71 = "| K71 | **Open (owner, G3)** something | Evidence `research/phase2/pr
 
 def test_planted_good_rows_pass(tmp_path):
     assert find_row_problems(_plant(tmp_path, [GOOD_70, GOOD_71]), tmp_path, levels=LEVELS) == []
+
+
+def test_rows_under_the_phase4_heading_are_not_read_by_this_lint(tmp_path):
+    """A row K113 citing src/gli sits under the Phase 4 heading and must not reach find_row_problems."""
+    planted = (
+        _plant(tmp_path, [GOOD_70, GOOD_71])
+        + "\n## 2026-11-24 — GSD Phase 4 (brief phase 3) core service\n\n"
+        + "| # | Decision | Reason |\n|---|---|---|\n"
+        + "| K113 | **Record** x | Evidence `src/gli/cli.py`. |\n"
+    )
+    assert [row_id for row_id, _ in _rows(_split(planted)[1])] == ["K70", "K71"]
+    assert find_row_problems(planted, tmp_path, levels=LEVELS) == []
 
 
 def test_planted_missing_heading_is_reported(tmp_path):
