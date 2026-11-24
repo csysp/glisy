@@ -1,0 +1,330 @@
+# Pre-registered validation protocol, VERSION 2: GLI v1.0 against returns (brief phase 2, Phase 3 of the roadmap).
+#
+# Version 2 is version 1 (research/phase2/protocol.toml, SHA-256 3a69019e...6d1be) with one change made by the
+# owner on 2026-11-23: Bitcoin is removed as a target. Every rule that named Bitcoin, its source, its construction,
+# its cross-check or its sensitivities is removed with it, and the cell counts follow from the six remaining
+# targets. Nothing else in the method changes: the same frozen index, the same engine bytes, horizons, lags,
+# predictors, family alphas, null, block, resamples, seeds, splits, sub-samples, the remaining sensitivities, the
+# evidence bar (oos_alpha divided by the number of survivors), power rules, labels, the band-variant description
+# and the wording rule. No choice in this file was made, tuned or changed on the basis of any version 1 result.
+# The reason a new version is needed is recorded under [amendment]: removing a target changes the family-wise
+# correction of every family, so the version 1 numbers cannot simply be filtered.
+#
+# Version 1 stays where it is, unedited, with its freeze, notebooks and results (research/phase2/protocol.toml,
+# research/phase2/inputs, research/phase2/notebooks, research/phase2/results); it is superseded, not deleted, and
+# its run is disclosed in docs/VALIDATION.md. Version 2 lives under research/phase2/v2.
+#
+# Committed BEFORE any file under research/phase2/v2/inputs, research/phase2/v2/notebooks or
+# research/phase2/v2/results exists and before docs/VALIDATION.md is regenerated from version 2 results (D-10). The
+# order is tested from git history by research/phase2/tests/test_protocol_order.py; the SHA-256 of this file's bytes
+# sits beside it in protocol.toml.sha256. After the version 2 freeze this file is not edited; a further change is a
+# new version with its reason recorded in docs/DECISIONS.md.
+#
+# This file holds RULES, not data-dependent numbers. The number of prints, the sample sizes of the splits and the
+# end month of the return data follow from the files by the rules below and are reported with every statistic; none
+# is typed here. The standing disclaimer sentence is not written in this file (D-17): it lives only in
+# research/phase2/disclaimer.toml and this file refers to it by key.
+#
+# The dollar pillar is the "synthetic dollar index" (D8). Nothing in this file is applied to the frozen index: it
+# only tests what the frozen index can honestly be said to do.
+#
+# What the protocol expects, stated before any version 2 result (D-09): with a persistent index level and
+# overlapping forward returns the number of effectively independent observations is small, so most cells are
+# expected to be "not determined" and the standing line is expected to stay. That is a legitimate outcome and it is
+# published in full.
+
+[meta]
+title = "GLI v1.0 validation protocol (brief phase 2), version 2"
+version = 2
+supersedes = "research/phase2/protocol.toml"
+committed_before = "research/phase2/v2/inputs, research/phase2/v2/notebooks, research/phase2/v2/results and the version 2 regeneration of docs/VALIDATION.md (D-10)"
+vintage = "current vintage"
+decisions = [
+  "D-01", "D-02", "D-03", "D-04", "D-05", "D-06", "D-07", "D-08", "D-09",
+  "D-10", "D-11", "D-12", "D-13", "D-14", "D-15", "D-16", "D-17", "D-18",
+]
+standing_line = "D12's standing line applies to every response until the owner approves other wording at G3"
+
+[amendment]
+# Why there is a version 2, what it changes and what it does not (D-16: a change of rule after results exist is a
+# new pre-registered protocol version, not an edit).
+owner_instruction = "2026-11-23: the owner removed Bitcoin from the validation and chose 'Protocol v2 + re-run'; the out-of-sample threshold stays oos_alpha divided by the number of survivors"
+reason = "removing a target changes the family-wise correction: the step-down max-T of each family is taken over its own cells, so the adjusted p, the family critical values, the survivors and the family-level minimum detectable correlations of the remaining cells all depend on which targets are in the family; version 1 results with the Bitcoin cells deleted would not be the result of any pre-registered test, so the six-target test is pre-registered here and run once"
+supersedes_sha256 = "3a69019e4afe02d1231d4dd709d48481351ee70a9b18ecfcca0a4e8243b6d1be"
+supersedes_run = "version 1 was run once in full (seven targets including Bitcoin, same method) and stands complete at commit d91326f9033741be490b4ae62f5692987646d0f5; its protocol, freeze, notebooks, results and document stay in the repository unedited and are disclosed, never deleted or rewritten"
+removed = [
+  "the target btc_coinmetrics (Coin Metrics Community PriceUSD) and its endpoint",
+  "[cross_check] (the private CBBTCUSD cross-check of the Bitcoin series)",
+  "construction.bitcoin and construction.bitcoin_alternative",
+  "statistic.bitcoin_robustness (Spearman for Bitcoin cells)",
+  "sensitivities.bitcoin_shift_days, bitcoin_shift_scope and bitcoin_spearman",
+  "diagnostics.cross_check_report",
+]
+changed = [
+  "targets: six French files in the version 1 order, French US first",
+  "families: cells P 24, S1 72, S2 576 (six targets x four horizons x predictors x lags); alphas unchanged",
+  "families.companion: the 24 level cells at lag 1",
+  "null.method: all six targets with the same block indices",
+  "construction.end_month_rule: the last month present in all six target series",
+  "freeze and order: the version 2 paths under research/phase2/v2",
+]
+unchanged = "everything else, rule for rule and number for number: frozen inputs, engine pins, alignment, predictors, horizons, lags, statistic, family alphas, null block, resamples, seed and stream, intervals, splits, sub-samples, the block-length and unpurged sensitivities, the evidence bar and its threshold, power, labels, the Stambaugh diagnostic, the band-variant description and the wording rule"
+independence = "no version 1 result informed any choice in this file; the only changes are the owner's removal of Bitcoin and what follows from it mechanically"
+
+[frozen]
+# The frozen artefacts the validation runs on (CONTEXT, domain). Hashes are of the committed bytes.
+methodology = "methodology/gli-v1.0.toml"
+methodology_sha256 = "829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c"
+history = "tests/golden/gli-v1.0/real/expected_monthly.csv"
+history_sha256 = "b4d611b952681f9b493d3eade26dd422a44ff363212ebc89d5fd78570c11eeb3"
+predictor_column = "score"
+print_filter = "official == true"
+prints = "every official print; N is reported per cell and never typed here"
+
+[engine]
+# The method code is pinned by SHA-256 of its bytes at the time of this version (T-3-26). Version 2 changes no
+# engine file: the digests equal those of version 1. returns_loader.TARGET_IDS still lists the seven version 1
+# targets; version 2 uses its first six, in that order, and builds the French series through the same loader
+# functions, so no pinned file was edited.
+files = [
+  "research/phase2/inference.py",
+  "research/phase2/power_rules.py",
+  "research/phase2/alignment.py",
+  "research/phase2/returns_loader.py",
+  "research/phase2/protocol_sims/design_sims.json",
+]
+sha256 = { "research/phase2/inference.py" = "c3632d26c04b6a508766976b22a5b9482bc331df671aacfbde7766ce73d15f60", "research/phase2/power_rules.py" = "9ba1941f2a26b3e3433658ef169b5b15571d0cf9ce2a6513c8e99243ea5b93c9", "research/phase2/alignment.py" = "2d9040d24e06880123d52c6a39d226751347e090bca24cb9a3f702f41cf2d512", "research/phase2/returns_loader.py" = "94d46348e113a3dd575f1aa471af5e0da2b125e7eda018cb7340a964b5397cdf", "research/phase2/protocol_sims/design_sims.json" = "7ba2175dd4716a2f2e70afd6263890e0ae2353d4d3bad7dc498068c5ed9980f0" }
+amendment = "a change to any pinned file after this hash is a recorded amendment committed before any version 2 result (a DECISIONS row), and after version 2 results exist it is a new protocol version"
+design_simulations = "research/phase2/protocol_sims/design_sims.json is a version 1 era planning file: it holds the pre-hash planning simulations on synthetic data, generated with seven targets (sizes of the three interval and test columns, family critical values at the version 1 family sizes, family-wise error of the step-down max-T, minimum detectable correlations); it is kept unchanged and not regenerated, its numbers are planning numbers only, are cited from that file by section name and never retyped, and decide nothing"
+
+# ---- targets (D-01 as amended 2026-11-23, D-03, D-14, D-18) ------------------------------------
+
+[[targets]]
+id = "french_us"
+label = "French US market return"
+source = "Kenneth R. French Data Library, value-weighted market, US dollars"
+file = "F-F_Research_Data_Factors_CSV.zip"
+fixture = "f-f_research_data_factors_csv"
+construction = "french"
+stand_in = true
+caption = "French US is a stand-in for the S&P 500, not the S&P 500."
+note = "D-03: no licence-clear S&P 500 source exists; this series stands in for the US equity target and is never called the S&P 500"
+
+[[targets]]
+id = "french_developed"
+label = "French Developed market return"
+source = "Kenneth R. French Data Library, value-weighted market, US dollars"
+file = "Developed_3_Factors_CSV.zip"
+fixture = "developed_3_factors_csv"
+construction = "french"
+stand_in = false
+note = "the library page names no data vendor for the regional files"
+
+[[targets]]
+id = "french_europe"
+label = "French Europe market return"
+source = "Kenneth R. French Data Library, value-weighted market, US dollars"
+file = "Europe_3_Factors_CSV.zip"
+fixture = "europe_3_factors_csv"
+construction = "french"
+stand_in = false
+note = "regional files overlap in membership with Developed; reported separately, never as independent evidence of each other"
+
+[[targets]]
+id = "french_japan"
+label = "French Japan market return"
+source = "Kenneth R. French Data Library, value-weighted market, US dollars"
+file = "Japan_3_Factors_CSV.zip"
+fixture = "japan_3_factors_csv"
+construction = "french"
+stand_in = false
+note = "regional files overlap in membership with Developed; reported separately, never as independent evidence of each other"
+
+[[targets]]
+id = "french_asia_pacific_ex_japan"
+label = "French Asia Pacific ex Japan market return"
+source = "Kenneth R. French Data Library, value-weighted market, US dollars"
+file = "Asia_Pacific_ex_Japan_3_Factors_CSV.zip"
+fixture = "asia_pacific_ex_japan_3_factors_csv"
+construction = "french"
+stand_in = false
+note = "regional files overlap in membership with Developed; reported separately, never as independent evidence of each other"
+
+[[targets]]
+id = "french_north_america"
+label = "French North America market return"
+source = "Kenneth R. French Data Library, value-weighted market, US dollars"
+file = "North_America_3_Factors_CSV.zip"
+fixture = "north_america_3_factors_csv"
+construction = "french"
+stand_in = false
+note = "nearly collinear with French US; never presented as independent evidence"
+
+[construction]
+french = "R = (Mkt-RF + RF) / 100 from the same file's two columns; monthly log return ln(1 + R); a missing-value sentinel or a gap raises"
+forward_return = "sum of monthly log returns over the window"
+first_month = "2013-12"
+end_month_rule = "E = the last month present in all six target series at download; no later month is used"
+rf_check = "RF of each regional file compared with the US file's RF, descriptive only; each file's own RF is used"
+
+# ---- information set (D-08) -------------------------------------------------------------
+
+[alignment]
+preliminary_date = "the latest publication date over every input and FX series for month M, computed by alignment.preliminary_date through liqindex.modes.published_on on the frozen methodology file; under the frozen rules it equals the 27th of M+1 for every print (checked by a test, never typed as a date)"
+first_admissible_return_month = "M+2"
+window = "lag l uses return months M+2+l to M+1+l+h"
+contemporaneous = "none: months M and M+1 are never targets in any family"
+companion = "the level at lag 1 (first return month M+3, after the Final date) is reported next to family P"
+limitations = "the stored history is the current vintage: the value of month M used on the Preliminary date presumes it equalled the later, revised value (Final-versus-Preliminary), and the weights of the foreign-currency legs are constant 2025 means applied to all history; both are stated beside every table, and the lag 1 companion is the cells that stay legitimate if the Final value is the predictor"
+
+[predictors]
+ids = ["level", "d1", "d3", "d6"]
+level = "score of official print M"
+change = "dK = score(M) - score(M-K), both official prints; missing when M-K precedes the first print"
+
+[horizons]
+values = [1, 3, 6, 12]
+
+[lags]
+values = [0, 1, 2, 3, 4, 5, 6]
+
+[statistic]
+primary = "Pearson r between the predictor and the forward h-month cumulative log return over the cell's prints"
+also = ["OLS slope per +10 index points", "R squared"]
+
+# ---- families (D-13, D-16) ----------------------------------------------------------------
+
+[families]
+alpha_total = 0.05
+split = "Bonferroni split of the family-wise budget across families"
+companion = "the 24 level cells at lag 1 (members of S2) are shown next to P"
+
+[families.P]
+predictors = ["level"]
+lags = [0]
+cells = 24
+alpha = 0.04
+role = "confirmatory (D-16)"
+
+[families.S1]
+predictors = ["d1", "d3", "d6"]
+lags = [0]
+cells = 72
+alpha = 0.008
+role = "secondary; cannot justify weaker wording alone (D-16)"
+
+[families.S2]
+predictors = ["level", "d1", "d3", "d6"]
+lags = [1, 2, 3, 4, 5, 6]
+cells = 576
+alpha = 0.002
+role = "secondary; cannot justify weaker wording alone (D-16)"
+
+# ---- the null and its correction (D-13) ----------------------------------------------------
+
+[null]
+method = "null-imposed circular moving-block resampling of the monthly return panel, all six targets with the same block indices, predictor path held fixed (inference.null_r)"
+block = 6
+resamples = 20000
+seed = 20261118
+rng = "stdlib random.Random(seed).random(); each split starts a fresh stream; the splits are processed in the order in_sample_purged, out_of_sample, full; resample by resample, block by block; block start int(u * n); all families of a split share the same resampled draws"
+studentise = "cell-wise: |r| divided by the cell's resampling standard deviation (ddof 1)"
+adjusted_p = "Westfall-Young step-down max-T within each family (inference.stepdown_maxt); a cell is significant at its family's alpha when its adjusted p is at most that alpha"
+cross_checks = [
+  "Holm on the raw resampling p (can only be more conservative)",
+  "Benjamini-Hochberg q as a descriptive screen with no decision weight",
+]
+split_resampling = "a split's test resamples only the return months that split's cells use: the contiguous run from the first return month any cell of the split uses to the last"
+
+[intervals]
+hodrick = "Hodrick 1992 1B as implemented in inference.hodrick_1b; 95 percent interval on the long-horizon slope, rescaled to r"
+newey_west = "OLS with HAC, Bartlett kernel, maxlags max(h, d) where d is 0 for the level and the change length for a change, small-sample correction (inference.newey_west); labelled 'known to over-reject; shown for comparison', next to the design-simulation sizes in design_sims.json (section size)"
+other = "no further interval column is pre-registered; the block element is the null resampling"
+
+# ---- splits and sub-samples (D-05) ----------------------------------------------------------
+
+[splits]
+is_end = "2018-12"
+oos_start = "2019-01"
+in_sample = "purged: prints whose whole window ends on or before is_end"
+embargo = "prints before oos_start whose window ends after is_end are in neither sample (alignment.split_purged)"
+out_of_sample = "prints with reference month oos_start or later whose window ends on or before E"
+full = "every print whose window ends on or before E"
+unpurged_sensitivity = "every print up to is_end, windows may reach into 2019; family P only, reported, never deciding"
+
+[subsamples]
+# Descriptive companions of family P only: they are reported next to the verdict and cannot create a pass.
+exclude = ["2020-03", "2022-12"]
+exclude_reason = "the Phase 2 distortion range of the frozen index (distortion_2020 diagnostic)"
+sets = [
+  "out_of_sample excluding exclude",
+  "full excluding exclude",
+  "prints before 2020-03",
+  "prints from 2020-03",
+]
+
+[sensitivities]
+# All reported, never deciding.
+blocks = [3, 12]
+blocks_scope = "family P only"
+
+# ---- the evidence bar (D-05, D-16) -------------------------------------------------------------
+
+[evidence_bar]
+family = "P"
+steps = "Survivors are the cells of family P whose in-sample purged step-down max-T adjusted p is at most the family alpha. A survivor passes when its out-of-sample r keeps the in-sample sign and its one-sided out-of-sample resampling p (in the in-sample sign direction, resampling out-of-sample months only) is at most oos_alpha divided by the number of survivors. This is Bonferroni over the survivors, that is the first Holm step applied to every survivor, the conservative reading of Holm, exactly as power_rules.evidence_bar computes it. The bar is met when at least one survivor passes."
+oos_alpha = 0.05
+secondary = "S1 and S2 survivors are reported and cannot justify weaker wording alone (D-16)"
+companions = "sub-samples, sensitivities and the lag 1 companion are reported next to the verdict and cannot create a pass"
+
+# ---- power and labels (D-09) ----------------------------------------------------------------------
+
+[power]
+method = "as power_rules.power_curve: y*(rho) = rho z(x) + sqrt(1 - rho^2) z(f*), where z standardises over the cell's prints and f* is the cell's resampled null forward sums (inference.null_forward_sums); power is the share of resamples whose |r| / null sd reaches the critical value; the minimum detectable correlation is the smallest grid value reaching target_power (power_rules.mdc)"
+resamples = 2000
+seed = 20261119
+grid = [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95]
+target_power = 0.8
+family_level = "crit = the family's max-T critical value at its alpha (inference.maxt_critical_value)"
+single_cell = "crit = the cell's own two-sided 95th percentile of |r*| / sd"
+not_reached = "reported as not reached"
+analytic_check = "N_eff from the predictor's empirical ACF over the cell's prints (power_rules.n_eff), descriptive"
+
+[labels]
+rule = "as power_rules.label_cell with the family-level minimum detectable correlation and the Hodrick 1B interval on r: significant at the family level when the adjusted p is at most the family alpha; effects at or above the minimum detectable correlation excluded when the minimum detectable correlation exists and the whole 95 percent interval lies strictly inside plus or minus it; otherwise not determined"
+banned_phrase = "no relationship"
+banned_rule = "the banned phrase is never used in any output; an underpowered null is 'not determined' with its power statement (D-09)"
+
+[diagnostics]
+# Reported, never deciding, never in a family.
+stambaugh = "correlation between the level's AR(1) innovation and the same-month return per target, descriptive, quoted next to the design-simulation sizes at innovation correlations 0, -0.4 and -0.8 (design_sims.json, section size)"
+
+[diagnostics.band_variant]
+role = "D-07: descriptive only; no test, in no family, no effect on the evidence bar or on the frozen run"
+statistic = "mean forward return at lag 0 by band"
+interval = "moving-block bootstrap, block 12"
+block = 12
+resamples = 2000
+seed = 20261120
+edges_frozen = [16, 31, 69, 84]
+edges_frozen_applied_to = "all prints and out-of-sample prints"
+edges_percentile = "the 16th, 31st, 69th and 84th percentiles of the purged in-sample scores, applied to out-of-sample prints"
+
+# ---- wording (D-05, D-17) ----------------------------------------------------------------------------------
+
+[wording]
+standing = "research/phase2/disclaimer.toml [disclaimer] standing"
+rule = "proposed equals standing unless the evidence bar is met; if met, proposed is template_met filled for every passing P cell, joined with '; '"
+template_met = "In a pre-registered test the index level was followed by {direction} {horizon}-month {target_label} returns, in sample and out of sample from 2019; this is a statistical association in past data, not a reliable forecast."
+direction_words = ["higher", "lower"]
+in_force = "names standing until the owner approves a change at G3; the G3 change is one edit (D-17)"
+
+# ---- freeze and order (D-10, D-15) ---------------------------------------------------------------------------
+
+[freeze]
+manifest = "research/phase2/v2/inputs/returns_freeze.json"
+series = "research/phase2/v2/inputs/returns_monthly.csv"
+rule = "written after this file is committed, from the same recorded French fixtures as version 1 only, with no new request; it records for every fixture its URL, fetch time, SHA-256 and rows, the download date and the last common month; the Bitcoin and CBBTCUSD fixtures stay in the repository as the version 1 record and are not read; a re-pull is a new freeze recorded in DECISIONS and every result is re-run"
+
+[order]
+rule = "every commit that touches this file touches only this file and its .sha256, is a strict descendant of every commit that touched the version 1 results, and is a strict ancestor of the first commit that adds any path under research/phase2/v2/inputs, research/phase2/v2/notebooks or research/phase2/v2/results; the version 2 freeze manifest is in turn a strict ancestor of the first commit that adds any path under research/phase2/v2/notebooks or research/phase2/v2/results; every commit after this file that changes docs/VALIDATION.md descends from the version 2 freeze; every version 2 results file carries this file's digest and the SHA-256 of the version 2 freeze manifest; the first code cell of every version 2 notebook prints this file's digest"

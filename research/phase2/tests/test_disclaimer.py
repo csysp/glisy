@@ -25,7 +25,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 DISCLAIMER = ROOT / "research" / "phase2" / "disclaimer.toml"
-RESULTS = ROOT / "research" / "phase2" / "results"
+RESULTS = ROOT / bvd.RESULTS_DIR  # the document reports protocol version 2
 
 
 def _table(path: Path = DISCLAIMER) -> dict:
@@ -35,14 +35,15 @@ def _table(path: Path = DISCLAIMER) -> dict:
 def _planted_root(tmp_path: Path, *, bar: dict, in_force: str = "standing") -> Path:
     """A root with the protocol, a disclaimer file and a 02_primary results file holding ``bar``."""
     root = tmp_path / "root"
-    (root / "research" / "phase2" / "results").mkdir(parents=True)
-    shutil.copy(ROOT / "research" / "phase2" / "protocol.toml", root / "research" / "phase2" / "protocol.toml")
+    (root / bvd.RESULTS_DIR).mkdir(parents=True)
+    (root / bvd.PROTOCOL).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(ROOT / bvd.PROTOCOL, root / bvd.PROTOCOL)
     text = DISCLAIMER.read_text(encoding="utf-8").replace('in_force = "standing"', f'in_force = "{in_force}"')
     (root / "research" / "phase2" / "disclaimer.toml").write_text(text, encoding="utf-8")
     data = json.loads((RESULTS / "02_primary.json").read_text(encoding="utf-8"))
     data["values"]["evidence_bar"]["value"] = bar
     data["values"]["evidence_bar_met"]["value"] = bool(bar["met"])
-    (root / "research" / "phase2" / "results" / "02_primary.json").write_text(json.dumps(data), encoding="utf-8")
+    (root / bvd.RESULTS_DIR / "02_primary.json").write_text(json.dumps(data), encoding="utf-8")
     return root
 
 
@@ -64,7 +65,7 @@ def test_the_sentence_in_force_is_the_one_the_key_names():
 
 def test_the_proposed_wording_is_the_rules_output_for_the_recorded_verdict():
     bar = _recorded_bar()
-    protocol = tomllib.loads((ROOT / "research" / "phase2" / "protocol.toml").read_text(encoding="utf-8"))
+    protocol = tomllib.loads((ROOT / bvd.PROTOCOL).read_text(encoding="utf-8"))
     labels = {t["id"]: t["label"] + (" (stand-in for the S&P 500, not the S&P 500)" if t["stand_in"] else "") for t in protocol["targets"]}
     expected = power_rules.proposed_wording(
         bar,
@@ -83,7 +84,7 @@ def test_the_builder_rewrites_only_the_proposed_line(tmp_path):
     path = root / "research" / "phase2" / "disclaimer.toml"
     before = path.read_text(encoding="utf-8")
     (root / "research" / "phase2" / "validation_template.md").write_text("x\n", encoding="utf-8")
-    (root / "research" / "phase2" / "sources_and_modifications.md").write_text("s\n", encoding="utf-8")
+    (root / bvd.SOURCES_FILE).write_text("s\n", encoding="utf-8")
     assert bvd.main([], root=root) == 0
     assert path.read_text(encoding="utf-8") == before, "the bar is not met, so the file is unchanged"
 
@@ -149,16 +150,21 @@ def _full_root(tmp_path: Path) -> Path:
     """A root with everything the builder reads, copied from the repository."""
     root = tmp_path / "full"
     for rel in (
-        "research/phase2/protocol.toml",
-        "research/phase2/protocol.toml.sha256",
-        "research/phase2/disclaimer.toml",
-        "research/phase2/validation_template.md",
-        "research/phase2/sources_and_modifications.md",
-        "research/phase2/inputs/returns_freeze.json",
+        bvd.PROTOCOL,
+        bvd.PROTOCOL + ".sha256",
+        bvd.DISCLAIMER,
+        bvd.TEMPLATE,
+        bvd.SOURCES_FILE,
+        bvd.FREEZE,
+        bvd.V1_PROTOCOL,
+        bvd.V1_PROTOCOL + ".sha256",
+        bvd.V1_FREEZE,
+        "research/phase2/evidence/french.jsonl",
         "methodology/gli-v1.0.toml",
         "methodology/gli-v1.0.toml.sha256",
         "docs/VALIDATION.md",
-        *(f"research/phase2/results/{nb}.json" for nb in bvd.NOTEBOOKS),
+        *(f"{bvd.RESULTS_DIR}/{nb}.json" for nb in bvd.NOTEBOOKS),
+        *(f"{bvd.V1_RESULTS_DIR}/{nb}.json" for nb in bvd.NOTEBOOKS),
     ):
         target = root / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -168,7 +174,7 @@ def _full_root(tmp_path: Path) -> Path:
 
 def _minimal_template(root: Path) -> None:
     (root / "research" / "phase2" / "validation_template.md").write_text("{{disclaimer:proposed}}\n", encoding="utf-8")
-    (root / "research" / "phase2" / "sources_and_modifications.md").write_text("s\n", encoding="utf-8")
+    (root / bvd.SOURCES_FILE).write_text("s\n", encoding="utf-8")
 
 
 def _lines(path: Path) -> dict[str, str]:
@@ -192,7 +198,7 @@ def test_b_in_force_names_a_sentence_and_one_edit_changes_the_wording(tmp_path):
     assert bvd.in_force_text() == table[table["in_force"]]
     root = _planted_root(tmp_path, bar=_MET_BAR)
     (root / "research" / "phase2" / "validation_template.md").write_text("x\n", encoding="utf-8")
-    (root / "research" / "phase2" / "sources_and_modifications.md").write_text("s\n", encoding="utf-8")
+    (root / bvd.SOURCES_FILE).write_text("s\n", encoding="utf-8")
     assert bvd.main([], root=root) == 0
     path = root / "research" / "phase2" / "disclaimer.toml"
     standing_text = bvd.in_force_text(root)
@@ -280,7 +286,7 @@ def test_a_positive_sign_gives_higher(tmp_path):
 
 def test_a_verdict_and_a_recorded_flag_that_disagree_are_rejected(tmp_path):
     root = _planted_root(tmp_path, bar=_MET_BAR)
-    path = root / "research" / "phase2" / "results" / "02_primary.json"
+    path = root / bvd.RESULTS_DIR / "02_primary.json"
     data = json.loads(path.read_text(encoding="utf-8"))
     data["values"]["evidence_bar_met"]["value"] = False
     path.write_text(json.dumps(data), encoding="utf-8")

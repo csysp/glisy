@@ -332,11 +332,75 @@ def test_planted_decided_row_is_reported(tmp_path):
 
 
 def test_the_last_row_lists_the_owner_items_still_open(text):
+    """K99 was the last row of the 2026-11-19 section and keeps its check; the last row overall (K111, the
+    2026-11-23 amendment) lists what is still open after the owner's answers of that day."""
     rows = _phase3_rows(text)
+    k99 = dict(rows)["K99"]
+    assert k99[1].lstrip("* ").startswith(OPEN_MARKER)
+    for item in LAST_ROW_ITEMS:
+        assert item in k99[1], f"K99 does not name {item}"
     last_id, cells = rows[-1]
     assert cells[1].lstrip("* ").startswith(OPEN_MARKER), f"the last row {last_id} must start with {OPEN_MARKER!r}"
-    for item in LAST_ROW_ITEMS:
+    for item in LAST_ROW_ITEMS_2026_11_23:
         assert item in cells[1], f"the last row does not name {item}"
+
+
+# -- the 2026-11-23 amendment (protocol version 2, Bitcoin removed by the owner) ---------------------------
+
+AMENDMENT_HEADING = re.compile(
+    r"^## 2026-11-23 — GSD Phase 3 \(brief phase 2\) amendment: protocol version 2$", re.MULTILINE
+)
+# SHA-256 of docs/DECISIONS.md as it stood before the amendment rows: the whole file ending after row K99.
+THROUGH_K99_SHA256 = "3dba0854b833d04a6e42b000df18f0c1d43bd62997126e3c0f3197ff0d456725"
+LAST_ROW_ITEMS_2026_11_23 = ("PBOC", "2011 to 2014", "ECB equity-index", "akshare", "China M2", "deployment host", "K29")
+V2_FREEZE = "research/phase2/v2/inputs/returns_freeze.json"
+
+
+def test_k1_to_k99_are_byte_identical_and_the_amendment_follows(text):
+    matches = AMENDMENT_HEADING.findall(text)
+    assert len(matches) == 1, "the amendment heading must appear exactly once"
+    above = text[: AMENDMENT_HEADING.search(text).start()]
+    assert hashlib.sha256((above.rstrip("\n") + "\n").encode("utf-8")).hexdigest() == THROUGH_K99_SHA256, (
+        "rows K1 to K99 or the text above the amendment heading were edited"
+    )
+    below = text[AMENDMENT_HEADING.search(text).end() :]
+    ids = [_number(row_id) for row_id, _ in _rows(below)]
+    assert ids and ids[0] == 100, "the amendment rows start at K100"
+
+
+def test_the_amendment_records_the_owner_answers_of_2026_11_23(text):
+    rows = _phase3_rows(text)
+    records = [cells[1] for _, cells in rows if cells[1].startswith("**Record (owner answers, 2026-11-23)")]
+    assert len(records) == 1
+    for needle in ("Bitcoin", "Protocol v2 + re-run", "oos_alpha", "K24", "httpx2", "BIS x10", "fair-use", "K27", "K30", "K35", "band"):
+        assert needle in records[0], needle
+
+
+def test_the_v2_protocol_row_quotes_the_v2_digest_and_its_commit(text, repo_root):
+    digest = (repo_root / "research/phase2/v2/protocol.toml.sha256").read_text(encoding="utf-8").split()[0]
+    added = _git(repo_root, "log", "--diff-filter=A", "--format=%H", "--", "research/phase2/v2/protocol.toml")
+    first = added.splitlines()[-1]
+    rows = [cells[1] for _, cells in _phase3_rows(text) if digest in cells[1]]
+    assert rows and first in rows[0], "no row quotes the v2 protocol digest with the commit that added it"
+    assert "test_protocol_order.py" in rows[0] and "amendment" in rows[0]
+
+
+def test_the_v2_freeze_row_quotes_the_v2_manifest_hashes(text, repo_root):
+    manifest = json.loads((repo_root / V2_FREEZE).read_text(encoding="utf-8"))
+    digest = hashlib.sha256((repo_root / V2_FREEZE).read_bytes()).hexdigest()
+    rows = [cells[1] for _, cells in _phase3_rows(text) if digest in cells[1]]
+    assert rows, "no row quotes the SHA-256 of the v2 freeze manifest"
+    for entry in manifest["files"]:
+        assert entry["sha256"] in rows[0], entry["target"]
+    assert manifest["monthly_csv_sha256"] in rows[0] and manifest["end_month"] in rows[0]
+
+
+def test_items_closed_by_removing_bitcoin_are_recorded_as_such(text):
+    rows = _phase3_rows(text)
+    closed = [cells[1] for _, cells in rows if "closed by removing Bitcoin" in cells[1]]
+    assert closed and "not by a decision on their merits" in closed[0]
+    for needle in ("Coin Metrics", "CBBTCUSD"):
+        assert needle in closed[0]
 
 
 # -- teeth: planted text must be reported -------------------------------------------
