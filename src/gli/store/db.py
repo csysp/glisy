@@ -1,164 +1,124 @@
-"""Open the append-only vintage store: SQLite floor, pragmas, schema, guard-trigger check (D-06, D-29).
+"""Connection discipline for the vintage store (RESEARCH section 3).
 
-Every process that touches the store (``gli run``, ``verify``, ``status``, the API) goes through
-:func:`open_store`. It refuses a system SQLite below 3.51.3 (the WAL-reset corruption fix) unless the
-caller sets ``allow_old_sqlite``, in which case it opens and logs a WARNING. It sets
-``recursive_triggers=ON`` so the replace form of insert fires the delete guard, and it compares every
-guard trigger in ``sqlite_master`` with the shipped DDL so a trigger dropped or edited out of band is
-named, not silently accepted. Triggers are tamper evidence, not security.
+One writer, opened only inside a run, with WAL, foreign keys, a busy timeout, recursive
+triggers and explicit ``BEGIN IMMEDIATE`` transactions. Every other handle is read-only
+(``mode=ro`` plus ``query_only``). The file is created with mode 0600 (T-4-14).
+
+The floor ``MIN_SQLITE`` guards the WAL-reset corruption bug fixed in 3.51.3 (T-4-15). It
+is asserted when a writer opens, with an explicit dev override. The store itself uses no
+SQLite feature newer than 3.37.
 """
 
 from __future__ import annotations
 
-import contextlib
-import functools
-import itertools
-import logging
+import os
 import sqlite3
-from collections.abc import Iterator
-from importlib import resources
+from contextlib import contextmanager
 from pathlib import Path
+from urllib.parse import quote
 
-SQLITE_FLOOR = (3, 51, 3)
-SCHEMA_VERSION = 1
+from gli.store import schema
+
+MIN_SQLITE = (3, 51, 3)
 BUSY_TIMEOUT_MS = 5000
 
-_log = logging.getLogger("gli.store")
-_savepoints = itertools.count(1)
+
+class SqliteTooOld(Exception):
+    """The linked SQLite library is older than the WAL-reset fix."""
 
 
-class StoreError(Exception):
-    """The store cannot be opened or a write was refused. The message never carries a secret."""
+class StoreVersionError(Exception):
+    """The store was written by a newer schema version than this code knows."""
 
 
-def schema_sql() -> str:
-    """The shipped DDL (package data)."""
-    return resources.files("gli.store").joinpath("schema.sql").read_text(encoding="utf-8")
-
-
-def _version_text(info: tuple[int, ...]) -> str:
-    return ".".join(str(part) for part in info)
-
-
-def _check_floor(allow_old_sqlite: bool) -> None:
-    info = tuple(sqlite3.sqlite_version_info)
-    if info >= SQLITE_FLOOR:
-        return
-    found = _version_text(info)
-    floor = _version_text(SQLITE_FLOOR)
-    if not allow_old_sqlite:
-        raise StoreError(
-            f"system SQLite {found} is below the required {floor} (WAL-reset corruption bug); "
-            "use a newer SQLite or set the explicit override"
+def _check_sqlite_version(allow_below_floor: bool) -> None:
+    found = tuple(sqlite3.sqlite_version_info)
+    if found < MIN_SQLITE and not allow_below_floor:
+        floor = ".".join(str(p) for p in MIN_SQLITE)
+        have = ".".join(str(p) for p in found)
+        raise SqliteTooOld(
+            f"SQLite {have} is older than the required {floor} (WAL-reset fix); "
+            "pass allow_below_floor=True for development only"
         )
-    _log.warning("opening the store with SQLite %s, below the required %s (override set)", found, floor)
 
 
-def _normalise(sql: str) -> str:
-    return " ".join(sql.split())
+def _create_private_file(path: Path) -> None:
+    """Create an empty database file with mode 0600 if it does not exist yet."""
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    os.close(fd)
 
 
-@functools.lru_cache(maxsize=1)
-def expected_guard_triggers() -> dict[str, str]:
-    """Trigger name to normalised CREATE text, derived by building the shipped DDL in memory."""
-    con = sqlite3.connect(":memory:", isolation_level=None)
+def open_writer(path: str | os.PathLike, *, allow_below_floor: bool = False) -> sqlite3.Connection:
+    """Open (creating if needed) the store for writing and bring it to the current schema."""
+    _check_sqlite_version(allow_below_floor)
+    db_path = Path(path)
+    _create_private_file(db_path)
+    conn = sqlite3.connect(db_path, isolation_level=None)
     try:
-        con.executescript(schema_sql())
-        rows = con.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'").fetchall()
-    finally:
-        con.close()
-    return {name: _normalise(sql) for name, sql in rows}
+        mode = conn.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+        if str(mode).lower() != "wal":
+            raise RuntimeError(f"could not enable WAL journal mode (got {mode!r})")
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+        conn.execute("PRAGMA recursive_triggers=ON")
+        conn.execute("PRAGMA synchronous=FULL")
+        migrate(conn)
+    except BaseException:
+        conn.close()
+        raise
+    return conn
 
 
-def guard_trigger_problems(con: sqlite3.Connection) -> list[str]:
-    """Name every guard trigger that is missing or whose SQL differs from the shipped DDL."""
-    found = {
-        name: _normalise(sql)
-        for name, sql in con.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'")
-    }
-    problems: list[str] = []
-    for name, sql in sorted(expected_guard_triggers().items()):
-        if name not in found:
-            problems.append(f"guard trigger missing: {name}")
-        elif found[name] != sql:
-            problems.append(f"guard trigger altered: {name}")
-    return problems
+def open_reader(path: str | os.PathLike) -> sqlite3.Connection:
+    """Open the store read-only. Refuses a missing file instead of creating one."""
+    db_path = Path(path).resolve()
+    if not db_path.is_file():
+        raise FileNotFoundError(f"store not found: {db_path}")
+    uri = f"file:{quote(str(db_path))}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True, isolation_level=None)
+    try:
+        conn.execute(f"PRAGMA busy_timeout={BUSY_TIMEOUT_MS}")
+        conn.execute("PRAGMA query_only=ON")
+    except BaseException:
+        conn.close()
+        raise
+    return conn
 
 
-def assert_guard_triggers(con: sqlite3.Connection) -> None:
-    problems = guard_trigger_problems(con)
-    if problems:
-        raise StoreError("append-only guards damaged: " + "; ".join(problems))
-
-
-def open_store(
-    path: str | Path,
-    *,
-    allow_old_sqlite: bool = False,
-    readonly: bool = False,
-    check_triggers: bool = True,
-    busy_timeout_ms: int = BUSY_TIMEOUT_MS,
-) -> sqlite3.Connection:
-    """Open (and on first write-open create) the store at ``path``.
-
-    ``check_triggers=False`` lets ``gli verify`` open a damaged store so it can report the damage.
-    Readonly opens ``mode=ro`` with ``query_only`` and never creates or migrates anything.
-    """
-    _check_floor(allow_old_sqlite)
-    target = Path(path)
-    if readonly:
-        if not target.is_file():
-            raise StoreError(f"store not found: {target}")
-        con = sqlite3.connect(f"{target.resolve().as_uri()}?mode=ro", uri=True, isolation_level=None)
+@contextmanager
+def transaction(conn: sqlite3.Connection):
+    """``BEGIN IMMEDIATE`` ... ``COMMIT``, rolling back on any exception."""
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
     else:
-        con = sqlite3.connect(str(target), isolation_level=None)
-    try:
-        con.execute(f"PRAGMA busy_timeout={int(busy_timeout_ms)}")
-        if not readonly:
-            mode = con.execute("PRAGMA journal_mode=WAL").fetchone()[0]
-            if str(mode).lower() != "wal":
-                raise StoreError(f"could not enable WAL (journal_mode={mode})")
-        con.execute("PRAGMA foreign_keys=ON")
-        con.execute("PRAGMA recursive_triggers=ON")
-        con.execute("PRAGMA synchronous=FULL")
-        if readonly:
-            con.execute("PRAGMA query_only=1")
-        version = int(con.execute("PRAGMA user_version").fetchone()[0])
-        if version == 0:
-            if readonly:
-                raise StoreError(f"store is not initialised: {target}")
-            con.executescript(schema_sql())
-        elif version != SCHEMA_VERSION:
-            raise StoreError(f"unsupported store schema version {version} (expected {SCHEMA_VERSION})")
-        if check_triggers:
-            assert_guard_triggers(con)
-    except BaseException:
-        con.close()
-        raise
-    return con
+        conn.execute("COMMIT")
 
 
-@contextlib.contextmanager
-def transaction(con: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
-    """``BEGIN IMMEDIATE`` ... commit, or rollback on any exception.
+def user_version(conn: sqlite3.Connection) -> int:
+    return int(conn.execute("PRAGMA user_version").fetchone()[0])
 
-    Inside an open transaction it nests as a savepoint, so writer functions compose.
+
+def migrate(conn: sqlite3.Connection) -> int:
+    """Apply the DDL when the store is new; refuse a store from a newer schema.
+
+    Returns the schema version the store is at afterwards. A store at an older non-zero
+    version has no migration path yet (version 1 is the first), so it is refused too.
     """
-    if con.in_transaction:
-        name = f"gli_sp_{next(_savepoints)}"
-        con.execute(f"SAVEPOINT {name}")
-        try:
-            yield con
-        except BaseException:
-            con.execute(f"ROLLBACK TO {name}")
-            con.execute(f"RELEASE {name}")
-            raise
-        con.execute(f"RELEASE {name}")
-        return
-    con.execute("BEGIN IMMEDIATE")
-    try:
-        yield con
-    except BaseException:
-        con.execute("ROLLBACK")
-        raise
-    con.execute("COMMIT")
+    current = user_version(conn)
+    if current == schema.SCHEMA_VERSION:
+        return current
+    if current > schema.SCHEMA_VERSION:
+        raise StoreVersionError(
+            f"store schema version {current} is newer than supported {schema.SCHEMA_VERSION}"
+        )
+    if current != 0:
+        raise StoreVersionError(f"no migration from store schema version {current}")
+    with transaction(conn):
+        for statement in schema.DDL:
+            conn.execute(statement)
+        conn.execute(f"PRAGMA user_version = {int(schema.SCHEMA_VERSION)}")
+    return schema.SCHEMA_VERSION

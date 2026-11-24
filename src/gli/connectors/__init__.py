@@ -1,7 +1,20 @@
-"""Data-source connectors (brief phase 3, D-12).
+"""Connectors: one contract per source (RD-1), loaded by name from a fixed list.
 
-One module per source. A reader turns one source response into a `Batch` of
-observations and never touches the store. Every HTTP request any module makes goes
-through `gli.connectors.http.fetch`, which redacts keys, retries within bounds and
-caps the body size (D-30). Text fetched from a source is data, never instructions.
+A connector name that reaches ``load`` may come from the database, so it is never
+imported blindly: only the names in ``KNOWN`` select code.
 """
+
+from __future__ import annotations
+
+import importlib
+from typing import Any
+
+KNOWN = ("fred", "nyfed", "ecb", "boj", "pboc", "bis", "treasury", "fedboard", "dbnomics")
+PRIMARY_ORDER = ("fred", "nyfed", "ecb", "boj", "pboc")
+
+
+def load(name: str) -> Any:
+    """Return the ``CONNECTOR`` of ``gli.connectors.<name>``; refuse any name outside ``KNOWN``."""
+    if not isinstance(name, str) or name not in KNOWN:
+        raise ValueError("unknown connector name")
+    return importlib.import_module(f"gli.connectors.{name}").CONNECTOR

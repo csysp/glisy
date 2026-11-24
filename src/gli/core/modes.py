@@ -27,7 +27,15 @@ publication rule (D-13, D-32), and every print says so in ``label``.
 
 Working readings (K38 S7, K40; approved or changed only at gate G2) used here are named
 where they are applied. Pure: no file, network or clock access; ``hashlib`` and ``json`` are
-used for the inputs hash only. Research tooling, not the ``gli`` package (K36).
+used for the inputs hash only.
+
+Ported from the frozen research copy (``research/phase1/liqindex/modes.py``) per D-06; the
+research copy and ``tests/oracle`` are the independent checks of this code. The one behaviour
+addition is the ``availability`` switch of ``compute_print`` (RESEARCH finding 3): ``"rules"``
+applies the publication filter above (the goldens, whose history is at current vintage), and
+``"snapshot"`` uses the observations as given, because the store has already limited them to
+what was known at the as-of date and a rules filter would mis-date a live print. Everything
+else, including ``inputs_canonical`` and ``inputs_hash``, is unchanged.
 """
 
 from __future__ import annotations
@@ -42,18 +50,9 @@ import pandas as pd
 
 from . import pipeline, stages
 
-# --- NotComputable (D-31) ---
-
-
-class NotComputable(ValueError):
-    """The print cannot be computed now (no yardstick window, too few dollar-index days, nothing to carry from,
-    a schedule not reached or already official). A ``ValueError`` subclass, so every caller of the research code
-    still works; the service records it as a skip with its reason instead of a failed run."""
-
-
-# --- end NotComputable ---
-
 LABEL = "pseudo-real-time, current vintage"
+SNAPSHOT_LABEL = "store snapshot"
+AVAILABILITIES = ("rules", "snapshot")
 KINDS = ("official", "flash", "nowcast")
 
 _WEEKDAYS = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
@@ -171,7 +170,7 @@ def pseudo_real_time(obs, params, asof) -> pd.DataFrame:
 def _value_at(levels, period):
     value = levels.get(period) if hasattr(levels, "get") else None
     if value is None or pd.isna(value) or value <= 0:
-        raise NotComputable(f"carry needs a positive level at {period}, found {value!r}")
+        raise ValueError(f"carry needs a positive level at {period}, found {value!r}")
     return float(value)
 
 
@@ -204,7 +203,7 @@ def _carry_trailing(monthly: pd.DataFrame, names, ref, carry_months):
         original = monthly[name]
         observed = original.dropna()
         if observed.empty:
-            raise NotComputable(f"{name}: no observed month to carry from")
+            raise ValueError(f"{name}: no observed month to carry from")
         last = observed.index[-1]
         if last > ref:
             raise ValueError(f"{name}: last observed month {last} is after the reference month {ref}")
@@ -294,7 +293,7 @@ def _level_shares(monthly_row: pd.DataFrame, params, block) -> dict:
     row = levels.iloc[0]
     values = {name: float(row[name]) for name in singles}
     if any(not math.isfinite(v) or v <= 0 for v in values.values()):
-        raise NotComputable(f"block {block}: a term has no positive level at {monthly_row.index[0]}")
+        raise ValueError(f"block {block}: a term has no positive level at {monthly_row.index[0]}")
     total = math.fsum(values.values())
     return {name: value / total for name, value in values.items()}
 
@@ -379,11 +378,11 @@ def inputs_hash(canonical: str) -> str:
 def _check_schedule(kind, ref: pd.Period, asof: date):
     asof_month = stages.to_period(_month_key(asof))
     if kind == "flash" and ref != asof_month - 1:
-        raise NotComputable(f"flash: the reference month must be the month before the as-of date's month ({asof_month - 1})")
+        raise ValueError(f"flash: the reference month must be the month before the as-of date's month ({asof_month - 1})")
     if kind == "nowcast" and ref != asof_month:
-        raise NotComputable(f"nowcast: the reference month must be the as-of date's month ({asof_month})")
+        raise ValueError(f"nowcast: the reference month must be the as-of date's month ({asof_month})")
     if kind == "official" and ref >= asof_month:
-        raise NotComputable("official: the reference month must have ended before the as-of date's month")
+        raise ValueError("official: the reference month must have ended before the as-of date's month")
 
 
 def _reference_values(kind, obs_f, params, monthly, ref: pd.Period, asof: date):
@@ -427,14 +426,16 @@ def _dollar_reference(kind, obs_f, params, ref: pd.Period, asof: date) -> float:
         series = stages.dollar_index_monthly(_relabel(window, key), params, end=key, source="ecb")
     value = series.loc[ref] if len(series) else float("nan")
     if pd.isna(value):
-        raise NotComputable(f"the synthetic dollar index has too few days in {key} at {asof} ({kind}); no print")
+        raise ValueError(f"the synthetic dollar index has too few days in {key} at {asof} ({kind}); no print")
     return float(value)
 
 
-def compute_print(obs, params, *, kind, ref_period, asof, methodology_sha256) -> dict:
+def compute_print(obs, params, *, kind, ref_period, asof, methodology_sha256, availability) -> dict:
     """One mode print: ``kind`` in ``official``, ``flash``, ``nowcast``, for ``ref_period`` at date ``asof``.
 
-    ``obs`` is the long frame of all recorded observations; the publication filter is applied here.
+    ``availability`` is required and keyword-only: ``"rules"`` applies the publication filter to ``obs``
+    (the long frame of all recorded observations; ``label`` is ``LABEL``), ``"snapshot"`` uses ``obs`` as
+    given, already limited to what was known at ``asof`` (``label`` is ``SNAPSHOT_LABEL``).
     Raises ``ValueError`` when the print is not computable (no yardstick window, a window with a
     missing month, the dollar index without enough days, an input with nothing to carry from).
 
@@ -447,6 +448,8 @@ def compute_print(obs, params, *, kind, ref_period, asof, methodology_sha256) ->
     """
     if kind not in KINDS:
         raise ValueError(f"unknown kind {kind!r}")
+    if availability not in AVAILABILITIES:
+        raise ValueError(f"unknown availability {availability!r}; expected one of {AVAILABILITIES}")
     asof = _as_date(asof)
     ref = stages.to_period(ref_period)
     _check_schedule(kind, ref, asof)
@@ -455,13 +458,13 @@ def compute_print(obs, params, *, kind, ref_period, asof, methodology_sha256) ->
     carry_months = modes["carry_months"]
     key = str(ref)
 
-    obs_f = pseudo_real_time(obs, params, asof)
+    obs_f = pseudo_real_time(obs, params, asof) if availability == "rules" else obs
 
     yardstick = None
     if kind != "official":
         yardstick = pipeline.last_complete_month(obs_f, params)
         if stages.to_period(yardstick) >= ref:
-            raise NotComputable(f"{key} is already complete at {asof} (latest complete month {yardstick}); use official")
+            raise ValueError(f"{key} is already complete at {asof} (latest complete month {yardstick}); use official")
 
     # the monthly table through the reference month, with the mode's value and the carry in the last rows
     monthly = stages.aggregate_inputs(obs_f, params, end=key)
@@ -481,7 +484,7 @@ def compute_print(obs, params, *, kind, ref_period, asof, methodology_sha256) ->
         window = norm["window"]
         tail = x.iloc[-window:]
         if len(tail) < window or tail.isna().any().any():
-            raise NotComputable(f"{key}: the {window}-month window of pillar signals ending at {key} is incomplete at {asof}")
+            raise ValueError(f"{key}: the {window}-month window of pillar signals ending at {key} is incomplete at {asof}")
         scored = {name: pipeline.score_from_signals(tail, params, weights=w) for name, w in weight_sets.items()}
         z = scored["base"]["z_t"][0]
         zz = {name: float(s["Z"][0]) for name, s in scored.items()}
@@ -490,11 +493,11 @@ def compute_print(obs, params, *, kind, ref_period, asof, methodology_sha256) ->
         hist = pipeline.compute_monthly(obs_f, params, end=yardstick)
         frozen = hist.loc[stages.to_period(yardstick)]
         if pd.isna(frozen["score"]):
-            raise NotComputable(f"no complete {norm['window']}-month window ends at the yardstick month {yardstick}")
+            raise ValueError(f"no complete {norm['window']}-month window ends at the yardstick month {yardstick}")
         signal = x.loc[ref].to_numpy(dtype=float)
         if np.isnan(signal).any():
             missing = [n for n, v in zip(x.columns, signal) if np.isnan(v)]
-            raise NotComputable(f"{key}: pillar signal {missing} missing at {asof}")
+            raise ValueError(f"{key}: pillar signal {missing} missing at {asof}")
         med = np.array([frozen[f"med{i}"] for i in (1, 2, 3)], dtype=float)
         mad = np.array([frozen[f"mad{i}"] for i in (1, 2, 3)], dtype=float)
         z, _flags = stages.apply_yardstick(signal, med, mad, mad_scale=norm["mad_scale"], clip=norm["clip"])
@@ -534,7 +537,7 @@ def compute_print(obs, params, *, kind, ref_period, asof, methodology_sha256) ->
         "kind": kind,
         "ref_period": key,
         "asof_date": asof.isoformat(),
-        "label": LABEL,
+        "label": LABEL if availability == "rules" else SNAPSHOT_LABEL,
         "yardstick_month": yardstick,
         "yardstick": frozen_yardstick,
         "x": [float(v) for v in signal],

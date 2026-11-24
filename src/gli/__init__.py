@@ -1,3 +1,3 @@
-"""GLI v1.0 core service (brief phase 3). The formula lives once in gli.core (D-01)."""
+"""The service package for GLI v1.0: library plus CLI, no HTTP surface in brief phase 3."""
 
-__version__ = "1.0.0"
+__version__ = "0.1.0"

@@ -1,33 +1,40 @@
 ---
 phase: 04-core-service-brief-phase-3
 plan: 01
-subsystem: packaging
-tags: [service, scaffold, packaging, dependencies, guards, uv, d-21, d-22]
+subsystem: service-scaffold
+tags: [service, scaffold, packaging, dependencies, guards, offline-tests, d-05, d-06]
 
 requires:
-  - phase: 03-statistical-validation
-    provides: frozen research guard tests, uv.lock baseline, methodology/gli-v1.0.toml
+  - phase: 03-validation-brief-phase-2
+    provides: frozen research guards, lock-diff precedent (K7), G2 and G3 approvals that lift K36 for src/gli
 provides:
-  - gli 1.0.0 installable src-layout package (uv_build backend)
-  - five exact runtime pins (httpx2, numpy, pandas, pydantic, tzdata) and a dev group (mypy, ruff)
-  - uv.lock with 81 packages, gli plus exactly ten new packages, no baseline package moved
-  - eight guard tests edited minimally so they hold with src/gli present
-affects: [04-02, 04-03, every later Phase 4 plan]
-
-plan_head_before: 5ca4e1b076d5fd6fdbad7856e2e30d31e8cfb626
-plan_head_after: 85f412e739e6fa49e58697cf5603db8a1730b652
+  - installable gli package (src layout, uv_build) with console script gli and python -m gli
+  - D-05 runtime dependency list and a lock gaining exactly four packages plus the project rename
+  - lazy argparse dispatcher (Context, VERBS, exit codes 0/1/2/4/64) that later plans plug verb modules into
+  - offline test infrastructure for tests/service (socket guard, canary opt-in, sentinel_key)
+affects: [04-02 DECISIONS rows K113+ for these guard amendments, every later phase 4 plan]
 
 actuals:
-  tokens: 9000
-  tasks: 2
-  commits: 2
+  tokens: 9000   # chars/4 over the realized diff (about 36k characters including uv.lock)
+  tasks: 3
+  commits: 3
+plan_head_before: 5c87e473b31e88cc3130bb782f5edda4ab7e9cd3
+plan_head_after: e6ea8de7dd35f6cd894b376cd4fdc5a8f2935da1
 
 tech-stack:
-  added: [pydantic 2.14.3 (runtime), mypy 2.4.1 (dev), ruff 0.17.5 (dev), uv_build backend]
-  patterns: [lock-diff test as the automated package-legitimacy check (D-21), src layout]
+  added: [pydantic 2.14.4, pydantic-core 2.50.5, annotated-types 0.8.0, typing-inspection 0.4.5, uv_build build backend]
+  patterns:
+    - "verb modules expose <prefix>_arguments(parser) and <prefix>_main(args, ctx) -> int and are imported only after the verb is chosen"
+    - "every verb takes clock, sleep, monotonic and transport only from Context"
+    - "service tests are offline by default; canary-marked tests need GLI_CANARY=1"
 
 key-files:
-  created: [src/gli/__init__.py]
+  created:
+    - src/gli/__init__.py
+    - src/gli/__main__.py
+    - src/gli/cli.py
+    - tests/service/conftest.py
+    - tests/service/test_svc_cli.py
   modified:
     - pyproject.toml
     - uv.lock
@@ -37,118 +44,102 @@ key-files:
     - research/phase1/tests/test_formula_tracer.py
     - research/phase1/tests/test_guards_phase1.py
     - research/phase2/tests/test_guards_phase3.py
+    - .planning/config.json
 
 key-decisions:
-  - "Lock-diff test names the eleven Phase 4 lock additions and proves no baseline package moved (D-21, replaces a human install checkpoint)"
-  - "The four src/gli absence guards drop only their src/gli assertion; the K36 walk over research roots stays (D-22, K95 to be recorded by plan 04-03)"
+  - "K36 is lifted for src/gli only: the four guards drop the src/gli branch and keep the research/ and tests/ checks; plan 04-02 records this in DECISIONS"
+  - "Argparse errors return 64 (EXIT_USAGE) and --help returns 0 from main(), because exit 2 is reserved for a partial run"
+  - "A verb module that fails to import for a reason other than being absent prints only the exception type (never the message)"
 
 requirements-completed: [RQ-1]
 
-coverage:
-  - id: D1
-    description: "pyproject.toml is the gli 1.0.0 package with five exact runtime pins, a dev group and an unchanged eleven-pin research group; uv.lock is current"
-    requirement: RQ-1
-    verification:
-      - kind: other
-        ref: "uv lock --check"
-        status: pass
-      - kind: unit
-        ref: "research/phase1/tests/test_lock_diff.py#test_runtime_and_dev_groups_are_exact"
-        status: pass
-    human_judgment: false
-  - id: D2
-    description: "import gli prints 1.0.0 alongside httpx2, pydantic, pandas, numpy and zoneinfo America/New_York"
-    requirement: RQ-1
-    verification:
-      - kind: other
-        ref: "uv run --group research python -I -c 'import gli, ...; print(gli.__version__, pydantic.VERSION)' prints 1.0.0 2.14.3"
-        status: pass
-    human_judgment: false
-  - id: D3
-    description: "Lock gains exactly gli plus ten packages and no baseline package moves"
-    requirement: RQ-1
-    verification:
-      - kind: unit
-        ref: "research/phase1/tests/test_lock_diff.py#test_phase4_adds_exactly_the_eleven_packages"
-        status: pass
-    human_judgment: false
-  - id: D4
-    description: "Eight frozen guard tests edited minimally; whole fast suite and the scrub green with src/gli present"
-    requirement: RQ-1
-    verification:
-      - kind: unit
-        ref: "uv run --group research pytest -q -m 'not slow' -> 1537 passed, 13 deselected"
-        status: pass
-      - kind: other
-        ref: "uv run --group research python -I research/phase0/scrub_check.py -> 0 hits"
-        status: pass
-    human_judgment: false
-
-duration: 25min
-completed: 2026-11-19
+duration: 40min
+completed: 2026-11-24
 status: complete
 ---
 
-# Phase 4 Plan 01: Scaffold the gli package and fix the guards Summary
+# Phase 04 Plan 01: Service scaffold Summary
 
-**The repository is now the installable `gli` 1.0.0 package (src layout, uv_build, five exact runtime pins, ruff and mypy in a dev group) with a regenerated lock, and the eight frozen guard tests that would have rejected `src/gli` are minimally edited so the fast suite stays green.**
+**Installable gli 0.1.0 package (src layout, uv_build, console script) with the D-05 runtime dependencies, a lock that gained exactly pydantic, pydantic-core, annotated-types and typing-inspection, a lazy CLI dispatcher, an offline-by-default test harness, and six minimally amended frozen guards.**
 
 ## Performance
 
-- **Duration:** about 25 min
-- **Tasks:** 2 of 2 (Task 1 tracer, Task 2 auto)
-- **Files modified:** 9 (one created, eight modified)
-- **Commits:** 2 task commits plus this SUMMARY commit
+- **Duration:** about 40 min
+- **Tasks:** 3 of 3
+- **Commits:** 3 task commits (SUMMARY committed separately afterwards)
 
 ## Accomplishments
 
-- `pyproject.toml` renamed to `gli` 1.0.0 with `[build-system] uv_build>=0.11,<0.12`, runtime pins `httpx2==2.16.2`, `numpy==2.5.5`, `pandas==3.1.1`, `pydantic==2.14.3`, `tzdata==2026.6`, `dev = ["mypy==2.4.1", "ruff==0.17.5"]`; the research group is byte-identical (eleven pins); `package = false` removed, `narwhals<2.29` constraint kept.
-- `uv lock` resolved 81 packages: removed `gli-phase0-research`, added exactly `gli` 1.0.0, `annotated-types` 0.8.0, `pydantic` 2.14.3, `pydantic-core` 2.50.4, `typing-inspection` 0.4.5 (runtime) and `ast-serialize` 0.13.1, `librt` 0.17.0, `mypy` 2.4.1, `mypy-extensions` 1.2.0, `pathspec` 1.1.1, `ruff` 0.17.5 (dev). This equals the research list; a before/after lock comparison shows no baseline package moved. `tzdata`, `httpx2`, `numpy` and `pandas` were already in the lock.
-- `test_lock_diff.py` gained `RUNTIME`, `DEV`, `PHASE4`, `test_phase4_adds_exactly_the_eleven_packages` and `test_runtime_and_dev_groups_are_exact`; `gli-phase0-research` left `BASELINE` (K95).
-- `test_stack_phase3.py` now asserts the five runtime pins in order and still asserts scipy and statsmodels appear only in the research group.
-- Four `src/gli` guards edited (test_naming, test_formula_tracer, test_guards_phase1, test_guards_phase3); the K36 walks, `gli.py` and `import gli` checks are intact; the planted `src/gli` tests now assert it is not reported.
+- `pyproject.toml`: project `gli` 0.1.0, runtime dependencies exactly `httpx2==2.16.2`, `numpy==2.5.5`, `pandas==3.1.1`, `pydantic>=2.12,<3`, `tzdata`; `[project.scripts] gli = "gli.cli:main"`; `uv_build>=0.11,<0.12`; `tests/service` on testpaths; `src` and `tests/service` on pythonpath; `canary` marker. `package = false` removed; `constraint-dependencies` and the research group unchanged. FastAPI, mcp and uvicorn are absent.
+- `uv lock` output: "Resolved 75 packages"; Added annotated-types v0.8.0, gli v0.1.0, pydantic v2.14.4, pydantic-core v2.50.5, typing-inspection v0.4.5; Removed gli-phase0-research v0.0.0. No existing version moved. `uv.lock` has 75 packages (was 71).
+- `src/gli/cli.py`: stdlib-only import, `Context`, `VERBS` (run, verify, backfill, override, latest, status, canary), exit constants, per-verb `--db`, `--methodology`, `--json`, exception text never printed. Verb modules do not exist yet; each reports "not available in this build" until later plans add them.
+- `tests/service/conftest.py`: `repo_root`, autouse socket guard (connect, connect_ex, create_connection, getaddrinfo raise RuntimeError naming RQ-1), canary skip unless `GLI_CANARY=1`, `sentinel_key`; registers no command-line option.
+- Six frozen guards amended (see below) plus `PHASE4` and `RENAMED` in the lock-diff test with the two new tests the plan names.
+- `.planning/config.json`: build command compiles `src`; test command appends the tokens-only scan of `src/gli`.
 
-## Verify results
+## Verification (all run in this worktree)
 
-| Command | Result |
-|---------|--------|
-| `uv lock --check` | exit 0, "Resolved 81 packages" |
-| `uv run --group research python -I -c "import gli, httpx2, pydantic, pandas, numpy, zoneinfo; ..."` | `1.0.0 2.14.3` |
-| `uv run --group research pytest research/phase1/tests/test_lock_diff.py research/phase2/tests/test_stack_phase3.py -q` | `12 passed` |
-| `uv run --group research pytest research/phase0/tests/test_naming.py research/phase1/tests/test_formula_tracer.py research/phase1/tests/test_guards_phase1.py research/phase2/tests/test_guards_phase3.py -q` | `55 passed` |
-| `uv run --group research pytest -q -m "not slow"` | `1537 passed, 13 deselected` |
-| `uv run --group research python -I research/phase0/scrub_check.py` | `scrub check: 1008 files scanned, 0 hits`, exit 0, no HIT or BAD-ALLOWLIST line |
-| `sha256sum methodology/gli-v1.0.toml` | `829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c` (unchanged) |
-| `git diff --name-only 5ca4e1b -- research methodology tests/golden tests/fixtures tests/fixtures_history tests/fixtures_returns` | exactly the six guard files named in the plan |
+| Check | Result |
+|-------|--------|
+| `uv lock --check` | Resolved 75 packages, exit 0 |
+| `uv run --group research gli --version` | `gli 0.1.0` |
+| `uv run --group research python -m gli --version` | `gli 0.1.0` |
+| the seven tracer test files | 71 passed |
+| `pytest tests/service -q -m "not slow"` | 16 passed, 1 skipped (the canary test) |
+| `GLI_CANARY=1 pytest ... -k canary` | the canary-marked test runs and fails, proving it is skipped only by the opt-in rule |
+| `pytest -q -m "not slow"` (whole fast suite) | 1644 passed, 1 skipped, 18 deselected (baseline 1626 passed, 18 deselected; +2 lock-diff tests, +16 service tests, +1 skipped canary) |
+| `compileall` build command | exit 0 |
+| `scrub_check.py` (whole tree) | 1018 files scanned, 0 hits |
+| `scrub_check.py --tokens-only src/gli` | 6 files scanned, 0 hits |
+| `research/phase1/freeze.py --check` | 0 difference(s) |
+| `research/phase2/freeze_returns.py --check` | 2 files identical to a fresh build |
+| `research/phase2/freeze_returns.py --version 2 --check` | 2 files identical to a fresh build |
+| `research/phase2/build_validation_doc.py --check` | exit 0 |
+| `pytest -q research/phase2/tests/test_protocol_order.py` | 33 passed |
+| frozen-path diff (methodology, tests/golden, tests/oracle, liqindex, docs) | empty |
 
-Acceptance criteria for both tasks were run and pass (grep counts: `name = "gli"` 1, `pydantic==2.14.3` 1, `httpx2==2.16.2` 2, `package = false` 0, lock `name =` 81, `gli-phase0-research` in lock 0, `PHASE4` 6, old empty-dependencies assertion 0, `__version__ = "1.0.0"` 1, four src/gli guard greps 0).
+## The six amended guards
 
-## Task Commits
-
-1. Task 1 (tracer): `702f3d1` feat(04-01): gli package scaffold with five runtime pins and dependency guards
-2. Task 2: `85f412e` test(04-01): drop the four src/gli absence assertions now that src/gli exists
+1. `research/phase0/tests/test_naming.py`: `test_no_service_package_directory` became `test_service_package_lives_only_in_src` and asserts no `gli` directory under `research/`.
+2. `research/phase1/tests/test_formula_tracer.py`: kept the `research/phase1/gli` assertion, removed the `src/gli` one.
+3. `research/phase1/tests/test_guards_phase1.py`: `find_gli_package` lost its `src/gli` branch; the planted test now asserts `src/gli` is not reported while `research/phase1/gli` and `tests/oracle/gli.py` still are. The module docstring bullet was trimmed to match.
+4. `research/phase2/tests/test_guards_phase3.py`: same change for `find_gli_phase3`; the `research/phase2/gli` directory, `gli.py` file and `import gli` checks remain.
+5. `research/phase2/tests/test_stack_phase3.py`: now `test_pyproject_runtime_dependencies_are_the_d05_list`.
+6. `research/phase1/tests/test_lock_diff.py`: admits `PHASE4` and `RENAMED`.
 
 ## Deviations from Plan
 
-None - plan executed exactly as written. Two small, non-semantic additions inside already-listed files: the `test_stack_phase3.py` module docstring sentence "the runtime dependencies list stays empty" now says it holds the five Phase 4 pins (otherwise false), and the `test_lock_diff.py` BASELINE comment says 17 packages. The `test_guards_phase1.py` module docstring line 3 still says "no src/gli" (left byte-identical per the minimal-edit rule; it is stale prose, not an assertion). Plan 04-17 may note this.
+### Auto-fixed Issues
 
-No lock version differed from the research list, so no stop was needed.
+**1. [Rule 3 - Blocking] Tracer test used pytestconfig instead of the repo_root fixture**
+- **Found during:** Task 1
+- **Issue:** the plan creates `tests/service/conftest.py` (which defines `repo_root`) in Task 2, but the Task 1 tracer test needed the project root.
+- **Fix:** the Task 1 version of `test_svc_cli.py` used `pytestconfig.rootpath`; Task 2 moved it to `repo_root`.
+- **Commits:** dafbc87, 5780140
+
+**2. [Rule 2 - Missing critical] Verb-module import failures handled in cli.main**
+- **Issue:** the plan names only the missing-module case; an import that raises another exception would escape with its message. Added a handler that prints only the exception type, plus a test.
+- **Commit:** dafbc87 (code), 5780140 (test)
+
+### Notes
+
+- **TDD red-first was not possible for Task 2:** the plan has Task 1 write the complete dispatcher before Task 2 adds its tests, so those tests were written against existing code and pass on first run. I confirmed the canary opt-in has teeth by running with `GLI_CANARY=1`, which makes the canary test run and fail. I did not run mutation checks on the other dispatcher tests.
+- No documentation of the guard amendments was added to `docs/DECISIONS.md` (plan 04-02 owns it); the amended functions carry the comment line the plan specifies.
+- Nothing was pushed or fetched; the local `origin/main` ref reads 42d23f97ab618cc80be46d446cf5d0dd71bda595 and was not changed.
 
 ## Known Stubs
 
-None.
+None. The verb modules (`gli.runner`, `gli.verify`, `gli.backfill`, `gli.override`, `gli.readops`, `gli.canary`) do not exist yet by design; `gli <verb>` reports "not available in this build" until plans 04-02 onward add them.
 
 ## Threat Flags
 
-None. No new network endpoint, auth path or file-access surface; PyPI was reached only through uv.
+None beyond the plan's threat model. T-4-01 (guard edits), T-4-02 (socket guard) and T-4-03 (exception text) are mitigated and tested; T-4-SC is covered by the lock-diff tests.
 
-## Notes for downstream plans
+## Unverified
 
-- K95 (the guard change and the project rename) is NOT yet in `docs/DECISIONS.md`; plan 04-03 owns it. The edited tests cite K95 in comments.
-- `[project.scripts]`, pytest paths and ruff/mypy configuration are plan 04-02; `[tool.pytest.ini_options]` is untouched here.
-- `uv sync --group research` also installs the `dev` group (uv default groups), so `ruff` and `mypy` are available in the same environment.
-- A local `.venv` was created in the worktree (gitignored).
+- The legitimacy tool returned SUS for the D-05 packages in RESEARCH for data-gap reasons; this plan relied on the automated lock-diff test (K7 precedent), not a human check. The four added versions came from `uv lock` against PyPI.
+- Nothing was run on Python 3.14 or on the Alpine image; only the 3.13.18 environment here.
 
 ## Self-Check: PASSED
 
-- src/gli/__init__.py, pyproject.toml, uv.lock exist; commits 702f3d1 and 85f412e are ancestors of HEAD; `git rev-list --count 5ca4e1b..HEAD` before this SUMMARY commit = 2.
+All created files exist (`src/gli/__init__.py`, `__main__.py`, `cli.py`, `tests/service/conftest.py`, `tests/service/test_svc_cli.py`) and commits dafbc87, 5780140 and e6ea8de are ancestors of HEAD.

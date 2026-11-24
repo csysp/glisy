@@ -14,3 +14,7 @@ research/phase2/power_rules.py -text
 research/phase2/alignment.py -text
 research/phase2/returns_loader.py -text
 tests/fixtures_returns/** -text
+research/phase2/v2/protocol.toml -text
+research/phase2/v2/protocol.toml.sha256 -text
+research/phase2/v2/inputs/** -text
+tests/fixtures_service/** -text

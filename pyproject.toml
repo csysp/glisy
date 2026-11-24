@@ -1,28 +1,24 @@
-[build-system]
-requires = ["uv_build>=0.11,<0.12"]
-build-backend = "uv_build"
-
 [project]
 name = "gli"
-version = "1.0.0"
-description = "GLI v1.0 core service: connectors, append-only vintage store, gli run and gli verify (brief phase 3)"
+version = "0.1.0"
+description = "GLI service: connectors, append-only vintage store, prints and verify for GLI v1.0 (brief phase 3)."
 requires-python = ">=3.12"
 dependencies = [
     "httpx2==2.16.2",
     "numpy==2.5.5",
     "pandas==3.1.1",
-    "pydantic==2.14.3",
-    "tzdata==2026.6",
+    "pydantic>=2.12,<3",
+    "tzdata",
 ]
 
 [project.scripts]
 gli = "gli.cli:main"
 
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
 [dependency-groups]
-dev = [
-    "mypy==2.4.1",
-    "ruff==0.17.5",
-]
 research = [
     "httpx==0.28.1",
     "httpx2==2.16.2",
@@ -42,85 +38,8 @@ constraint-dependencies = ["narwhals<2.29"]
 
 [tool.pytest.ini_options]
 testpaths = ["research/phase0/tests", "research/phase1/tests", "research/phase2/tests", "tests/service"]
-pythonpath = ["research/phase0", "research/phase1", "research/phase2", "tests/oracle", "src"]
+pythonpath = ["research/phase0", "research/phase1", "research/phase2", "tests/oracle", "src", "tests/service"]
 markers = [
     "slow: long-running checks (notebook re-execution, trigger calibration); excluded by -m 'not slow'",
-    "canary: live calls to the data hosts in docs/SOURCES.md; skipped unless --run-canary or GLI_RUN_CANARY=1 (RQ-1)",
+    "canary: live calls to publisher hosts; skipped unless GLI_CANARY=1 and never part of the default run",
 ]
-
-[tool.ruff]
-target-version = "py312"
-extend-exclude = [
-    "research",
-    "tests/oracle",
-    "tests/golden",
-    "tests/fixtures",
-    "tests/fixtures_history",
-    "tests/fixtures_returns",
-    "tests/fixtures_service",
-]
-
-[tool.ruff.lint.per-file-ignores]
-# Verbatim port of research/phase1/liqindex/stages.py (D-31): the NaN self-comparison is the
-# intended test and must not be rewritten.
-"src/gli/core/stages.py" = ["PLR0124"]
-
-[tool.mypy]
-python_version = "3.12"
-files = ["src", "tests/service"]
-mypy_path = ["src"]
-explicit_package_bases = true
-strict = true
-# Calls into the legacy-typed verbatim port and into pandas.
-disallow_untyped_calls = false
-warn_return_any = false
-
-[[tool.mypy.overrides]]
-module = ["pandas", "pandas.*"]
-ignore_missing_imports = true
-
-# Verbatim port of the research formula (D-31): legacy typing, checked by golden tests.
-[[tool.mypy.overrides]]
-module = [
-    "gli.core.stages",
-    "gli.core.pipeline",
-    "gli.core.modes",
-    "gli.core.compare",
-    "gli.core.methodology",
-]
-ignore_errors = true
-
-# Service test modules (conftest, svc_*, test_svc_*) resolve as tests.service.*; mypy
-# patterns cannot use a prefix glob, so the whole package is named.
-[[tool.mypy.overrides]]
-module = ["tests.service.*"]
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
-
-# The service test harness (tests/service/svc_fixtures.py) is imported by bare name through
-# the pytest rootdir-relative sys.path entry; mypy checks the file itself as
-# tests.service.svc_fixtures and does not follow the bare-name import.
-[[tool.mypy.overrides]]
-module = ["svc_fixtures"]
-ignore_missing_imports = true
-follow_imports = "skip"
-
-# Untyped research modules that service tests import through the pytest pythonpath.
-# mypy never checks research code.
-[[tool.mypy.overrides]]
-module = [
-    "liqindex",
-    "liqindex.*",
-    "liqio",
-    "liqio.*",
-    "goldens",
-    "plain_oracle",
-    "synthetic_inputs",
-    "alignment",
-    "recorder",
-    "parse_pboc",
-    "pboc_history",
-    "cases",
-]
-ignore_missing_imports = true
-follow_imports = "skip"

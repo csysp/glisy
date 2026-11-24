@@ -1,5 +1,8 @@
 """The one tolerant comparator for every golden and test comparison (D-19, V-12).
 
+Ported unchanged from the frozen research copy (research/phase1/liqindex) per D-06; the
+research copy and tests/oracle are the independent checks of this code.
+
 Floats compare with ``abs(a - b) <= ABS_TOL + REL_TOL * abs(b)`` (``b`` is the reference
 value); two missing values are equal, one missing is not. Bands and flags compare exactly.
 The one-decimal headline compares exactly except within ``BOUNDARY_TOL`` of a rounding

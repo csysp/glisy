@@ -1,15 +1,15 @@
 ---
-phase: "04"
+phase: "4"
 slug: "core-service-brief-phase-3"
-status: draft
+status: planned
 nyquist_compliant: false
 wave_0_complete: false
-created: "2026-11-19"
+created: "2026-11-24"
 ---
 
 # Phase 4 — Validation Strategy
 
-> Per-phase validation contract for feedback sampling during execution. Source: `04-RESEARCH.md` Section 8.
+> Per-phase validation contract for feedback sampling during execution. Source: `04-RESEARCH.md` § Validation Architecture.
 
 ---
 
@@ -17,38 +17,60 @@ created: "2026-11-19"
 
 | Property | Value |
 |----------|-------|
-| **Framework** | pytest 9.2.0 (pinned in the research group; `uv run --group research pytest`) |
-| **Config file** | `pyproject.toml` `[tool.pytest.ini_options]` (testpaths and pythonpath extended for `tests/service` and `src`; markers `slow` and `canary`) |
-| **Quick run command** | `uv run --group research pytest -q tests/service -x` |
-| **Full suite command** | `uv run --group research pytest -q -m "not slow"` followed by `uv run --group research python -I research/phase0/scrub_check.py` |
-| **Lint and types** | `uv run ruff check src tests/service` and `uv run mypy` |
-| **Estimated runtime** | ~130 seconds full; quick run target under 30 seconds |
+| **Framework** | pytest 9.2.0 |
+| **Config file** | `pyproject.toml` `[tool.pytest.ini_options]` (Wave 0 adds `tests/service` and `src` to `testpaths` and `pythonpath`, and a `canary` marker) |
+| **Quick run command** | `uv run --offline --group research pytest tests/service -q -m "not slow and not canary"` |
+| **Full suite command** | `uv run --group research pytest -q -m "not slow" && uv run --group research python -I research/phase0/scrub_check.py && uv run --group research python -I research/phase0/scrub_check.py --tokens-only src/gli` |
+| **Estimated runtime** | ~100 s baseline (1626 passed before this phase) plus the service tests |
 
 ---
 
 ## Sampling Rate
 
-- **After every task commit:** the quick run command
-- **After every plan wave:** the full suite command plus ruff and mypy
-- **Before `/gsd-verify-work`:** full suite green, scrub clean, guard edits recorded
-- **Max feedback latency:** 150 seconds
+- **After every task commit:** Run the quick run command
+- **After every plan wave:** Run the full suite command
+- **Before `/gsd-verify-work`:** Full suite must be green; the corruption and replay tests must be shown failing before passing
+- **Max feedback latency:** 120 seconds
 
 ---
 
 ## Per-Task Verification Map
 
-| Requirement | Behavior | Test Type | Automated Command | File Exists | Status |
-|-------------|----------|-----------|-------------------|-------------|--------|
-| RD-1 | each source's recorded body parses to the observations the golden inputs hold; fallback selected on primary failure | unit | `uv run --group research pytest tests/service/test_svc_connectors_*.py -x` | ❌ W0 | ⬜ pending |
-| RD-2 | x1000 and /1000 rejected with a named layer; 429/5xx/timeout retried; one failing source does not block the others | unit/integration | `uv run --group research pytest tests/service/test_svc_bands.py tests/service/test_svc_retry.py tests/service/test_svc_isolation.py` | ❌ W0 | ⬜ pending |
-| RD-3 | PBOC chain from the recorded index to the table; label parse; structure change fails closed; override ingests and is idempotent | unit | `uv run --group research pytest tests/service/test_svc_pboc.py` | ❌ W0 | ⬜ pending |
-| RD-4 | backfill stores point-in-time rows with `known_at` = vintage; prints carry the basis string | integration | `uv run --group research pytest tests/service/test_svc_backfill.py` | ❌ W0 | ⬜ pending |
-| RI-3, RI-4 | nowcast, flash and degraded cases reproduce goldens (carried, partial, stale, fresh share) | golden | `uv run --group research pytest tests/service/test_svc_goldens.py` | ❌ W0 | ⬜ pending |
-| RS-1 | verify passes on a fixture store; names a corrupted print; REPLACE, UPDATE and DELETE aborted; version floor refuses | integration | `uv run --group research pytest tests/service/test_svc_store.py tests/service/test_svc_verify.py` | ❌ W0 | ⬜ pending |
-| RS-2 | second run adds no observation or print; concurrent run exits busy; catch-up creates missed prints ascending | integration | `uv run --group research pytest tests/service/test_svc_run.py tests/service/test_svc_planner.py` | ❌ W0 | ⬜ pending |
-| RO-3 | sentinel key never appears in logs, errors, fetch rows or database bytes; repo scan clean | security | `uv run --group research pytest tests/service/test_svc_secrets.py` and the scrub script | ❌ W0 | ⬜ pending |
-| RQ-1 | suite runs with no network; canary skipped by default and under `-m "not slow"` | meta | `uv run --group research pytest tests/service/test_svc_canary_gate.py` | ❌ W0 | ⬜ pending |
-| Exit test | goldens reproduce within tolerance; a replayed vintage reproduces a stored print | golden + replay | `uv run --group research pytest tests/service/test_svc_goldens.py tests/service/test_svc_replay.py` | ❌ W0 | ⬜ pending |
+All commands run as `uv run --group research pytest <files> -q` from the repository root. "Plan-Task" names the task that creates or extends the test.
+
+| Plan-Task | Wave | Req | Behavior | Test Type | Automated Command | File Exists | Status |
+|-----------|------|-----|----------|-----------|-------------------|-------------|--------|
+| 04-01-T1 | 1 | RQ-1 (D-05, D-06) | Package installs, console script, lock-diff (four new packages), six frozen guards amended | integration | `pytest tests/service/test_svc_cli.py research/phase1/tests/test_lock_diff.py research/phase2/tests/test_stack_phase3.py -q` | ❌ W0 | ⬜ pending |
+| 04-01-T2 | 1 | RQ-1 | Socket guard, canary skip, CLI dispatcher contract and exit codes | unit | `pytest tests/service/test_svc_cli.py -q -rs` | ❌ W0 | ⬜ pending |
+| 04-01-T3 | 1 | RQ-1 | Build and test commands cover `src/gli`; whole suite and scrub green | suite | `pytest -q -m "not slow"` plus both scrub runs | ✅ | ⬜ pending |
+| 04-02-T1/T2 | 2 | RQ-1 | Phase 3 lint scoped; Phase 4 lint over K113+; K1-K112 pinned | unit | `pytest tests/service/test_svc_decisions.py research/phase2/tests/test_decisions_phase3.py -q` | ❌ W0 | ⬜ pending |
+| 04-02-T3 | 2 | RQ-1 (D8, D-06) | Naming, single gli package, import direction, unique basenames | unit | `pytest tests/service/test_svc_guards.py -q` | ❌ W0 | ⬜ pending |
+| 04-03-T1/T2 | 2 | SC1 / RS-1, RI-3, RI-4 | `src/gli` core reproduces hand, synthetic, real tiers and 8 case files; methodology hash refusal; digests 16/22 | unit/integration | `pytest tests/service/test_svc_golden_core.py -q` | ❌ W0 | ⬜ pending |
+| 04-03-T3 | 2 | RS-1 | Agreement with `liqindex` and the oracle; `is_complete` equivalence; core import boundary | unit | `pytest tests/service/test_svc_core_port.py -q` | ❌ W0 | ⬜ pending |
+| 04-04-T1/T3 | 2 | RS-1 (D-01, D-02) | Store schema, WAL, snapshot policies, change-only inserts, precedence | unit | `pytest tests/service/test_svc_store_snapshot.py -q` | ❌ W0 | ⬜ pending |
+| 04-04-T2 | 2 | RS-1 | REPLACE, UPDATE, DELETE, duplicate insert blocked; DROP detected; SQLite floor | unit | `pytest tests/service/test_svc_store_append_only.py -q` | ❌ W0 | ⬜ pending |
+| 04-05-T1/T2 | 2 | RD-2 | Retry, backoff, Retry-After, politeness, size cap, allow-list, no redirects | unit | `pytest tests/service/test_svc_http_retry.py -q` | ❌ W0 | ⬜ pending |
+| 04-05-T3 | 2 | RO-3, RS-2 (D-07) | Key from env or file; sentinel never in logs, exceptions, responses; flock lock | unit | `pytest tests/service/test_svc_secrets.py tests/service/test_svc_lock.py -q` | ❌ W0 | ⬜ pending |
+| 04-06-T1/T2 | 2 | RD-2 | Three-part plausibility and unit-switch guard; bands recomputed from data | unit | `pytest tests/service/test_svc_connector_asserts.py -q` | ❌ W0 | ⬜ pending |
+| 04-06-T3 | 2 | RD-1 | Ported parsers equal the research copies on recorded history | unit | `pytest tests/service/test_svc_parsers.py -q` | ❌ W0 | ⬜ pending |
+| 04-07-T1/T2 | 3 | RD-1, RD-4, RO-3 | FRED history equals goldens; v1, v1rt, v2, ALFRED files, mirror, unit switch, route selection | unit | `pytest tests/service/test_svc_fred.py -q` | ❌ W0 | ⬜ pending |
+| 04-07-T3 | 3 | RQ-1, RO-3 | Synthetic fixtures labelled, regenerated byte for byte, scrubbed | unit | `pytest tests/service/test_svc_fixtures_service.py -q` | ❌ W0 | ⬜ pending |
+| 04-08-T1/T2 | 3 | RD-1, RD-2 | ECB and BOJ equal goldens; recorded request shapes; failure shapes | unit | `pytest tests/service/test_svc_ecb_boj.py -q` | ❌ W0 | ⬜ pending |
+| 04-08-T3 | 3 | RD-1 | NY Fed Wednesday stocks and BIS x10 equal goldens | unit | `pytest tests/service/test_svc_nyfed_bis.py -q` | ❌ W0 | ⬜ pending |
+| 04-09-T1/T2/T3 | 3 | RD-1, RD-2, RD-3 | PBOC links from index page, parse by label, allow-list, missing never zero, goldens | unit/integration | `pytest tests/service/test_svc_pboc.py -q` | ❌ W0 | ⬜ pending |
+| 04-10-T1/T2/T3 | 3 | RD-1, RD-2 | DBnomics, Treasury and Board package fallbacks agree with primaries; archive hardening | unit | `pytest tests/service/test_svc_fallbacks.py -q` | ❌ W0 | ⬜ pending |
+| 04-11-T1/T2 | 3 | RD-2, RS-1, RS-2 (D-02) | Ingest quarantine and idempotence; prints from snapshot equal golden month; recompute | integration | `pytest tests/service/test_svc_ingest.py tests/service/test_svc_prints.py -q` | ❌ W0 | ⬜ pending |
+| 04-11-T3 | 3 | RI-3, RI-4 (D-04) | Nowcast and flash carry, frozen yardstick, `fresh_weight_share`, degraded names inputs, through the store | integration | `pytest tests/service/test_svc_modes_store.py -q` | ❌ W0 | ⬜ pending |
+| 04-12-T1/T2 | 4 | SC1, RS-1 (D-01) | Recorded history through connectors equals golden inputs; backfill equals `real/expected_monthly.csv` | integration | `pytest tests/service/test_svc_golden_store.py -q -m "not slow"` and `-m slow` | ❌ W0 | ⬜ pending |
+| 04-12-T3 | 4 | RD-4, RO-3 (D-07) | us_pit from ALFRED offline; origin and vintage basis on every print and output; no key leak | integration | `pytest tests/service/test_svc_alfred_backfill.py -q` | ❌ W0 | ⬜ pending |
+| 04-13-T1/T3 | 4 | RS-2, RD-2 | Second run adds nothing; lock refusal; failure isolation; fallbacks; refetch interval; CLI catch-up | integration | `pytest tests/service/test_svc_run_idempotent.py -q` | ❌ W0 | ⬜ pending |
+| 04-13-T2 | 4 | RS-2 (D-04) | Planner rules, both DST changes, live_from guard, catch-up | unit | `pytest tests/service/test_svc_planner.py -q` | ❌ W0 | ⬜ pending |
+| 04-14-T1 | 4 | RD-3 | `gli override pboc` through the same parse path; history preserved; unsafe input refused | integration | `pytest tests/service/test_svc_pboc_override.py -q` | ❌ W0 | ⬜ pending |
+| 04-14-T2 | 4 | RQ-1 (D-07) | Default run makes no network call; canary opt-in, shape only, skipped unless `GLI_CANARY=1` | unit | `pytest tests/service/test_svc_offline_canary.py -q -rs` | ❌ W0 | ⬜ pending |
+| 04-15-T1/T2 | 5 | RS-1, SC1 | Corrupted score, observation, payload, trigger or methodology body fails `gli verify` naming the print or table; replayed vintage reproduces a stored print; `--replay`, `--goldens` | integration | `pytest tests/service/test_svc_verify_corruption.py tests/service/test_svc_replay.py -q` | ❌ W0 | ⬜ pending |
+| 04-15-T3 | 5 | RI-4, RD-4 (D-03) | `gli latest`, `gli status`, derived regime, origin, basis, degraded names, standing line | integration | `pytest tests/service/test_svc_readops.py -q` | ❌ W0 | ⬜ pending |
+| 04-16-T1 | 6 | all | Exit test from the CLI on a scratch store; verb completeness; route evidence; frozen trees | integration | `pytest tests/service/test_svc_phase_gate.py -q` plus the recorded CLI run | ❌ W0 | ⬜ pending |
+| 04-16-T2/T3 | 6 | all | DECISIONS K122+ linted; full gate (fast, slow, scrub, freeze checks, origin/main unchanged) | suite | `pytest tests/service/test_svc_decisions.py -q` and the full suite command | ✅ | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -56,11 +78,12 @@ created: "2026-11-19"
 
 ## Wave 0 Requirements
 
-- [ ] `tests/service/conftest.py` (repo root, clock fixture, canary collection hook, temp store) and `svc_fixtures.py` (MockTransport harness)
-- [ ] guard edits (eight frozen tests) and the `pyproject.toml` and lock change as one scaffold plan with a DECISIONS row
-- [ ] `tests/fixtures_service/` root with a README, covered by the scrub check
-- [ ] differential test importing `liqindex` (the research `pythonpath` already provides it)
-- [ ] config: `.planning/config.json` build and test commands
+- [ ] `tests/service/conftest.py` — repo root fixture, socket guard, canary skip, sentinel key fixture (plan 04-01); fake clock and fixture transport in `tests/service/svc_support.py` (plan 04-05); unique `test_svc_*.py` basenames (guard in plan 04-02)
+- [ ] `pyproject.toml` — name `gli`, runtime dependencies, build backend, console script, `testpaths`, `pythonpath`, `canary` marker; `uv lock` (plan 04-01)
+- [ ] `src/gli/` skeleton so the first test imports (plan 04-01)
+- [ ] `tests/fixtures_service/` — README, integrity test, synthetic v1 JSON (plan 04-07); 429/5xx/timeout shapes are scripted in-test (plan 04-05) and unit-switch and band-violation inputs are planted in-test (plan 04-06), so no extra files are needed
+- [ ] Amendments to the six frozen guards (plan 04-01) and the Phase 3 DECISIONS lint scope (plan 04-02), each with a K113+ row (plan 04-02)
+- [ ] `scrub_check.py` invocations over `src/gli` (plan 04-01) and `tests/fixtures_service` (plan 04-07); `build_command` extended to `src` (plan 04-01)
 
 ---
 
@@ -68,8 +91,7 @@ created: "2026-11-19"
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Live canary against the real sources | RQ-1 | needs network and, for FRED v1, an owner key | run the opt-in canary marker by hand; never part of the default run |
-| Live ALFRED backfill (about 1,377 requests) | RD-4 | K30 still open; behind an owner action before deployment | not run in this phase |
+| Live ALFRED backfill and the opt-in canary | RD-4, RQ-1 | No FRED key yet (D-07) | After the owner adds the key, run the documented live commands once and record the output |
 
 ---
 
@@ -79,7 +101,7 @@ created: "2026-11-19"
 - [ ] Sampling continuity: no 3 consecutive tasks without automated verify
 - [ ] Wave 0 covers all MISSING references
 - [ ] No watch-mode flags
-- [ ] Feedback latency < 150s
+- [ ] Feedback latency < 120s
 - [ ] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** pending

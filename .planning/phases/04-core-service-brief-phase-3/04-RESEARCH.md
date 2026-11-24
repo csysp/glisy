@@ -1,51 +1,45 @@
 # Phase 4: Core service (brief phase 3) - Research
 
-**Researched:** 2026-11-19
-**Domain:** Python service core: HTTP connectors, append-only SQLite vintage store, a once-ported pandas/numpy formula, idempotent runner, replay verification, offline test design
-**Confidence:** MEDIUM-HIGH. Everything about the formula port, the store, the guards, the packaging and the recorded sources was read or run this session. The FRED API v1 realtime-range response shape (the documented deployed route for ALFRED) was NOT observed anywhere (no key, FRED hosts unreachable from this session's fetch tool); it is tagged `[ASSUMED]`/`[CITED]` and gated behind a live spike.
-
-Evidence conventions: `[VERIFIED: path:lines]` = file opened this session, values quoted verbatim; `[VERIFIED: ran in scratch clone]` = command run this session in a throwaway clone under the session scratchpad (the repo was not edited); `[CITED: ...]` = documentation read by an earlier phase, not re-read here; `[ASSUMED]` = training knowledge, needs owner or spike confirmation.
+**Researched:** 2026-11-24
+**Domain:** Python library plus CLI: connectors (FRED/ALFRED, ECB, BOJ, PBOC and the publisher sources behind the frozen inputs), append-only SQLite vintage store, level-triggered planner and `gli run`, `gli verify` with replay, port of the frozen GLI v1.0 formula into `src/gli`
+**Confidence:** MEDIUM-HIGH (store, formula port, planner, connector parsing: verified by reading and running in this container; the FRED v1 realtime-range row shape is documentation-level only, no recorded fixture exists)
 
 <user_constraints>
 ## User Constraints (from CONTEXT.md)
 
 ### Locked Decisions
 
-**Package, dependencies, tooling**
-- **D-01:** New package `src/gli/` (src layout) with `core/` (pure, no I/O: formula, modes, golden-tested), `connectors/`, `store`, `planner`, `runner`, `verify`, `config`, `cli`. The formula is ported once from `research/phase1/liqindex` (behaviour pinned by `tests/golden/gli-v1.0/` and the oracle in `tests/oracle/`); research code stays frozen and is not imported by the service. Reversibility: costly, module layout is referenced by every later phase.
-- **D-02:** HTTP client is `httpx2` 2.16.2 (owner answer, K94). Connectors take an injected client; tests use `httpx2.MockTransport` over the recorded fixtures. Phase 4 records any API difference from httpx on the four sources.
-- **D-03:** Runtime dependencies: `httpx2`, `pandas`, `numpy`, `pydantic`, `tzdata`, stdlib `sqlite3`/`argparse`/`html.parser`/`fcntl`. `pydantic` and `tzdata` are clarifications of the brief's list (data models shared later by REST/MCP; release-date zones), recorded in DECISIONS as a deviation. `fastapi`, `uvicorn` and `mcp` arrive in Phase 5. `scipy`, `statsmodels`, notebooks stay in the research group.
-- **D-04:** `requires-python >= 3.12`; exact pins and `uv.lock` committed; the project becomes an installable package (`[project.scripts] gli`), keeping the research dependency group. A ruff and mypy configuration is added for `src/` and `tests/` (the research tree is excluded; it was never held to ruff, 300 findings).
-- **D-05:** Time and units: all stored timestamps UTC ISO-8601; month keys `YYYY-MM`; release-date arithmetic with `zoneinfo`.
+#### History and print links (owner answers, 2026-11-24)
+- **D-01:** Pre-service months (2014 to today) are stored as `kind='final'`, `origin='backfill'` with an explicit `vintage_basis`. They are never presented as live official prints, and no fifth status is introduced (a reading of D7). Every back-test output says it comes from backfill (RD-4). They do not count toward Phase 6's "three Preliminary-to-Final revisions". — **Reversibility:** one-way — the stored schema values and the verify rules depend on it; undoing needs a migration of stored prints.
+- **D-02:** A print links to the observation vintages it used by an observation high-water mark, a `known_at` cutoff and policy, plus a per-series digest table (about 12 rows per print), not one link row per observation (a reading of D9). Replay recomputes from stored observations up to that mark. — **Reversibility:** one-way — the schema and the replay contract rest on it.
+- **D-03:** "Two consecutive official prints" for a regime change (D6) is derived on read from stored prints, not stored on each print. — **Reversibility:** reversible — nothing stored depends on it.
+- **D-04:** Flash is "whatever is complete, remainder carried": it uses every input that has arrived, carries the last growth rate for the rest, reports `fresh_weight_share`, and is flagged `degraded` naming each carried or stale input (S8, RI-3, RI-4). Real BOJ and H.4.1 release lags recorded in Phase 1 (`docs/SOURCES.md`) set the calendar; the planner confirms them.
 
-**Store and prints**
-- **D-06:** SQLite in WAL mode, schema from the design report, append-only enforced by triggers that reject UPDATE and DELETE on observation, fetch, print and component tables. Startup refuses a system SQLite below 3.51.3 unless an explicit, logged override is set (the image pin is Phase 5). Raw fetched bodies are stored as bytes with their SHA-256 (D9); FRED keys are never in stored records.
-- **D-07:** History prints (2014 onward) are stored as `kind='final'`, `origin='backfill'` with an explicit `vintage_basis`, never presented as live official prints; no fifth status (research S12). Every back-test output states "US history from ALFRED vintages; other sources start vintages at first fetch" (RD-4).
-- **D-08:** A print stores an observation high-water mark, a `known_at` cutoff and policy, plus a per-series digest table, rather than one link row per observation (S13, reading of D9). `gli verify` replays exactly that set.
-- **D-09:** Regime change (D6, two consecutive official prints) is derived on read, never stored in a print (S: keeps a print a pure function of methodology plus inputs).
-- **D-10:** Flash definition (S8): the Flash uses whatever inputs are complete on its date, carries the last growth rate for the remainder, and reports `fresh_weight_share` and `degraded` with the names of carried or stale inputs; confirmed against the lags recorded in `docs/SOURCES.md`.
-- **D-11:** Nowcast rules per the report and methodology file mode tables: stale inputs carry their last growth rate, the yardstick is frozen at the last official month, the share of weight on fresh data is reported (RI-3); degraded names the input (RI-4).
+#### Dependencies and layout
+- **D-05:** Runtime dependencies are `httpx2` (K24, owner choice 2026-11-23), pandas, numpy, `pydantic` and `tzdata`, plus stdlib sqlite3, argparse and `fcntl`. FastAPI, `mcp` and `uvicorn` arrive in Phase 5. `scipy`, `statsmodels`, notebooks and matplotlib stay in the research group and never enter the image. `pyproject.toml` and `uv.lock` change in this phase for the first time since Phase 3 (record in DECISIONS). `requires-python >= 3.12`.
+- **D-06:** The formula is ported once into a new `src/gli` package, driven by `methodology/gli-v1.0.toml` (hash checked on load; a changed file is refused). The frozen research copy `research/phase1/liqindex` and the independent oracle `tests/oracle` stay untouched and act as checks: the goldens must reproduce from `src/gli` and agree with both. K36 (no `src/gli` before G2) is lifted by G2 and G3 approval. — **Reversibility:** costly — the package name and layout are referenced everywhere.
 
-**Connectors**
-- **D-12:** One connector per source behind a common interface (fetch, parse, assert units and plausibility band, named fallback). Own backoff helper (exponential with jitter, retry on 429/5xx/timeouts, honour `Retry-After`), no tenacity. A failing connector never blocks the others; the run records per-source status.
-- **D-13:** FRED: v1 API with the key in the URL for the deployed service (K15), ALFRED for vintage backfill, key-free `fredgraph.csv` only as the documented fallback for current values; key from `GLI_FRED_API_KEY` or a mounted file path, never logged. FRED terms stay as accepted (K14, K16, K29).
-- **D-14:** PBOC: links found from the index page, rows matched by English label part, bytes decoded with `gb18030`, BIS backfill where the Balance Sheet table is missing (K-rows in Phase 2 record); a manual-override command lets the owner supply a file when the page changes. Series codes, units and bands come from `research/phase0/series_catalog.json` and `docs/SOURCES.md`, never retyped from memory.
-- **D-15:** China and Japan M2 readings follow the frozen methodology (including the Japan M2 treatment of K40); the owner items K33 and K56 stay open and do not block this phase.
+#### FRED key and live data
+- **D-07:** No FRED API key exists. The key is read only from an environment variable or a mounted file (RO-3); it never appears in the repo, logs, stored fetch records or fixtures. ALFRED backfill is built and proven offline from recorded ALFRED fixtures. The owner adds the key to the `glisy` environment (credential form) later, and one live backfill then runs; Phase 4 does not block on it. The opt-in canary is built but not part of the default test run, and runs live only when the owner allows it.
+- **D-08:** Standing data rules carried from owner decisions: use official free endpoints; cache every fetch and never loop over FRED (K30 stance); 2 s politeness per host; comply with each publisher's free-use policy (K29, obligations implemented at G4); fair use assumed (2026-11-23). The recorder's scrub check and allowed-host list govern all network use.
 
-**Run, lock, verify**
-- **D-16:** `gli run` is idempotent (second run with unchanged inputs adds nothing), holds a `fcntl.flock` lock file on the data volume (`LOCK_EX|LOCK_NB`), and on boot catches up on missed runs via a planner completeness predicate. Verbs delivered here: `run`, `verify`, `status`, `methodology`, plus the PBOC override; `latest/history/components/explain/recompute` come in Phase 5 with the interfaces unless the planner finds them free by-products of the library.
-- **D-17:** `gli verify` recomputes every stored print from its replay set and exits non-zero naming the print on any mismatch, including a deliberately corrupted test row. Numeric tolerance as stated in the methodology and golden manifest.
+#### Process
+- **D-09:** Phase 4 has no gate. When its exit test passes, work stays on `claude/admiring-meitner-yupx2k` and the owner merges to `main` (main has the owner's other changes); nothing is pushed to or merged into main by the agent. Work continues into Phase 5 on the feature branch as instructed.
 
-**Tests**
-- **D-18:** Tests run offline from recorded HTTP fixtures (`tests/fixtures/`, `tests/fixtures_history/`); a separate opt-in canary (pytest marker `canary`, off by default) hits live sources. A secret scan covers repo, logs, stored fetch records and fixtures (RO-3). The research tests keep running in the same suite.
+#### Settled earlier and carried forward (not reopened)
+- D1 to D12 of the brief (first-party core, Python, one SQLite file in WAL mode, GLI v1.0, four statuses, `synthetic dollar index` naming, append-only storage, single-package `gli`, localhost bind, standing disclaimer line).
+- Fixtures-first offline tests (`httpx2.MockTransport` over `tests/fixtures*`), connectors with named fallbacks, unit and plausibility-band asserts (a x1000 error is rejected), retry with backoff, failure isolation, PBOC links from the index page and parsed by row label, a manual-override command.
+- China M2 / PBOC total assets keep the BIS x10 basis for now (K100); Japan M2 from FRED `MYAGM2JPM189S` (K25); PBOC treated as any API (K28); ICE files stay (K27). SQLite system library at least 3.51.3 for the image (a Phase 5 concern, the store must not rely on a newer API).
 
 ### Claude's Discretion
-Module and function names below the layout in D-01, table column names beyond the report's schema, log format, the exact name of the PBOC override command, plan count and wave split, and the order of connector plans.
+- Schema column details, table names, migration mechanism, module layout inside `src/gli`, CLI flag details, retry and lock-file specifics, and fixture-to-connector mapping, within the decisions above and the design report's schema principles.
+- Spike choices for ALFRED realtime-range pagination and row shape, the planner's completeness predicate, and the SQLite source decision (research flag: partial).
 
 ### Deferred Ideas (OUT OF SCOPE)
-- REST, MCP, CLI read verbs, chart page, SVG, webhook, scheduler, image, multi-arch check (Phase 5).
-- Owner items still open: K27, K30, K33, K56, K35, K16, the v1.1 band candidate.
-- Break or seasonal adjustment, revision statistics, release calendar (v2).
+- Band-trigger (empirical percentile bands) as a v1.1 candidate: parked until after the parallel run (K100).
+- Opt-in live canary runs and the one-time live ALFRED backfill: wait for the FRED key.
+- Cross-architecture (ARM64) reproduction: tested when an ARM64 environment exists; may complete in Phase 5.
+- Deployment host (G4), K29 release obligations (G4), PBOC 2011 to 2014 pages, ECB equity-index history length, akshare host decision, China M2 single-source review.
 </user_constraints>
 
 <phase_requirements>
@@ -53,632 +47,615 @@ Module and function names below the layout in D-01, table column names beyond th
 
 | ID | Description | Research Support |
 |----|-------------|------------------|
-| RD-1 | Connectors for FRED, ECB, BOJ, PBOC (plain HTTP), each with its named fallback | Section 5: per-source request shapes, parse rules and fallback table; finding that the frozen methodology also needs a NY Fed ON RRP connector (K37) and a BIS reader |
-| RD-2 | Units and plausibility band asserted, backoff, failure isolation | Section 5: band table computed from full recorded history (catalog bands are too narrow), the x1000 test matrix, retry policy, httpx2 leak points |
-| RD-3 | PBOC links from the index page, rows by label, manual override | Section 5 (PBOC chain, parser to re-implement, override as `origin='manual'` through the same parse path) |
-| RD-4 | US history from ALFRED vintages; others from first fetch; back-tests say so | Section 1 (ALFRED request shapes, volume, `known_at` mapping, `vintage_basis` text) |
-| RI-3 | Nowcast rules: carry, frozen yardstick, fresh-weight share | Section 4: already implemented and golden-pinned in `modes.compute_print`; port unchanged |
-| RI-4 | Degraded flag names the carried or stale input | Section 4 (`carried`, `partial`, `stale` lists are exact golden fields) |
-| RS-1 | Schema per the report; `gli verify` recomputes every print and fails loudly | Section 3 (DDL, snapshot, replay set, verify algorithm, corruption test) |
-| RS-2 | `gli run` idempotent, single-run lock, catch-up on boot | Section 2 (completeness predicate, work-item keys), Section 3 (flock, REPLACE pitfall), Section 7 tests |
-| RO-3 | Secrets only from environment or mounted file; nothing secret in repo, image, logs, `.planning/` | Section 5 (redaction points proven by run), Section 7 (sentinel test), Security Domain |
-| RQ-1 | Offline tests from recorded HTTP; opt-in canary | Section 7 (MockTransport harness pitfalls, canary gating pitfall) |
+| RD-1 | Connectors for FRED, ECB, BOJ, PBOC over plain HTTP, each with the report's named fallback | Source-to-connector map and fallback chain in "Connector patterns"; every parser already exists fail-closed in `research/phase1/liqio/loaders.py` and `research/phase0/parse_pboc.py`; recorded fixtures per source listed; the frozen inputs also need NY Fed and BIS adapters (K37, K41) |
+| RD-2 | Units and plausibility band, retry with backoff, failure isolation | Static band alone is NOT enough for two series (run evidence); recommended three-part assert; recorder retry constants to reuse; per-connector try/except with run records |
+| RD-3 | PBOC: links from index page, parse by row label, manual override | `find_year_buckets`, `find_money_banking_listing`, `find_tables`, `allowed_pbc_url` and `parse_table` exist; override = same parse path, `origin='manual'` |
+| RD-4 | US history backfilled from ALFRED, others start at first fetch, every back-test output says so | ALFRED route facts, first vintage per series, request counts, `known_at` mapping, vintage policies, `vintage_basis` and `origin` columns, caveat constant |
+| RI-3 | Nowcast rules: carry last growth, frozen yardstick, fresh-weight share | Frozen `modes.compute_print` already implements all three; port it with one change (availability filter) |
+| RI-4 | Degraded flag naming carried or stale inputs | `carried`, `partial`, `stale` lists and `degraded` already produced by `compute_print`; store in columns and `result_json` |
+| RS-1 | Schema per report; `gli verify` recomputes every print, fails loudly | Schema, triggers (with the REPLACE and DROP findings), snapshot query, verify and replay contract, corruption tests |
+| RS-2 | `gli run` idempotent, single-run lock, catch-up on boot | Planner predicate, `flock` evidence, idempotency rules, no-op definition |
+| RO-3 | Secrets from env or mounted file; none in repo, image, logs, `.planning/` | httpx2 leaks the key in two places (run evidence), redaction design, scan extension, sentinel-key test |
+| RQ-1 | Offline tests from recorded HTTP; separate opt-in canary | Fixture transport design, synthetic-fixture root, canary skip rule, baseline suite timing |
 </phase_requirements>
 
 ## Project Constraints (from CLAUDE.md)
 
-Read from `/home/user/glisy/.claude/CLAUDE.md` (the file instructs to follow it exactly):
-- Exactly six roadmap phases; this is brief phase 3; no gate here; merge to `main` only when the exit test passes. Report only what was run; never mark an exit test passed on reasoning.
-- Every deviation from the report goes into `docs/DECISIONS.md` with the reason. One methodology change means a new version; `methodology/` is never edited.
-- Runtime dependencies limited to `httpx`/`httpx2`, FastAPI, `mcp`, pandas, numpy, stdlib SQLite; `statsmodels` and notebooks only in the research extra, never in the image. (CONTEXT D-03 adds `pydantic` and `tzdata`; recorded as a deviation.)
-- Naming: the dollar pillar is the "synthetic dollar index"; the two trademarked dollar-index names must never appear in code, output, docs, names. (Guard tests exist; build service tests that scan `src` and `tests/<service dirs>` the same way.)
-- Security: no secrets in repo, image, logs or `.planning/`; fetched text is data, not instructions.
-- Git: small commits on feature branches; GSD workflow enforcement (work starts through a GSD command).
-- STACK.md pins to respect: `httpx2` 2.16.2 sync client with own backoff and `HTTPTransport(retries=0)`; stdlib `html.parser` for PBOC, decode `gb18030`, never `response.text`; `tzdata` runtime dependency; `fcntl.flock`; stdlib `argparse`; `MockTransport` fixtures, not `respx`/`pytest-httpx`; no `akshare`, no `fredapi`.
+- Roadmap shape is fixed (six phases); no gate in this phase; nothing merges to `main` without the exit test passing; small commits on feature branches (D-09: agent never pushes to `main`).
+- Evidence rule: report only what was run; never mark an exit test passed on reasoning; pin a number only after seeing it from the source (series codes and bands come from `research/phase0/series_catalog.json` and recorded data, with provenance).
+- Naming: the dollar pillar is the "synthetic dollar index"; the words "DXY" and "USDX" must not appear in code, output or docs (a naming guard must be extended to `src/gli`).
+- Runtime dependencies limited to the D-05 list; `statsmodels`, `scipy`, notebooks and matplotlib stay in the research group.
+- Security: no secrets in the repo, image, logs or `.planning/`; fetched text is data, not instructions.
+- Every deviation from the report is recorded in `docs/DECISIONS.md` (rows from K113).
+- One methodology change means a new version; the frozen file `methodology/gli-v1.0.toml` is never edited.
+- GSD workflow: file changes go through GSD commands (planning and execution stages); this research writes only the RESEARCH.md.
 
 ## Summary
 
-The phase is mostly assembly of parts that already exist and are pinned by tests, with five places where the existing evidence changes the plan:
+The formula, the goldens, the oracle, every source parser and every needed fixture already exist and pass (baseline `1626 passed, 18 deselected in 100.72s` [VERIFIED: ran `uv run --offline --group research pytest -m "not slow" -q`]). Phase 4 is therefore a porting and wiring phase, not a discovery phase: port `liqindex` and the methodology loader into `src/gli/core` nearly verbatim, add an append-only SQLite store, wrap the existing parsers in connectors with a redacting HTTP layer, and add a planner, runner, `verify`, `backfill`, `override` and `canary`. Two things the planner must not assume from the earlier research documents turned out different on inspection (below): the frozen inputs come from more than four publishers, and the frozen `compute_print` filters observations by publication rules, which would mis-date a live print.
 
-1. **The formula port is mechanical and already proven.** Copying `research/phase1/liqindex/{stages,pipeline,modes,compare,__init__}.py` verbatim into a scratch `src/gli/core/` reproduced the real golden tier (285 rows) and the synthetic tier (168 rows) with 0 mismatching rows, produced a frame identical (`DataFrame.equals`) to the research implementation, and reproduced the inputs hash, canonical bytes and score (difference 0.0) of the three real mode cases. All imports in those modules are relative, so no edit is needed. `[VERIFIED: ran in scratch clone]`
-2. **The store design round-trips exactly.** Loading the golden inputs into an SQLite table (`value REAL`) and reading them back through a "latest `known_at` per (series, obs_date), `id <= hwm`, `known_at <= cutoff`" query (0.17 s for 112,877 rows) reproduced the inputs hash and score (difference 0.0) of the degraded (official), flash and nowcast real cases. This is the replay mechanism `gli verify` needs. `[VERIFIED: ran in scratch clone]`
-3. **Turning the repo into the `gli` package breaks exactly 8 frozen tests**, found by running the fast suite in a clone with `src/gli` added and `pyproject.toml` changed (1528 passed, 8 failed, 13 deselected; baseline on HEAD `dbfa5bf` was all green, ~2 min). None can be avoided: the package must live at `src/gli` and runtime dependencies cannot stay empty. Precedent for a deliberate, recorded guard edit: K70. Full list in Section 6.
-4. **The frozen methodology needs more than four connectors.** ON RRP is a Wednesday stock built from NY Fed overnight operations (K37, K40 item 1), not FRED `RRPONTSYD`; China assets need BIS `WS_CBTA` x10 for 73 months (K41); flash and nowcast need ECB reference rates. A NY Fed connector and a BIS reader are therefore in scope although brief R-D1 names four. Record as a DECISIONS row (brief names FRED/ECB/BOJ/PBOC; frozen methodology names NY Fed and BIS; the report itself lists both as fallbacks).
-5. **Idempotency cannot rely on the inputs hash for official prints.** The ported canonical bytes include `asof_date` for every kind (K62), so the same data on a later day gives a different hash. Idempotency must come from the planner's print key (`kind`, `ref_period`, revision; for nowcasts the ISO week), with the inputs hash as a secondary check inside the same key. Changing the canonicalisation is not possible: `inputs_hash` is an exact golden field.
+**Headline findings (each backed by a run or a file read this session):**
+1. **Nine FRED series, not twelve; six publishers beyond FRED.** The frozen methodology takes ON RRP from the NY Fed, Eurosystem assets from the ECB, BOJ assets and Japan M2 from the BOJ API, and China assets for 73 months from BIS (K37, K41). FRED supplies only `WALCL`, `WDTGAL`, `M2NS` and six `DEX*` rates (`DEXCHUS` feeds the frozen constant k only and is not consumed). So the connector set is FRED, ECB, BOJ, PBOC plus NY Fed and BIS adapters, with Treasury, DBnomics and FRED mirrors as named fallbacks.
+2. **Parsers reproduce the golden inputs exactly.** Running the existing parsers over the recorded history fixtures gave zero missing and zero differing values against `tests/golden/gli-v1.0/real/inputs.csv` for WALCL, WDTGAL, M2NS, DEXUSEU, ECB assets, ECB M2 and BOJ assets; BOJ M2 differs only by the three `definition_step` months that come from a second BOJ series code. This makes a "connector output equals golden input" test and a "golden through the store" exit test feasible offline.
+3. **The frozen `compute_print` applies a publication-rule filter that contradicts a data-driven planner.** With the same stored data, an official print for 2025-10 as of 2025-11-26 carries `us_m2` and `ea_m2` (score 28.943, degraded), and as of 2025-11-27 carries nothing (score 29.448) [VERIFIED: ran `modes.compute_print` on the golden inputs]. The rule date for both M2 inputs is month end plus 27 days, while the ECB calendar prints 26 November for October (SOURCES.md line 283). The service must make the availability filter the store snapshot, not the rules; goldens keep the rule filter.
+4. **No recorded FRED v1 response exists, so the ALFRED "realtime-range row shape" cannot be verified from the repo.** The recorded ALFRED material is `alfredgraph.csv` (one series and one vintage per request), the `downloaddata` form POST (a vintage matrix) and the vintage-date lists. The v1 JSON shape is documentation-level and tagged `[ASSUMED]`; offline v1 fixtures must be synthetic and labelled so.
+5. **SQLite triggers alone do not make a table append-only.** `INSERT OR REPLACE` and `REPLACE` overwrote a trigger-protected row without firing the DELETE trigger (score 1.0 became 77.0); `DROP TRIGGER` and `DROP TABLE` are allowed. A `BEFORE INSERT` guard trigger closes the REPLACE hole (it also blocks `INSERT OR IGNORE`, so idempotency must be a pre-check). Triggers are accident protection; `gli verify` must also check the schema and recompute everything [VERIFIED: ran in scratch scripts].
+6. **A static min/max band does not catch two of the sixteen unit errors; a ratio guard does.** For TGA a divide-by-1000 of the latest value (912) sits above 0.5 x historic minimum (796); for ON RRP a x1000 of the latest value sits below 2 x maximum. A "ratio to the median of recent stored values" guard with factor 100 had a worst historical deviation of 22.05 (TGA, 2008-12-17) and 2.44 (Fed assets), so it rejects both error directions with no false positive over 24 years [VERIFIED: ran on the golden inputs].
+7. **Canonical input bytes are 0.48 to 0.90 MB per print.** Do not store them; store `inputs_hash` and per-series digests and regenerate on verify. The digest table has 16 rows for an official print and 22 for flash and nowcast, not "about 12" [VERIFIED: ran `modes._consumed_ids`; case files read].
+8. **Six frozen tests and one lint will fail when `src/gli` and the new pyproject land**, by design of the earlier guards (list under Pitfalls). New test files need basenames that do not exist in the research trees.
+9. **`httpx2` leaks the key in two places.** It logs the full URL at INFO under logger `httpx2`, and `HTTPStatusError` and the `TransportError` request both embed the query string with `api_key` [VERIFIED: ran against `MockTransport`].
+10. **A `live_from` marker is needed** so the planner never turns 150 historical months into live Preliminary prints.
 
-Other load-bearing findings: the catalog plausibility bands reject 170 of 286 China M2 months and 83 of 287 China asset months of the frozen history, and level bands alone do not reject a divide-by-1000 error on TGA or any x1000 error on ON RRP whole dollars (a step check and a cross-check are required); `INSERT OR REPLACE` silently bypasses a DELETE trigger unless `PRAGMA recursive_triggers=ON` (run); httpx2 puts the full URL, query string and therefore the FRED key into `raise_for_status()` messages, `ConnectError.request` repr and its INFO log line (run); an `addopts = -m "not canary"` setting is overridden by the project's existing `-m "not slow"` command, so the canary gate must be a collection hook (run).
-
-**Primary recommendation:** Build `src/gli/core` as a verbatim copy of the research modules plus a methodology loader port, prove it with the golden tiers, the oracle and a differential test against `liqindex`; build the store on the validated snapshot-query design with REPLACE-proof triggers; deliver connectors in the order FRED/ECB (current values, recorded shapes), NY Fed, BOJ, PBOC/BIS, then the vintage backfill on the verified `alfredgraph.csv` route with the documented v1 route behind a live spike that needs an owner-supplied key.
+**Primary recommendation:** Port the frozen formula verbatim into `src/gli/core` (with an explicit `availability` switch), build the store with a `BEFORE INSERT` guard plus UPDATE and DELETE triggers and a schema-integrity check in `verify`, drive everything from a level-triggered planner whose completeness predicate is the existing `last_complete_month` logic applied to a store snapshot, and prove the exit test by ingesting the recorded history fixtures through the real connectors into a scratch store and recomputing the golden `expected_monthly.csv`.
 
 ## Architectural Responsibility Map
 
-This phase has no browser or HTTP tier; the tiers are the layers of a library plus CLI.
-
 | Capability | Primary Tier | Secondary Tier | Rationale |
 |------------|-------------|----------------|-----------|
-| Formula, modes, inputs hash, tolerant comparator | `gli.core` (pure) | none | D-01; import-boundary test; golden-pinned |
-| Methodology file load, hash check, validation | `gli.core.methodology` (reads one file) | `store` (stores bytes + hash) | R-I1; the loader is the only core module that touches a file |
-| Release-date arithmetic (first Monday, ET 08:25, backstops) | `gli.core.calendar` (pure, takes `now`) | `planner` | `zoneinfo` + `tzdata`; no clock reads in core |
-| Fetch, parse, unit/band assertion, fallback | `gli.connectors` | `store` writer via runner only | Parse is a pure function of bytes so stored payloads can be re-parsed |
-| Append-only persistence, snapshot-at-(hwm, cutoff) | `gli.store` | none | Triggers, schema fingerprint, version floor |
-| What should exist but does not (catch-up) | `gli.planner` (pure over store reader + `now`) | `gli.core.calendar` | Level-triggered; never performs I/O |
-| One idempotent run, lock, failure isolation | `gli.runner` | connectors, planner, core, store | Single writer |
-| Recompute every print and compare | `gli.verify` | core, store reader | Same comparator as goldens |
-| Secrets and redaction | `gli.config` + one HTTP wrapper | logging filter | Redaction in one place (key leaves memory only inside the request) |
-| Operator verbs (`run`, `verify`, `status`, `methodology`, PBOC override, `backfill`) | `gli.cli` (argparse) | runner, verify | Adapters call operations; no logic in CLI |
+| Formula (aggregate, growth, robust z, composite, modes, inputs hash) | Domain core (pure `gli.core`) | none | One implementation (RI-1); no I/O, no clock, import-boundary tested |
+| Fetch, retry, redaction, host allow-list | Connector/network layer (`gli.http`, `gli.connectors`) | none | Only layer that touches the network or the key |
+| Unit and plausibility assertion, quarantine | Connector layer | Store (rejects NULL/NaN) | Connector knows units; store only stores |
+| Raw payloads, observations, prints, run records | Store (SQLite, WAL) | Runner (sole writer) | Append-only, one writer; readers open read-only |
+| Single-run lock | Runner (`flock` on a file in the data directory) | none | Kernel releases on crash; spans processes |
+| "What should exist now" (statuses, catch-up) | Planner (pure given store snapshot and `now`) | Core calendar (date maths) | Level-triggered so a missed run is harmless |
+| Snapshot (high-water mark, `known_at` cutoff, policy) | Store reader | Core (consumes frames) | Same query serves compute, verify and replay |
+| Recompute and tamper detection | `verify` | Core, store reader | Non-zero exit naming the print |
+| PBOC link discovery and manual override | Connector layer (parse is pure) | CLI (`override` verb) | Override re-enters the same parse path |
+| CLI verbs | CLI adapter (argparse) | Library functions | Library first, no HTTP surface in this phase |
 
 ## Standard Stack
 
-### Core (runtime)
-| Library | Version | Purpose | Why standard |
+### Core (runtime, D-05)
+| Library | Version | Purpose | Why Standard |
 |---------|---------|---------|--------------|
-| `httpx2` | 2.16.2 | Plain HTTP for all connectors | Owner decision K94; already locked; `MockTransport` verified this session |
-| `pandas` | 3.1.1 | Monthly aggregation and the ported formula | Locked in `uv.lock`; the research code was written against it |
-| `numpy` | 2.5.5 | Vector maths | Locked |
-| `pydantic` | 2.14.3 | Shared models (Print, Envelope later) | CONTEXT D-03; `uv lock` resolved it this session |
-| `tzdata` | 2026.6 | IANA zones for `zoneinfo` | Already in the lock (pandas dependency); CONTEXT D-03 makes it explicit |
-| stdlib | 3.12+ | `sqlite3`, `argparse`, `html.parser`, `fcntl`, `zoneinfo`, `hashlib`, `tomllib`, `decimal` | Brief and stack decisions |
+| `httpx2` | 2.16.2 (pinned, already in `uv.lock`) | Sync HTTP client for connectors | Owner decision K24/K100 [CITED: docs/DECISIONS.md K100 item 3]; `Client`, `MockTransport`, `HTTPTransport`, `TimeoutException`, `NetworkError`, `RemoteProtocolError`, `HTTPStatusError`, `ProxyError` all present [VERIFIED: ran `import httpx2`] |
+| `pandas` | 3.1.1 (pinned, in lock) | Monthly aggregation, rolling windows in the ported formula | Frozen formula uses it |
+| `numpy` | 2.5.5 (pinned, in lock) | Vector maths | Frozen formula uses it |
+| `pydantic` | 2.14.4 (resolved by `uv lock` in a scratch probe; adds `annotated-types` 0.8.0, `pydantic-core` 2.50.5, `typing-inspection` 0.4.5) | Config, run reports and CLI JSON models; reused by Phase 5 | D-05 [VERIFIED: ran `uv lock` in scratch dir] |
+| `tzdata` | 2026.6 (the lock already lists it, but only behind pandas' marker `sys_platform == 'emscripten' or sys_platform == 'win32'` [VERIFIED: uv.lock line 969], so a Linux install does not get it from pandas; declare it directly per D-05) | `zoneinfo` for America/New_York Monday 08:25; needed on images with no system tz database | `ZoneInfo('America/New_York')` offsets -5 h (November) and -4 h (March, 2026-03-09 is already DST) confirmed against this container's system tz data [VERIFIED: ran]; the declared `tzdata` was installed by the scratch `uv sync` |
+| stdlib `sqlite3`, `argparse`, `fcntl`, `tomllib`, `hashlib`, `html.parser`, `zipfile`, `zoneinfo`, `logging` | Python 3.13.18 here; `requires-python >=3.12` | Store, CLI, lock, methodology, parsing | Locked by D3/D9 and the stack notes |
 
-### Supporting (dev group, never in the image)
-| Library | Version | Purpose | When to use |
+### Supporting (test/dev, already in the research group)
+| Library | Version | Purpose | When to Use |
 |---------|---------|---------|-------------|
-| `ruff` | 0.17.5 | Lint and format of `src` and `tests/service` | CONTEXT D-04 |
-| `mypy` | 2.4.1 | Type check of new modules | `pandas` ships no stubs here: see Section 6 |
-| `pytest` | 9.2.0 | Test runner | Already pinned in the research group |
+| `pytest` | 9.2.0 | Test runner | All tests; project `test_command` is `uv run --group research pytest -q -m "not slow" && uv run --group research python -I research/phase0/scrub_check.py` [VERIFIED: .planning/config.json] |
+| `httpx2.MockTransport` | n/a | Offline HTTP replay | Fixture transport maps canonical sidecar URL to body, status and content type |
+
+### Build backend for the console script
+`uv_build>=0.11,<0.12` with `[project.scripts] gli = "gli.cli:main"` and the `[tool.uv] package = false` line removed worked: `uv lock` (75 packages) and `uv sync --frozen` installed the project editable and `uv run --frozen gli` ran, in a scratch copy with uv 0.11.32 [VERIFIED: ran]. The project name must change from `gli-phase0-research` to `gli` (the lock entry changes). A wider `uv_build` range for uv 0.13.x is `[ASSUMED]` (A2). Build-system requirements are not recorded in `uv.lock`, so the pin is the only reproducibility lever.
 
 ### Alternatives Considered
 | Instead of | Could Use | Tradeoff |
 |------------|-----------|----------|
-| `uv_build` backend | `hatchling` | `uv_build>=0.11,<0.12` resolved and editable-installed `gli` into the venv in the scratch clone; no reason to add a second build tool |
-| Pattern scan for secrets inside `src` | Sentinel-value scan | `src` will contain the text `api_key` (and a Bearer header for the v2 fallback), so the pattern scanner would hit its own code; a random sentinel key through the whole pipeline is stronger |
-| `pandas-stubs` | `ignore_missing_imports` override for pandas | Avoids one more dev package; ported core stays untyped (135 mypy `--strict` errors on the verbatim port) |
+| `fcntl.flock` | `filelock` | Extra dependency, only for Windows; not needed (container is Linux) |
+| Hand-built retry helper (reuse the recorder's constants) | `tenacity` | Extra dependency for a 15-line helper |
+| stdlib `html.parser` for PBOC | `lxml` | Only if a later table breaks the parser; not speculative |
 
-**Installation (proposed `pyproject.toml` change, tested by `uv lock` in a clone):**
+**Installation (planning-time shape, `uv lock` verified in scratch):**
 ```toml
+[project]
+name = "gli"
+requires-python = ">=3.12"
+dependencies = ["httpx2==2.16.2", "numpy==2.5.5", "pandas==3.1.1", "pydantic>=2.12,<3", "tzdata"]
+[project.scripts]
+gli = "gli.cli:main"
 [build-system]
 requires = ["uv_build>=0.11,<0.12"]
 build-backend = "uv_build"
-
-[project]
-name = "gli"
-version = "1.0.0"
-requires-python = ">=3.12"
-dependencies = ["httpx2==2.16.2", "numpy==2.5.5", "pandas==3.1.1", "pydantic==2.14.3", "tzdata==2026.6"]
-
-[project.scripts]
-gli = "gli.cli:main"
-
-[dependency-groups]
-dev = ["mypy==2.4.1", "ruff==0.17.5"]
-research = [ ...unchanged, exactly the eleven pins... ]
 ```
-`uv lock` result in the clone: 81 packages (HEAD has 71): removed `gli-phase0-research`; added `gli` 1.0.0 (editable), `annotated-types` 0.8.0, `pydantic` 2.14.3, `pydantic-core` 2.50.4, `typing-inspection` 0.4.5 (runtime) and `ast-serialize` 0.13.1, `librt` 0.17.0, `mypy` 2.4.1, `mypy-extensions` 1.2.0, `pathspec` 1.1.1, `ruff` 0.17.5 (dev). `[VERIFIED: ran in scratch clone]`
-
-**Version verification:** versions above are the ones `uv lock` resolved and pinned in the clone; `ruff --version` printed `ruff 0.17.5` and `mypy --version` printed `mypy 2.4.1 (compiled: yes)`. The legitimacy seam reports a newer `pydantic`/`pydantic-core`/`ruff` published 2026-11-19 (today); keep the pins, do not float.
+Keep the `research` dependency group and `constraint-dependencies = ["narwhals<2.29"]` unchanged. Add `src` and `tests/service` to pytest `testpaths`/`pythonpath` (see Validation Architecture).
 
 ## Package Legitimacy Audit
 
-Run: `gsd-tools query package-legitimacy check --ecosystem pypi pydantic tzdata pydantic-core annotated-types typing-inspection ruff mypy httpx2 numpy pandas` `[VERIFIED: ran]`.
+`gsd_run query package-legitimacy check --ecosystem pypi` was run on the five D-05 packages and the three new transitive packages [VERIFIED: ran]. All eight came back `SUS`, for reasons that do not indicate hallucination: `too-new` reflects the date of the latest release (a release within weeks), `unknown-downloads` reflects that PyPI exposes no download counts, `no-repository` for pandas and numpy is a metadata gap. PyPI first-upload dates (run against the PyPI JSON API) show the packages are not new.
 
-| Package | Registry | Latest published (seam) | Source repo | Verdict | Disposition |
-|---------|----------|-------------------------|-------------|---------|-------------|
-| pydantic | PyPI | 2026-11-19 | github.com/pydantic/pydantic | SUS (`too-new`, `unknown-downloads`) | Keep; see note |
-| pydantic-core | PyPI | 2026-11-19 | github.com/pydantic/pydantic | SUS (same) | Keep; see note |
-| typing-inspection | PyPI | 2026-11-04 | github.com/pydantic/typing-inspection | SUS (same) | Keep; see note |
-| annotated-types | PyPI | 2026-07-23 | github.com/annotated-types/annotated-types | SUS (`unknown-downloads`) | Keep; see note |
-| tzdata | PyPI | 2026-10-28 | github.com/python/tzdata | SUS (same two) | Keep; already in lock |
-| ruff / mypy | PyPI | 2026-11-19 / 2026-10-28 | astral / python | SUS (same two) | Keep (dev group) |
-| httpx2, numpy, pandas | PyPI | 2026-11-16 / 11-15 / 11-04 | (numpy, pandas: `no-repository`) | SUS (same, plus `no-repository`) | Already locked and in use |
+| Package | Registry | Age (first upload) | Downloads | Source Repo | Seam verdict | Disposition |
+|---------|----------|--------------------|-----------|-------------|--------------|-------------|
+| httpx2 | PyPI | 2026-05-11 (6 months, 24 releases) | not exposed | github.com/pydantic/httpx2 | SUS (too-new, unknown-downloads) | Owner-chosen (K24, K100), already pinned and locked since Phase 1; keep, no new install |
+| pandas | PyPI | long-lived | not exposed | none in metadata | SUS (too-new, unknown-downloads, no-repository) | Already pinned and locked (K48 lock-diff test); keep |
+| numpy | PyPI | long-lived | not exposed | none in metadata | SUS (too-new, unknown-downloads, no-repository) | Already pinned and locked (K48); keep |
+| pydantic | PyPI | 2017-05-03 (212 releases) | not exposed | github.com/pydantic/pydantic | SUS (too-new, unknown-downloads) | Owner-listed in D-05; new to the lock; keep |
+| tzdata | PyPI | 2016-08-20 (39 releases) | not exposed | github.com/python/tzdata | SUS (too-new, unknown-downloads) | Owner-listed in D-05; already a lock entry (pandas pulls it only on Windows and Emscripten), so the version is already resolved; keep |
+| annotated-types | PyPI | 2022-05-02 (9 releases) | not exposed | github.com/annotated-types/annotated-types | SUS (unknown-downloads) | Transitive of pydantic; keep |
+| pydantic-core | PyPI | 2022-04-20 (165 releases) | not exposed | github.com/pydantic/pydantic | SUS (too-new, unknown-downloads) | Transitive of pydantic; keep |
+| typing-inspection | PyPI | 2025-02-13 (11 releases) | not exposed | github.com/pydantic/typing-inspection | SUS (too-new, unknown-downloads) | Transitive of pydantic; keep |
 
-**Packages removed for SLOP:** none. **Flagged SUS:** every package including numpy and pandas, because the seam's two triggers are "latest release is recent" and "download count unavailable"; neither is a name-squatting signal. Package names come from CONTEXT D-03 and STACK.md, not from web search, and all resolve in `uv lock`. Planner choice: the project precedent for new packages is an automated lock-diff test instead of a human checkpoint (K40 item 8, K48, `research/phase1/tests/test_lock_diff.py`); the protocol default is a `checkpoint:human-verify` before install. This is listed as an open question.
+**Packages removed due to [SLOP] verdict:** none.
+**Packages flagged [SUS]:** all eight, as above. The precedent for this project is D-31/K7: an automated lock-diff test in place of a human install checkpoint. Recommendation: extend `test_lock_diff.py` (its `BASELINE` names `gli-phase0-research`, which will become `gli`) so the lock gains exactly pydantic, pydantic-core, annotated-types and typing-inspection, plus the `gli` rename. If the planner prefers the protocol's literal rule, it adds one `checkpoint:human-verify` before the `uv lock`; the packages are owner-named so this is the planner's call. No `postinstall` concept applies to PyPI wheels. Package names came from the owner's D-05 list, not from search.
 
 ## Architecture Patterns
 
 ### System Architecture Diagram
 
 ```
- gli run (CLI)                      gli backfill / gli override pboc <file>
-     |                                          |
-     v                                          v
- flock(<data>/gli.lock, LOCK_EX|LOCK_NB) --busy--> exit 4 "busy"
-     | acquired
-     v
- store.open()  -> assert sqlite >= 3.51.3 (else refuse unless override env, logged)
-               -> WAL, foreign_keys, busy_timeout, recursive_triggers=ON
-               -> assert guard triggers present (schema fingerprint)
-               -> register methodology bytes + sha256 (verify against methodology/*.sha256)
-     |
-     v
- for each source (sequential, try/except each -> run_connector row):
-   fetch (httpx2 client wrapper: redaction, backoff, size cap)
-     -> raw_payload (sha256, deduped) + fetch row (url WITHOUT key)
-     -> parse(bytes) pure -> [Obs]
-     -> assert unit + level band + step band vs previous stored obs
-     -> insert only changed observations (known_at = fetch time)
-     |   failure: status=failed recorded, other sources continue; fallback chain recorded
-     v
- planner.due(now, store) -> [WorkItem(kind, ref_period, asof, key)]   (pure, level-triggered)
-     |  Preliminary(M): complete(M) or backstop first Monday of M+2
-     |  Final(M): Preliminary(M+1) stored or backstop
-     |  Flash(M): first Monday of M+1 reached, M not complete, no Preliminary(M)
-     |  Nowcast: Monday 08:25 ET reached, no nowcast this ISO week
-     v
- for each item, chronologically:
-   snapshot(hwm, cutoff, policy) -> obs frame (object dtype ids)
-   core.modes.compute_print(...)  -> print dict (NotComputable -> recorded skip)
-   key exists? -> skip.  else one transaction: print + print_series digests + components
-     v
- run row finished; exit 0 / 1 (a source failed) / 4 (busy)
+ trigger: `gli run` (host cron / manual) | boot (Phase 5: `gli serve`) | `gli backfill` | `gli override`
+        |
+        v
+  flock(<db>.lock, LOCK_EX|LOCK_NB) --busy--> exit 4 "busy"  (second holder refused; kernel frees on crash)
+        | acquired
+        v
+  open writer (WAL, foreign_keys=ON, busy_timeout) -> assert sqlite_version >= 3.51.3 (dev override) -> migrate (user_version)
+        |
+        |  per connector (sequential, each in try/except; one run_connector row each)
+        |    http.get(url allow-listed, polite 2 s/host, retry 429/5xx/timeouts, body cap)
+        |        -> raw_payload (sha256 of decoded bytes, zlib, dedup) + source_fetch (redacted URL, status, error)
+        |    parse(bytes)  [pure]  -> Obs rows
+        |    assert unit label + static band + ratio-to-recent guard  --fail--> quarantine (no obs; fetch row parse_ok=0)
+        |    insert only changed values (known_at = fetch time, or ALFRED realtime_start)
+        v
+  planner.due(now_utc, snapshot)  [pure]
+        |  Preliminary(M)?  Final(M)?  Flash(M)?  Nowcast(week)?   (+ live_from guard)
+        v
+  for each due item:  snapshot(hwm, cutoff, policy) -> core.compute_print(availability="snapshot")
+        |             exists(kind, ref, revision, methodology_hash, inputs_hash)? yes -> skip
+        |             no -> ONE txn: INSERT print + print_series (16 or 22 digest rows)
+        v
+  UPDATE run(status ok|partial|failed) ; exit 0 | 2 (connector failures) | 4 (busy) | 1 (fault)
 
- gli verify: for every print -> rebuild snapshot (id <= hwm, known_at <= cutoff, policy)
-             -> recompute inputs_hash (exact) and print (compare.py tolerances)
-             -> recompute per-series digests -> exit 1 naming print id/kind/ref/field
+ read side:  gli latest | status | verify | verify --replay   (read-only handle: file:...?mode=ro)
 ```
 
 ### Recommended Project Structure
 ```
 src/gli/
-  __init__.py  cli.py  config.py  secrets.py  logging.py
-  core/        stages.py pipeline.py modes.py compare.py   # verbatim copies (+ typed NotComputable)
-               methodology.py                              # port of liqio.methodology_file (hash check, validate)
-               calendar.py                                 # first Monday, ET 08:25, backstops (pure, takes now)
-  connectors/  base.py (client wrapper, backoff, redaction, size cap)  catalog.py (+ packaged catalog json)
-               fred.py alfred.py ecb.py boj.py nyfed.py pboc.py bis.py (treasury/dbnomics fallbacks as small readers)
-  store/       schema.sql  db.py (open, version floor, triggers fingerprint)  writer.py  snapshot.py
-  planner.py  runner.py  verify.py  backfill.py
-tests/service/        # NOT named gli (K36 guard scans tests/ for dirs named gli); files prefixed test_svc_
-tests/fixtures_service/   # NEW root for synthetic or derived fixtures; never add files to tests/fixtures or tests/fixtures_history
+  __init__.py  __main__.py  cli.py  config.py  redact.py  disclaimer.py
+  core/            # PURE, import-boundary tested: methodology.py (parse+validate, bytes+hash), stages.py,
+                   #   pipeline.py, modes.py, compare.py, manifest.py (inputs hash + per-series digest), calendar.py
+  store/           # schema.py (DDL + ordered migrations), db.py (open rw/ro, pragmas, version assert),
+                   #   writer.py, reader.py (snapshot, latest), integrity.py (schema check)
+  http.py          # polite client: allow-list, redirects off, size cap, retry, redaction, injected sleep/clock
+  connectors/      # base.py (Obs, assertions), catalog.py (+ catalog.toml with provenance), fred.py, ecb.py, boj.py,
+                   #   pboc.py + pboc_parse.py, nyfed.py, bis.py, treasury.py, dbnomics.py
+  planner.py  runner.py  lock.py  backfill.py  verify.py  override.py  canary.py
+tests/service/     # NOT named gli (K36 guard flags any directory called gli); unique test basenames
+tests/fixtures_service/   # synthetic fixtures only, own README and integrity test (never under tests/fixtures: the Phase 0 call-log lint)
 ```
+This follows `.planning/research/ARCHITECTURE.md` with Phase 5 items removed. Names are discretion (CONTEXT).
 
-### Pattern 1: Level-triggered planning
-**What:** `due(now, store)` returns "what should exist" minus "what exists", keyed by a print key. Running twice is a no-op; a box that was off simply finds more due items. (`.planning/research/ARCHITECTURE.md` Pattern 2.)
-**Rules fixed by the evidence (Section 2):** the key is `(kind, ref_period, revision)`, plus the ISO week for nowcasts; not the inputs hash.
+### Pattern 1: Port the formula once, verbatim, with one switch
+**What:** Copy `stages.py` (331 lines), `pipeline.py` (349), `modes.py` (548), `compare.py` (87) and the pure half of `methodology_file.py` (406) into `src/gli/core/`, changing only imports and the points below. The frozen copy and `tests/oracle` stay untouched and are the independent checks (D-06).
+**Changes allowed:**
+- `modes.compute_print` gains `availability: "rules" | "snapshot"`. `"rules"` keeps `obs_f = pseudo_real_time(obs, params, asof)` (this is what generated the golden mode cases and the K63 accuracy statistics); `"snapshot"` uses `obs` as given (the store already limited it). Evidence for why: finding 3 above; the line is `obs_f = pseudo_real_time(obs, params, asof)` [VERIFIED: research/phase1/liqindex/modes.py:447].
+- Split IO from pure: `load_methodology(path)` stays IO (read bytes once, hash, compare to `<path>.sha256`, `tomllib`), the parse and validate parts are pure. The service stores the exact file bytes in a `methodology` table and checks the hash again from the stored body.
+- Factor a per-month `is_complete(obs, params, month)` out of the loop body of `last_complete_month` (pipeline.py:296 onwards), since the planner needs completeness of a specific month, not only the greatest one.
+**Keep:** the public stage vocabulary, `STAGE_COLUMNS`, the comparator constants (`REL_TOL = 1e-9`, `ABS_TOL = 1e-12`, `BOUNDARY_TOL = 1e-9`) and exact-field list.
+**Import boundary:** apply the research test pattern (`research/phase1/tests/test_import_boundary.py`: allowed stdlib list, forbid `os`, `sys`, `pathlib`, `httpx*`, `socket`, `open`) to `src/gli/core`, with `hashlib` and `json` allowed for manifest code.
 
-### Pattern 2: Snapshot = (high-water mark, known_at cutoff, policy)
-**What:** a print's inputs are `observation` rows with `id <= hwm` and `known_at <= cutoff`, latest `known_at` per `(series_id, obs_date)` (tie: greatest `id`), plus a per-series digest table. Validated end to end this session (Finding 2).
+### Pattern 2: One snapshot query serves compute, verify and replay
+```sql
+-- :hwm = max obs_id at compute time, :cut = known_at cutoff, window bounds from the manifest
+SELECT series_id, obs_date, value FROM (
+  SELECT series_id, obs_date, value,
+         ROW_NUMBER() OVER (PARTITION BY series_id, obs_date ORDER BY known_at DESC, obs_id DESC) rn
+  FROM observation
+  WHERE obs_id <= :hwm AND known_at <= :cut AND obs_date >= :lo AND obs_date <= :hi)
+WHERE rn = 1 AND value IS NOT NULL
+```
+With an index on `(series_id, obs_date, known_at)` and 100,565 rows (golden size plus 5 percent synthetic revisions) a full-history snapshot returned 48,739 rows in 0.07 to 0.09 s, and ten narrow-window snapshots took 0.07 s in total [VERIFIED: ran in-memory benchmark]. A NULL `value` row means "source withdrew the value"; do not insert NULL rows for first-seen blanks (the golden inputs skipped 560 blank DEXCAUS values and the other missing days, never filling them).
+
+### Pattern 3: Level-triggered planner (what exists vs what should exist)
+See "Planner completeness predicate" below. The planner is a pure function `due(now, snapshot, prints, live_from)`; the runner executes it after ingest. Running it twice is a no-op by construction.
+
+### Pattern 4: Append-only DDL (verified shape)
+```sql
+CREATE TABLE print(print_id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, ref_period TEXT NOT NULL, ... ) STRICT;
+CREATE TRIGGER print_no_update  BEFORE UPDATE ON print BEGIN SELECT RAISE(ABORT,'print is append-only'); END;
+CREATE TRIGGER print_no_delete  BEFORE DELETE ON print BEGIN SELECT RAISE(ABORT,'print is append-only'); END;
+CREATE TRIGGER print_no_replace BEFORE INSERT ON print
+  WHEN EXISTS (SELECT 1 FROM print WHERE kind=NEW.kind AND ref_period=NEW.ref_period AND revision=NEW.revision
+               AND methodology_hash=NEW.methodology_hash AND inputs_hash=NEW.inputs_hash)
+  BEGIN SELECT RAISE(ABORT,'print exists'); END;
+```
+Same three triggers for `observation`, `raw_payload`, `source_fetch`, `methodology`, `print_series`, `artifact` (Phase 5). Because the guard also blocks `INSERT OR IGNORE`, the writer checks existence first (single writer under the lock, so the check-then-insert is safe) and never emits `OR REPLACE` or `OR IGNORE`. Set `PRAGMA recursive_triggers=ON` as a second layer (it also blocks REPLACE) [VERIFIED: ran sqlcheck scripts].
 
 ### Anti-Patterns to Avoid
-- **Hashing or comparing by the inputs hash across days for official prints:** the hash includes `asof_date` (K62).
-- **`INSERT OR REPLACE` anywhere in the store code:** bypasses DELETE triggers (Section 3).
-- **`response.raise_for_status()`, `str(exc)` or `repr(request)` in connector error handling:** all embed the full URL with the key (Section 5).
-- **Putting new fixture files in `tests/fixtures` or `tests/fixtures_history`:** frozen Phase 0/1 tests enumerate every sidecar there against the frozen call log (K39). Use `tests/fixtures_service`.
-- **A second formula path:** `verify`, `recompute` and `explain` call `core` only.
+- **A second formula path in the service** (a "point" print function next to `compute_monthly`): breaks RI-1; the print is the last row of the same pipeline.
+- **Trusting triggers as a security boundary:** `DROP TRIGGER`/`DROP TABLE` pass; `verify` compares the schema and recomputes.
+- **Storing `inputs_canonical` per print:** 0.5 to 0.9 MB each, about 50 nowcasts a year; regenerate from the snapshot.
+- **`raise_for_status()` or `str(exc)` in logs or stored errors:** embeds the URL with the key (run evidence).
+- **Applying the publication-rule filter to live prints:** see finding 3.
+- **Looping per vintage over FRED** (5,693 single-vintage GETs): conflicts with the K30 standing rule and takes about 3.2 hours at 2 s per request.
 
 ## Don't Hand-Roll
 
 | Problem | Don't Build | Use Instead | Why |
 |---------|-------------|-------------|-----|
-| The formula and mode rules | A fresh implementation | Verbatim port of `research/phase1/liqindex` | Golden-pinned; port proven identical; a rewrite re-opens K38/K40/K62 |
-| Tolerant comparison | New epsilon logic | `compare.py` (`REL_TOL = 1e-9`, `ABS_TOL = 1e-12`, `BOUNDARY_TOL = 1e-9`) | Same comparator as goldens and verify (S16) |
-| Methodology validation | New schema checks | Port of `liqio/methodology_file.py` (406 lines: `sha256_of`, `load_methodology`, `validate`) | Refuses a changed file; toy and v1.0 pass through the same code |
-| PBOC table and link parsing | New HTML handling | Re-implement `research/phase0/parse_pboc.py` (`parse_table`, `total_assets`, `money_supply_m2`, `extract_links`, `allowed_pbc_url`) and the `pboc_history.py` extensions | Fail-closed, label-based, encoding rules already settled |
-| Source body parsers | New parsers | Port `liqio/loaders.py` (`parse_fredgraph`, `parse_ecb_csv`, `ecb_week_to_friday`, `parse_boj_csv`, `parse_nyfed_operations`) and `liqio/rrp.py` (Wednesday stock) | Fail closed on shape change; values stay as published text |
-| Single-run lock | A lock file that merely exists | `fcntl.flock(LOCK_EX\|LOCK_NB)` | Released by the kernel on crash; verified across file descriptors in one process and across processes |
-| Retry policy numbers | Ad hoc sleeps | The recorder's precedent: statuses 429, 500, 502, 503, 504; waits 2 s then 4 s; cap 60 s (`research/phase0/recorder.py:56-58`) | Already exercised against the real hosts |
-| Secret detection in fixtures | New regexes | `research/phase0/scrub_check.py` patterns `token32`, `api_key_eq`, `bearer` (callable with explicit paths) | Existing allowlist machinery; add the sentinel test on top |
+| Parsing fredgraph, ECB csvdata, BOJ getDataCode, NY Fed operations, PBOC tables | New parsers | Port `liqio/loaders.py`, `liqio/rrp.py`, `parse_pboc.py`, `pboc_history.py` | Already fail-closed and shown equal to the golden inputs (finding 2) |
+| Retry and politeness | New policy | Constants of `research/phase0/recorder.py`: `RETRY_STATUS = frozenset({429, 500, 502, 503, 504})` (line 56), `BACKOFF_S = (2.0, 4.0)` (57), `MAX_WAIT_S = 60.0` (58), 2 s per host, Retry-After seconds honoured, body cap 5,000,000 bytes | Same behaviour as the recording phases; the recorder's `_sleep` and `_monotonic` patch points show how to inject a clock |
+| Secret scan | New regex set | `research/phase0/scrub_check.py` patterns (`token32`, `api_key_eq`, `Bearer `) | Already allow-list governed; extend by arguments (see Pitfall 7) |
+| Tolerant comparison | New comparator | `compare.close`, `compare.compare_rows`, `display_equal` (ported) | Manifest tolerances `rel 1e-9`, `abs 1e-12`, `display_boundary 1e-09`; `verify` and goldens must use the same one |
+| Inputs hash | New canonical form | `modes.inputs_canonical` (sorted keys, no whitespace, `repr(float(v))`, includes `asof_date` for every kind) | Pinned by 8 golden case files; any other form breaks them |
+| Cross-process lock | Lock-file-exists or a DB lock row | `fcntl.flock` | Same-process second descriptor refused (`BlockingIOError` errno 11), child process refused, acquired after release [VERIFIED: ran] |
+| Time zones | Fixed UTC offsets | `zoneinfo` + `tzdata` | Monday 08:25 ET is 13:25 UTC in November and 12:25 UTC after the March change [VERIFIED: ran] |
 
-**Key insight:** every hard part of this phase already exists once, in research code or in a recorded fixture. The risk is divergence (a second copy that drifts) and leakage (the key in a URL), not missing capability.
+**Key insight:** every hard part (formula, parsers, comparator, hash, recorder behaviour) was built and frozen in Phases 1 to 3. The risk in this phase is divergence while copying, so copy and test against the frozen copy, never rewrite.
 
-## Section 1: ALFRED vintage backfill (focus item 1)
+## Findings by research focus area
 
-**What is recorded (this is all there is):**
-- Route used in the container and recorded: `https://alfred.stlouisfed.org/graph/alfredgraph.csv?id=WALCL&cosd=2019-12-01&coed=2020-01-31&vintage_date=2020-01-09`, one series and one vintage per request, key-free. Header `observation_date,WALCL_20200109`; ISO dates; the last row is the last observation published by that vintage (`2020-01-08,4149544`); the body has no paging (the `cosd`/`coed` window bounds it). `[VERIFIED: tests/fixtures/alfred/vintage_walcl_20200109.csv and .meta.json]`
-- Traps (recorded): a vintage before the first one answers HTTP 404 with an empty body (`vintage_before_first_walcl`, status 404, 0 bytes); `id=WALCL,WDTGAL` honours the vintage for the first series only and ignores `cosd`/`coed` (`vintage_multi_id_trap.csv`: header `observation_date,WALCL_20200109,WDTGAL_20261117`, WDTGAL is the current vintage); a comma list of vintages applies only the first. `[VERIFIED: docs/SOURCES.md:164]`
-- Bulk form: POST to `https://alfred.stlouisfed.org/series/downloaddata?seid=WALCL` returned a zip (940 bytes) with `README.txt` and a CSV `observation_date,WALCL_20200109,WALCL_20200116,WALCL_20200123`; unreleased observations are empty fields; one attempt only. `[VERIFIED: docs/SOURCES.md:172]`
-- Vintage lists (earliest, latest, count) for 14 series come from the `downloaddata` page select `form_selected_vintage_dates`; recorded as `tests/fixtures/alfred/downloaddata_<series>.html`. Counts relevant here: `WALCL` 801 from 2011-07-07, `WDTGAL` 801, `M2NS` 1164 from 1996-12-12, six `DEX*` series 660 to 662 from 2014-03-18. `[VERIFIED: docs/SOURCES.md:178-193]`
-- Vintage date for a revisable weekly series is a real release date (Thursday for H.4.1); whether `alfredgraph.csv` accepts a `vintage_date` that is not a release date (for example the 27th) is NOT recorded. Plan on choosing the greatest listed vintage `<=` the as-of date from the recorded vintage list.
+### 1. ALFRED, FRED routes and the backfill
 
-**What is NOT recorded: FRED API v1 realtime ranges.** The only recorded v1 call is the no-key 400: body `{"error_code":400,"error_message":"Bad Request.  Variable api_key is not set. ..."}`. `[VERIFIED: tests/fixtures/fred/v1_observations_no_key.json]`. `SOURCES.md` states the vintage behaviour of v1 is documented, not run. `[VERIFIED: docs/SOURCES.md:168]`. This session could not fetch `fred.stlouisfed.org` (host does not resolve for the fetch tool; no `GLI_`/FRED variable exists in the environment). The earlier research note records, citing the FRED docs, that `series/observations` takes `realtime_start`, `realtime_end`, `vintage_dates` (up to 2,000 dates, 1,000 for CSV), `output_type=2` (observations by vintage date), a wide window `realtime_start=1776-07-04&realtime_end=9999-12-31&output_type=1` returns validity intervals per observation, 100,000 rows per call, `fred/series/vintagedates` lists vintages, and one client author reports an unverified quirk where `realtime_start` set to today can fail. `[CITED: research/notes/datapoint-routes-research.md:46,99-103; not re-read from FRED]`. Missing values are the string `.` in the v1 JSON route and empty fields in `fredgraph.csv`. `[VERIFIED: research/phase1/liqio/loaders.py parse_fredgraph docstring]` for the CSV route; the `.` in v1 JSON is `[ASSUMED]` from the same note.
+**What the repo records [VERIFIED: files read]:**
+- v1 `series/observations` without a key answers 400: `{"error_code":400,"error_message":"Bad Request.  Variable api_key is not set.  Read https:\/\/fred.stlouisfed.org\/docs\/api\/api_key.html for more information."}` (tests/fixtures/fred/v1_observations_no_key.json:1). v1 takes `api_key` only as a URL parameter (SOURCES.md:158, K15).
+- v2 (`fred/v2/release/observations`) accepts the injected Bearer header, returns current values in bulk by cursor, and ignores vintage parameters (byte-identical body, `tests/fixtures/fred/v2_ignored_params.json`). The recorded docs index lists that single v2 endpoint (`tests/fixtures/fred/v2_docs_index.html`).
+- `fredgraph.csv` is key-free, one series per request, current values only (header `observation_date,<ID>`, empty fields for missing).
+- ALFRED `alfredgraph.csv`: one series and one `vintage_date` per request; header second column ends with the vintage date (`observation_date,WALCL_20200109`); a vintage before the first answers 404 with an empty body (`tests/fixtures/alfred/vintage_before_first_walcl.meta.json`: status 404, bytes 0); a multi-id request honours the vintage for the first id only; a comma list of vintages applies only the first.
+- ALFRED `downloaddata` form POST returns a zip holding `README.txt` and `vintages_starting_<date>.csv`, a matrix `observation_date,WALCL_20200109,WALCL_20200116,WALCL_20200123` with empty fields before an observation is released (for example 2020-01-15 is empty in the first column and 4175850 in the second and third). Observation 2020-01-15 therefore became known at vintage 2020-01-16. A full-history POST was never tried (SOURCES.md:172).
 
-**Row-shape mapping that the design needs (design, not repo fact):** each v1 `output_type=1` row `(date, value, realtime_start, realtime_end)` is a validity interval of one value, so `known_at = realtime_start` at `T00:00:00Z` and "insert only when the value differs" falls out directly; the `alfredgraph.csv` route needs the same result by diffing consecutive sampled vintages.
+**First real vintage per series and counts since 2014-01 [VERIFIED: parsed the `form_selected_vintage_dates` select of each `tests/fixtures/alfred/downloaddata_*.html`]:**
 
-**How to request (recommended, verified route):**
-1. For each print month M in 2014-01..history end, the as-of date is the Final date (Preliminary date of M+1, K74: computed, equals the 27th of the following month for all 153 prints under the frozen publication rules). `[VERIFIED: docs/DECISIONS.md:113 (K74)]`. For back-test prints the report's Final date rule is `Preliminary date of month M+1`. `[VERIFIED: docs/GLI-design-report.md:72]`.
-2. For each FRED series used by the index (`WALCL`, `WDTGAL`, `M2NS`, and the six H.10 members `DEXUSEU`, `DEXJPUS`, `DEXUSUK`, `DEXCAUS`, `DEXSDUS`, `DEXSZUS`; `DEXCHUS` is not needed because k is frozen in the methodology file) pick the greatest vintage date `<=` as-of from the series' vintage list and request `alfredgraph.csv?id=<S>&cosd=2002-12-01&vintage_date=<v>`. Several months map to the same vintage: request each distinct vintage once.
-3. Insert observations with `known_at = <vintage date>T00:00:00Z` (optimistic by at most a day; state it in docs), `vintage_kind='pit'`, only when the value differs from the latest stored row for `(series, obs_date)`.
-4. Volume: 9 series x up to 153 sampled dates = at most 1,377 requests, at the recorder's 2 s per host about 46 minutes, resumable and idempotent; each response carries the whole history from `cosd` (large for the daily H.10 series). Phase 0 estimated 5,410 requests for four pillar series if every vintage were fetched. `[VERIFIED: docs/SOURCES.md:199]`. FRED's plain-language line against "data mining, scraping or extraction" is still open as K30 and is the owner's call before this runs live; the documented v1 route would cut the volume to tens of requests but needs a key and a live spike.
-5. Per-series vintage policy is an owner-visible choice: strict RD-4 wording ("US history is backfilled from ALFRED vintages") covers all nine; revisions matter most for `M2NS`; H.10 rates are said to be rarely revised `[ASSUMED]` (`.planning/research/PITFALLS.md` C15). The cheaper reading (vintages for `WALCL`, `WDTGAL`, `M2NS` only) would need an owner answer and a stated exception in `vintage_basis`.
+| Series (consumed) | Earliest vintage | Vintages from 2014-01 | Current-vintage rows from 2002-12 (golden inputs) |
+|---|---|---|---|
+| `WALCL` | 2011-07-07 | 671 | 1,248 |
+| `WDTGAL` | 2011-07-07 | 671 | 1,248 |
+| `M2NS` | 1996-12-12 | 381 | 286 |
+| `DEXUSEU`, `DEXJPUS`, `DEXUSUK`, `DEXCAUS`, `DEXSDUS`, `DEXSZUS` | 2014-03-18 | 662, 662, 662, 662, 660, 662 | 6,004 each |
 
-**Every back-test output states its basis:** store one constant string and a short code on each backfill print. Recommended text, from CONTEXT D-07: "US history from ALFRED vintages; other sources start vintages at first fetch". Code: `us_pit+others_first_fetch`. Others' rows carry `known_at` = first fetch; `compute_print` already applies the publication filter at the as-of date, so a backfill print is "pseudo-real-time" for them (label constant in `modes.LABEL`: `"pseudo-real-time, current vintage"`). `[VERIFIED: research/phase1/liqindex/modes.py:45]`
+Consequences: single-vintage GETs for the nine consumed series from 2014-01 would be 671+671+381+3,970 = **5,693 requests (about 3.2 hours at 2 s per request)**; that is a loop over FRED and conflicts with the K30 stance, so it must not be the default. The v1 realtime-range route needs about one request per series (nine requests) if the row count stays under the documented 100,000-row limit per call (SOURCES.md:168, `[CITED]`); current-vintage volume is 38,806 rows for the nine series, and revisions add rows. How many revision rows exist is **not known** (no recorded v1 response). FX has no real vintage before 2014-03-18, so a point-in-time print for 2014-01 or 2014-02 has no FX data under a strict `known_at <= asof` rule.
 
-**Replay policy for backfill prints:** strict `known_at <= cutoff` makes every non-US row invisible for a historical as-of (their `known_at` is the backfill run time). The print therefore stores two bounds: `obs_hwm` (max observation id at compute time) and a `policy` string; replay applies `known_at <= asof` to `vintage_kind='pit'` series and `known_at <= known_at_cutoff` (the backfill run time) to `vintage_kind='snapshot'` series, both with `id <= hwm`. `[ASSUMED]` design (ARCHITECTURE "Vintage policy for backfill prints", settle S5).
+**Recommended routes (planner's discretion, recommended order):**
+1. **v1 `series/observations`** with `realtime_start`/`realtime_end` range, key from environment variable or mounted file, one request per series, `observation_start=2002-12-01`. `known_at` = `realtime_start` at `T00:00:00Z`, `vintage_kind='pit'`. Row shape `{realtime_start, realtime_end, date, value}` with `"."` for missing and `9999-12-31` for current rows is `[ASSUMED]` (A1); FRED docs could not be fetched this session (`fred.stlouisfed.org` did not resolve). The first live run (owner key) must record a real fixture; until then the v1 fixtures are synthetic, generated by a test helper from the recorded ALFRED matrix and labelled synthetic in `tests/fixtures_service/README.md`.
+2. **v2 bulk (Bearer)** for current values, then **`fredgraph.csv`** (key-free) as the last current-value route; both have `vintage_kind='snapshot'`. K68 item 4 names "FRED v2 bulk release pulls" as the US fallback.
+3. **Offline proof of ALFRED semantics from recorded files:** parse the `downloaddata` matrix and the single-vintage CSVs into the same `(date, value, realtime_start)` rows, assert first-known versus revised handling, and run WDTGAL 2025-10-16 against 2025-12-04 (value 851952 in both, ratio 1.0) and the WTREGEN pair 957.990 versus 957990 (ratio 1000.0) through the unit guard (K23).
 
-## Section 2: Completeness predicate, catch-up and the Flash definition (focus item 2)
+**Key handling:** `GLI_FRED_API_KEY` or `GLI_FRED_API_KEY_FILE` (names are discretion). Without a key, skip the keyed routes and record "skipped: no key" (not an error) so a keyless `gli run` still works on `fredgraph.csv` and the unit tests need no key.
 
-**Real lags (recorded):** Fed assets and TGA 1 day from the Wednesday; ON RRP 0; Eurosystem assets 4 days from the Friday (published Tuesday); BOJ assets 5 days from month end; Japan M2 11; PBOC assets and M2 13; US M2 27; euro area M2 27 (ECB calendar 26/11/2026 10:00 for October); H.10 by rule the following Monday. `[VERIFIED: docs/SOURCES.md:266-281]`. The methodology's `publication` tables carry the same values: `lag_days = 1` (Fed, TGA), `0` (ON RRP), `4` (Eurosystem), `5` (BOJ assets), `13` (PBOC assets, China M2), `27` (US M2, euro area M2), `11` (Japan M2), and `rule = "following_monday"` for the DEX series. `[VERIFIED: methodology/gli-v1.0.toml:81,95,114,132,144,161,177,189,207,222,237]`.
+### 2. Planner completeness predicate, statuses, no-op
 
-**Per-input month-M completeness (existing, golden-pinned logic to lift into a per-month function):** "A month M is complete when every native input has a value in M, every avg input has an observation dated after M or on M's last occurrence of its observation weekday, and every dollar-index member has an observation dated after M" `[VERIFIED: research/phase1/liqindex/pipeline.py:296-349]` and `[VERIFIED: methodology/gli-v1.0.toml:57]`. The research function returns only the greatest complete month; the service needs `is_complete(obs, params, M)` (the loop body at `pipeline.py:331-347`). Native inputs: `jp_boj_assets`, `cn_pboc_assets`, `us_m2`, `ea_m2`, `jp_m2`, `cn_m2`. Avg (weekly) inputs: `us_fed_total_assets`, `us_tga`, `us_on_rrp` (Wednesday), `ea_eurosystem_assets` (Friday). Dollar members: six H.10 series. Aggregation still needs `min_obs_per_month = 4` for the avg inputs, so a month that passes the predicate but has fewer than four observations is carried and the print is degraded (not a predicate failure).
+**Release lags in the frozen methodology [VERIFIED: methodology/gli-v1.0.toml, lines quoted]:** `us_fed_total_assets` `publication = { lag_days = 1, from = "observation_date" }` (81); `us_tga` same (95); `us_on_rrp` `{ lag_days = 0, from = "observation_date" }` (114); `ea_eurosystem_assets` `{ lag_days = 4, from = "observation_date" }` (132); `jp_boj_assets` `{ lag_days = 5, from = "period_end" }` (144); `cn_pboc_assets` `{ lag_days = 13, from = "period_end" }` (161); `us_m2` `{ lag_days = 27, from = "period_end" }` (177); `ea_m2` `{ lag_days = 27, from = "period_end" }` (189); `jp_m2` `{ lag_days = 11, from = "period_end" }` (207); `cn_m2` `{ lag_days = 13, from = "period_end" }` (222); H.10 rates `publication = { rule = "following_monday" }` (237 to 279). So the rule Preliminary date is the 27th of M+1 for every month (K74). These are rule dates, not publisher dates: ECB prints 26 Nov 2026 for October (SOURCES.md:283, `tests/fixtures/ecb/calendar_mfm.html`), and BOJ Accounts are listed for 2026-11-05 and 2026-12-03 (SOURCES.md:275), so the BOJ lag is 5 days for October but 3 days for November. Hence completeness must be decided from stored data, with the calendar used only to start polling and to set the backstop.
 
-**What arrives last:** US M2 and euro area M2 (day 27 of M+1; ECB range 26th to 30th). The computed Preliminary date equals the 27th of M+1 for all 153 history prints. `[VERIFIED: docs/DECISIONS.md:113 (K74)]`.
+**Completeness is already coded** in `pipeline.last_complete_month`: "A month M is complete when every native input has a value in M, every avg input has an observation dated after M or on M's last occurrence of its observation weekday, and every dollar-index member has an observation dated after M" (pipeline.py:296-303). The planner reuses it on a store snapshot (as `is_complete(obs, params, month)`). Gap-tolerance rule: a month is complete only if the check holds for that month, not just for a later one.
 
-**Per print kind (derived from the report table `docs/GLI-design-report.md:67-72` and the ported `_check_schedule`):**
+**Status table (all four are level-triggered; `now` = injected clock, converted with `zoneinfo`):**
 
-| Kind (stored) | compute kind | Due when | Print key | As-of date | Notes |
+| Stored `kind` | Due when | Computed with | Notes |
+|---|---|---|---|
+| `nowcast` | `now >= Monday 08:25 America/New_York` of an ET week and no nowcast stored with `asof` in that week | `compute_print(kind="nowcast", ref=month of asof)`; `_check_schedule` requires ref equal to the as-of month [VERIFIED: modes.py:368-375] | At most one per ISO week; `asof` is the true run date (never back-filled: a past Monday's knowledge cannot be recreated). Catch-up after downtime emits one nowcast for the current week |
+| `flash` | `now >= first Monday of M+1 08:25 ET`, run date inside month M+1, `is_complete(M)` false, no Preliminary(M) and no Flash(M) stored | `compute_print(kind="flash", ref=M)`; requires ref equal to as-of month minus one and fails with "already complete" if M is complete | Per D-04: whatever is complete, remainder carried; reports `fresh_weight_share`, `partial`, `carried`. Mark `late` in `result_json` when run date is after that Monday's week |
+| `preliminary` | `is_complete(M)` true on the snapshot and no Preliminary(M) stored, `M >= live_from`; OR backstop: `now >= first Monday of M+2 08:25 ET` | `compute_print(kind="official", ref=M, asof=run date)` | Backstop prints are degraded with `carried` naming the missing inputs (report: "publishes anyway with that input carried") |
+| `final` | Preliminary(M+1) stored and no Final(M) stored | same official call, later as-of | Distinct `kind` from Preliminary, so a Final identical in value still creates a row; reruns on unchanged data create nothing |
+
+**No-op rule:** `gli run` with unchanged inputs adds no `observation`, `raw_payload`, `print` or `print_series` rows (fetch log and run rows do grow, and that is stated in the test). Idempotency key: `(kind, ref_period, revision, methodology_hash, inputs_hash)`, with `asof_date` inside the hash for every kind (K62; manifest cases confirm `inputs_canonical` carries `asof_date`), so the same Monday re-run gives the same hash. Choose one date convention for `asof_date` (recommend the America/New_York calendar date) and test across midnight.
+
+**Flash lags, confirmed on a real case:** `flash-2025-10` (as of 2025-11-03) carried `jp_boj_assets`, `cn_pboc_assets`, `us_m2`, `ea_m2`, `jp_m2`, `cn_m2`, listed `ea_eurosystem_assets` as partial, and had `fresh_weight_share` 0.526 [VERIFIED: ran, case file read]. With a 5-day BOJ lag the BOJ month-end value is available on a first Monday only when that Monday is the 6th or 7th, and the last Friday's ECB assets (lag 4) are published after a first Monday that falls on the 1st to 3rd. This confirms S8: Flash membership varies by month, so "whatever is complete" is the only stable definition. The planner should confirm real BOJ and H.4.1 dates against the recorded schedule (BOJ Accounts, SOURCES.md:275; H.4.1 released Thursday 12 Nov for Wednesday 11 Nov, SOURCES.md:270).
+
+**Live versus backfill boundary:** add an append-only `store_meta` row `live_from_period` written once at the first successful backfill or first run. Without it the planner sees 150 months with no Preliminary and fires them as live prints. Months before `live_from` are only ever `final`/`backfill`.
+
+### 3. SQLite source and store design
+
+**Container facts [VERIFIED: ran]:** Python 3.13.18, `sqlite3.sqlite_version` 3.53.1, WAL accepted, `STRICT` tables, `RETURNING`, `Connection.setconfig` and `autocommit` available. The floor of 3.51.3 is an image concern (Phase 5); the store must not depend on anything newer than the floor and uses only features from SQLite 3.37 or older (STRICT 3.37, window functions 3.25, RETURNING 3.35). Assert `sqlite3.sqlite_version_info >= (3, 51, 3)` at open with a documented dev override environment variable (S17). Do not use `sqlite3.version` (deprecated; a DeprecationWarning was printed under 3.13).
+
+**Connection discipline:** writer opened only inside the run, `PRAGMA journal_mode=WAL`, `foreign_keys=ON`, `busy_timeout`, `recursive_triggers=ON`, `BEGIN IMMEDIATE` for writes, `isolation_level=None` with explicit transactions; all other handles `file:...?mode=ro` (a read-only handle refused an INSERT in the check). One transaction per series ingest and one per print.
+
+**Schema (names are discretion; shape follows ARCHITECTURE.md and D-01 to D-03):**
+
+| Table | Key columns and rules |
+|---|---|
+| `store_meta` | append-only key/value (`live_from_period`, `store_created_at`) |
+| `methodology` | `version`, `sha256`, `body` (exact file bytes as TEXT or BLOB; the hash is of those bytes) |
+| `raw_payload` | `sha256` of decoded bytes (PK), zlib `bytes`, `size`, `content_type`; matches the fixture convention of storing the decoded body |
+| `source_fetch` | `fetch_id`, `run_id`, `connector`, `source_key`, `request_redacted`, `fetched_at`, `http_status`, `payload_sha256`, `parse_ok`, `rows_seen`, `rows_new`, `error_redacted`, `origin` (`live`, `manual`), `connector_version` (parser identity, so replay can detect parser drift) |
+| `series` | logical id, source, unit, frequency, agg rule, role |
+| `observation` | `obs_id` AUTOINCREMENT, `series_id`, `obs_date`, `value REAL NULL`, `known_at`, `recorded_at`, `vintage_kind` (`pit`, `snapshot`), `fetch_id`, `source_key` (e.g. `MAM1NAM2M2MO` versus `MAMS3ANM2C`), `flag` (e.g. `definition_step`, `bis_backfill`); index `(series_id, obs_date, known_at)` |
+| `print` | `print_id`, `kind` CHECK in (`nowcast`,`flash`,`preliminary`,`final`), `ref_period`, `revision`, `origin` CHECK in (`live`,`backfill`), `vintage_basis`, `asof`, `obs_hwm`, `known_at_cutoff`, `vintage_policy`, `methodology_hash`, `inputs_hash`, `score REAL` (full precision), `band`, `degraded`, `fresh_weight_share`, `result_json`, `run_id`, `code_version`, `created_at`; CHECK `origin='backfill'` implies `kind='final'`; UNIQUE `(kind, ref_period, revision, methodology_hash, inputs_hash)` |
+| `print_series` | `print_id`, `series_id`, `n_rows`, `first_obs`, `last_obs`, `max_known_at`, `max_obs_id`, `series_digest` (SHA-256 of that series' `[[date, repr(value)]]` list from the canonical form); **16 rows for official, 22 for flash and nowcast** |
+| `run`, `run_connector` | operational; `status` ok / partial / failed; never rewritten after `finished_at` |
+
+`obs_hwm` plus `known_at_cutoff` plus `vintage_policy` is the D-02 link. For live prints the cutoff is the run instant and the policy is `strict`; for backfill prints it is the vintage policy below. A revision arriving later raises `obs_id` above the stored mark, so the old print still replays and the next Final gets a different `inputs_hash`.
+
+**Storage size sanity:** `fixtures_history` is 20 MB uncompressed; the snapshot query cost is trivial; the golden full history is 95,777 input rows (48,739 from 2002-12 on after the 1971 FX starts are cut) [VERIFIED: ran]. Fetch with `observation_start` at 2002-12 to avoid storing unused FX history.
+
+**Idempotence rules:** (1) raw payload dedup by SHA-256; (2) observation inserted only when the value differs from the latest visible row for that `(series, date)`; (3) never insert a NULL row for a first-seen blank; (4) print existence pre-check by the idempotency key; (5) one print per kind per period per input set. A re-fetch with changed bytes but unchanged parsed values (for example a per-request token in a page) stores a payload and no observation.
+
+### 4. Formula port, goldens, `gli verify`, replay
+
+**What the goldens pin [VERIFIED: manifest.json read]:** tolerances `{"abs": 1e-12, "display_boundary": 1e-09, "rel": 1e-09}` (lines 379-382); exact fields `band, band_w45_35_20, band_equal, display, official, weight_sensitive, mad_zero1, mad_zero2, mad_zero3, mad_zeroC, degraded, carried, partial, stale, inputs_hash` (lines 13-29); tiers: `hand` (toy methodology, window 4), `synthetic` (168 months 2003-01 to 2016-12, 5 case files), `real` (2003-01 to 2026-09, `expected_monthly.csv` 187 KB, `inputs.csv` 2.5 MB, 3 case files), with SHA-256 for each file and `methodology_sha256` 829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c. The golden methodology copy is byte-identical (manifest hash equals the methodology hash).
+
+**Timing [VERIFIED: ran]:** reading real inputs 0.11 s; `compute_monthly` for 285 months 0.10 s; one `compute_print` 0.27 s; so 153 backfill prints in under a minute even computed individually.
+
+**Service-side golden replays (the exit test, SC1):**
+1. **Core replay:** `src/gli.core` on `tests/golden/gli-v1.0/*/inputs.csv` with the methodology file reproduces every `expected_monthly.csv` row under the manifest comparator, all three tiers, and the 8 case files (`mode` cases with `availability="rules"`, `inputs_hash` exact). Agreement with `research/phase1/liqindex` and with `tests/oracle/plain_oracle.py` on the same inputs.
+2. **Store replay (the stronger proof):** ingest the recorded history fixtures through the real connectors into a scratch store, run `gli backfill` under the `latest` policy, and compare every stored print's stage values to `real/expected_monthly.csv` (153 official months 2014-01 to 2026-09 plus the 2013-12 warm-up that is not stored).
+3. **Replayed vintage:** after step 2 add a later vintage that revises one old value; assert the old print still verifies (hwm excludes it), a new print gets a new `inputs_hash`, and `gli verify` is green. Then `gli verify --replay` rebuilds a scratch store from `raw_payload` and `source_fetch` in `fetched_at` order with the same ingest code and recomputes; mismatch fails.
+4. **Corruption shows failure:** with a raw `sqlite3` connection that drops the trigger first, (a) change a stored `score`, (b) change an `observation.value` inside a print's window, (c) alter a `raw_payload` blob, (d) drop a trigger, (e) alter the stored methodology body; each must give a non-zero `gli verify` exit that names the print (or the table for (c) to (e)).
+
+**`verify` contract:** per print, rebuild the snapshot from `(obs_hwm, known_at_cutoff, vintage_policy)`, regenerate canonical bytes and per-series digests (exact), recompute with the same `compute_print` call and compare with `compare_rows` (floats within tolerance; bands, flags, `carried`, `partial`, `stale`, `inputs_hash` exact). Output one JSON object per mismatch with `print_id`, `kind`, `ref_period`, `field`, expected, got; exit 1 on any mismatch. Also check: payload SHA-256 equals its key, schema/trigger set equals the expected normalised `sqlite_master` text, methodology body hash equals the stored hash and equals `methodology/*.sha256` when the file is present.
+
+### 5. Connector patterns
+
+**Source map (what each frozen input actually comes from, and its recorded fixtures):**
+
+| Input | Primary adapter (route) | Named fallback | Fixtures (history / recent / failure) |
+|---|---|---|---|
+| `us_fed_total_assets` (WALCL), `us_tga` (WDTGAL), `us_m2` (M2NS), six `DEX*` | FRED (v1 realtime range with key, else v2/`fredgraph.csv`) | v2 bulk release pulls and the Board's XML packages (K68 item 4); TGA also Treasury Fiscal Data | `tests/fixtures_history/fred/fredgraph_*.csv`; `tests/fixtures/fred/v2_rel*_*.json`; `tests/fixtures/alfred/*`; `tests/fixtures/treasury/ocb_recent.json`; failures `v1_observations_no_key.json` (400), `fredgraph_unknown_series.html` (404 HTML), `v2_bad_cursor.json` (400) |
+| `us_on_rrp` | NY Fed Markets API, Wednesday stock built from overnight reverse-repo operations (`liqio/rrp.py`) | FRED `RRPONTSYD` (billions, daily): convert explicitly and record as fallback | `tests/fixtures_history/nyfed/rp_results_2003_onward.json` (7,591 operations), `tests/fixtures/nyfed/*`; failure `fail_bad_date.json` (400, empty body) |
+| `ea_eurosystem_assets` | ECB `ILM.W.U2.C.T000000.Z5.Z01` (`TIME_PERIOD` ISO week to Friday) | FRED `ECBASSETSW` | `tests/fixtures_history/ecb/ilm_eurosystem_assets_full.csv`; `tests/fixtures/ecb/ilm_*.csv`, `ilm_updated_after.csv`; failures `fail_unknown_key.json` (404 problem+json), `fail_malformed_key.html` (400 HTML) |
+| `ea_m2` | ECB `BSI.M.U2.N.V.M20.X.1.U2.2300.Z01.E` | DBnomics ECB mirror | `bsi_m2_full.csv`, `bsi_m2_include_history_*.csv` (extra columns `ACTION`, `VALID_FROM`, `VALID_TO`), `tests/fixtures/dbnomics/ecb_m2_mirror.json` |
+| ECB FX (flash, nowcast) | ECB `EXR.D.<CCY>.EUR.SP00.A` for USD, JPY, GBP, CAD, SEK, CHF | none needed (H.10 is the official-print route) | `ecb/exr_reference_rates_2013_onward.csv`, `tests/fixtures/ecb/exr_recent.csv` |
+| `jp_boj_assets` | BOJ `BS01` `MABJMTA` | FRED `JPNASSETS` | `boj/bs01_mabjmta_full.csv`; failures `fail_unknown_code.json` (400, `M181013E`), `fail_unknown_db.json` (400, `M181005E`), `fail_csv_requested.csv` (JSON error body despite csv request) |
+| `jp_m2` | BOJ `MD02` `MAM1NAM2M2MO`; for 2003-01 to 2003-03 `MAMS3ANM2C` flagged `definition_step` | none verified (do not invent one; a missing month shows as carried or stale) | `boj/md02_m2_full.csv`, `boj/md02_m2cds_2003q1.csv`, `tests/fixtures_history/boj2/md02_m2cds_200304_200804.csv` |
+| `cn_pboc_assets`, `cn_m2` | PBOC Chinese-site tables via index page, year bucket, "货币统计概览" page, attachments; `gb18030` | assets: BIS `WS_CBTA M.CN.B.XDC.CNY.N` times 10 (73 frozen months); M2: none, manual override | `tests/fixtures/pboc/*`, `tests/fixtures_history/pboc/{bs,ms}_YYYY.htm`, `bis/cbta_cn_full.csv`; failure behaviour `is_missing` (404 or 200 without a table is "missing, never zero") |
+
+Method of the BOJ parse: `parse_boj_csv` fails closed on `NEXTPOSITION` not empty; the BOJ manual states the limits `getDataCode` 250 series codes and 60,000 data points per request, with `NEXTPOSITION` feeding `STARTPOSITION` [VERIFIED: tests/fixtures/boj/manual_en.pdf, pdftotext]. One series with a few hundred months never pages, so fail-closed is acceptable. Always send `lang=en` (default answers Japanese in Shift_JIS, SOURCES.md:236).
+
+**Connector-to-golden equivalence evidence [VERIFIED: ran the loaders over the history fixtures against `real/inputs.csv`, rows from 2002-12]:**
+
+| Series | Reference rows | Parsed rows | Missing | Extra | Value differences |
 |---|---|---|---|---|---|
-| `nowcast` | `nowcast` | now >= Monday 08:25 `America/New_York` of this ISO week and no nowcast for this ISO week | `nowcast:<ISO week>` | the run date in ET (a Monday when on time) | Reference month = month of the as-of date (`_check_schedule`). Past weeks are never back-filled (ARCHITECTURE Pattern 2); a late one carries its true as-of and a `late` flag |
-| `flash` | `flash` | now >= first Monday of M+1 and `Preliminary(M)` not stored and M not complete | `flash:<M>` | run date | `compute_print` raises if M is already complete ("use official"); reference month must be as-of month minus one |
-| `preliminary` | `official` | `is_complete(M)` or backstop (first Monday of M+2: publish with carried inputs, degraded) | `preliminary:<M>:0` | the run date on which completeness is first seen | Official-mode requires `ref < as-of month` |
-| `final` | `official` | `Preliminary(M)` stored and (`Preliminary(M+1)` stored or backstop) | `final:<M>:0` | run date | Recomputed on the data then known; frozen. Backstop for Final is not in the report: first Monday of M+3 is `[ASSUMED]` by analogy |
-| `final` + `origin='backfill'` | `official` | `gli backfill` | `final:<M>:0` | the Final date of M (27th of M+2) | D-07; `vintage_basis` constant (Section 1) |
+| WALCL | 1,248 | 1,248 | 0 | 0 | 0 |
+| WDTGAL | 1,248 | 1,248 | 0 | 0 | 0 |
+| M2NS | 286 | 286 | 0 | 0 | 0 |
+| DEXUSEU | 6,004 | 6,004 | 0 | 0 | 0 |
+| ECB ILM | 1,250 | 1,250 | 0 | 0 | 0 |
+| ECB BSI M2 | 286 | 286 | 0 | 0 | 0 |
+| BOJ assets | 287 | 287 | 0 | 0 | 0 |
+| BOJ M2 | 286 | 283 | 3 (the `definition_step` months) | 0 | 0 |
 
-`compute_kind` values are the three in `modes.KINDS = ("official", "flash", "nowcast")`; the four stored status names are the brief's D7 words. Keep an explicit mapping in one place. `[VERIFIED: research/phase1/liqindex/modes.py:46]`
+NY Fed and PBOC/BIS equivalence were not run (the Wednesday-stock builder and the PBOC census code are larger); the planner includes them in the same test.
 
-**Critical interaction (idempotency):** the canonical inputs bytes include `"asof_date"` for every kind, official too (K62; the architecture note had omitted it for official). `[VERIFIED: research/phase1/liqindex/modes.py:337-357]` and DECISIONS K62. So `inputs_hash` of an official print changes every day. Consequence: "second run with unchanged inputs adds no print" must be enforced by the planner's key and `UNIQUE(print_key)`, not by hash dedupe. The hash is still stored and still compared exactly in golden cases (it is an exact field in the manifest). `[VERIFIED: tests/golden/gli-v1.0/manifest.json exact_fields: "band", "band_w45_35_20", "band_equal", "display", "official", "weight_sensitive", "mad_zero1", "mad_zero2", "mad_zero3", "mad_zeroC", "degraded", "carried", "partial", "stale", "inputs_hash"]`
+**HTTP layer facts [VERIFIED: ran against `httpx2.MockTransport`, httpx2 2.16.2]:**
+- `httpx2.Client(transport=httpx2.MockTransport(handler), timeout=httpx2.Timeout(10.0), follow_redirects=False)`; `HTTPTransport(retries=...)` exists (default 0) so connect retries are the policy's job.
+- `HTTPStatusError` text is `Server error '500 Internal Server Error' for url 'https://api.example.test/x?api_key=SECRETKEY&series_id=A'`: the key is in the exception message. `ReadTimeout` carries `e.request.url` with the key.
+- Logger `httpx2` logs `HTTP Request: GET https://api.example.test/x?api_key=SECRETKEY "HTTP/1.1 200 OK"` at INFO. Set `httpx2` and `httpcore2` (and `httpx`, `httpcore` as the phase 0 clients did) to WARNING and add a redacting filter on every handler.
+- `Retry-After` is read as seconds only (recorder behaviour); `429` was never provoked live, so 429 and 5xx fixtures are synthetic by necessity and must be named so.
 
-**S8 (Flash definition) resolved against the real lags:** the report's Flash row says calendar-month values for "Fed, ECB, BOJ and dollar inputs; M2 and PBOC carried" (`docs/GLI-design-report.md:70`) but its own October example puts BOJ assets "by 4 November" and the Flash on 2 November (`:63`). With BOJ assets lag 5 days from month end, the BOJ October value is published on 5 November, so on a first Monday the BOJ input is fresh only when that Monday falls on day 5, 6 or 7 (3 of the 7 possible dates); Japan M2 (11), PBOC (13), US M2 and euro area M2 (27) are never fresh on a first Monday; the Eurosystem leg is partial when its last Friday of M plus 4 days is after the Monday. The recorded real case confirms: flash for 2025-10 as of 2025-11-03 has `fresh_weight_share` 0.5259763100754563, `fresh_units` `["us_net_liquidity", "ea_eurosystem_assets", "synthetic_dollar_index"]`, `carried` `["jp_boj_assets", "cn_pboc_assets", "us_m2", "ea_m2", "jp_m2", "cn_m2"]`, `partial` `["ea_eurosystem_assets"]`, `degraded` true. `[VERIFIED: tests/golden/gli-v1.0/real/cases/flash-2025-10.json]`. So D-10 ("whatever is complete, remainder carried, with `fresh_weight_share` and `degraded`") needs no code beyond the ported mode rules; the report sentence is wrong on most dates and goes into DECISIONS as a report/brief reconciliation. The official-print golden with US M2 and euro area M2 missing has `fresh_weight_share` 0.8527456750468959 and `carried` `["us_m2", "ea_m2"]`. `[VERIFIED: tests/golden/gli-v1.0/real/cases/degraded-2025-10.json]`
+**Assertions per connector (recommended, evidence-based):**
+1. **Unit label:** assert the publisher's unit text where the response carries one (FRED v2 `units`, ECB `UNIT`/`UNIT_MULT`, BOJ `UNIT`, PBOC unit row `Unit: 100 Million Yuan` and the M2 file's `Unit:100 Million` with a line break before `Yuan`).
+2. **Static band** `[0.5 x smallest positive, 2 x largest]` from the full golden history. Observed history bounds (from 2002-12): WALCL 712,809 to about 8.97 million; WDTGAL 1,592 to 1,792,430; M2NS 5,801.1 to 23,339.6; DEXJPUS 75.72 to 163.86; `us_on_rrp` 0 to 2.3668e12 with 541 zeros; others in the run output. Phase 0 bands were provisional and are too narrow for the full history (K56), so compute the service catalog bands from the golden inputs with a recorded rule and provenance (CLAUDE.md: pin numbers only from data).
+3. **Ratio to recent stored values** (factor 100 against the median of the last N stored values; N = 26 weekly, 60 daily, 12 monthly; skipped when the median is 0). Worst historical ratio: TGA 22.05 at 2008-12-17, Fed assets 2.44 at 2008-12-10, all FX and monthly series below 1.41 [VERIFIED: ran]. This rejects the TGA divide-by-1000 and the ON RRP x1000 that the static band misses.
+4. **Vintage unit switch (ALFRED):** a revised value for an existing `(series, date)` that differs by about 1000 is rejected (the recorded WTREGEN pair, K23).
+5. **Quarantine:** a failing assertion stores the raw payload and a `source_fetch` row with `parse_ok=0` and a redacted error, inserts no observations, marks the connector failed in the run, and lets other connectors continue; the affected input then ages and becomes carried or stale (RI-4).
 
-**Catch-up on boot (RS-2):** there is no separate boot mechanism; every `gli run` evaluates `due()`. Rules that must be explicit (ARCHITECTURE Pattern 2, PITFALLS C21): Preliminary/Final catch up in ascending period order; at most one nowcast for the current ISO week with its true as-of; a late Flash only while `Preliminary(M)` does not exist and the as-of month is still M+1 (otherwise `_check_schedule` raises, record a skip); a `ValueError` from `compute_print` ("not computable now": no yardstick window, dollar index with fewer than 15 days, nothing to carry from) is a recorded skip with its reason, not a failed run. Recommended: raise a `NotComputable(ValueError)` subclass at those sites in the port (behaviour unchanged) so bugs are not swallowed.
+**Failure isolation and exit codes (recommended):** each connector in its own try/except with its own transaction; run status `ok`/`partial`/`failed`; `gli run` exits 0 (ok), 2 (completed with connector failures), 4 (lock busy), 1 (fault). Phase 5 builds the failure notice from `run.status`.
 
-**Minimum schema for the predicate:** observations (with `obs_date`, `known_at`), the print table with `print_key UNIQUE`, `run` rows with start/finish/status (for the dead-man later), and per-source `fetch` rows (freshness). No release-calendar table is needed in Phase 4 (calendar is v2/V2-2); the planner uses the frozen publication lags plus data completeness. `[VERIFIED: .planning/REQUIREMENTS.md V2-2]`
+**PBOC:** reuse `find_year_buckets`, `find_money_banking_listing`, `find_tables`, `parse_table_any`, `total_assets_row`, `m2_row`, `is_missing`, `to_https` and `allowed_pbc_url` (host `www.pbc.gov.cn`, prefixes `/diaochatongjisi/` and `/en/3688247/`; `ALLOWED_HOST = "www.pbc.gov.cn"`, `ALLOWED_PREFIXES = ("/diaochatongjisi/", "/en/3688247/")` parse_pboc.py:22-23). A link found in fetched text is fetched only after the allow-list accepts it; links are followed only from index, year and listing pages, never from a table body. Dated paths are never constructed (paths changed between 2025 and 2026). Live use needs only the current and previous year tables; history ingestion for the golden proof reads the year tables in `tests/fixtures_history/pboc`. The frozen history keeps BIS x10 for 2002-12 and 2009-01 to 2014-12 (K41, K68 item 2); whether to adopt the recovered 2002, 2009 and 2010 tables is an owner item, so the connector must reproduce the frozen chain.
+**Manual override:** `gli override pboc --table balance_sheet|money_supply --file PATH`: read a local file (size cap, regular file only), store it as `raw_payload`, run the same `parse_table_any` path, insert observations with `origin='manual'`, `known_at` = command time, never UPDATE an existing row. A value that differs from the stored one is a new row, so history is preserved.
 
-## Section 3: SQLite (focus item 3)
+### 6. Lock, catch-up, secret scan, CLI, pyproject
 
-**System library:** this session: uv-managed CPython 3.13.18 reports `sqlite3.sqlite_version` 3.53.1 (bundled build); `/usr/bin/python3.12` reports 3.45.1, below the 3.51.3 floor. `[VERIFIED: ran]`. So a default system interpreter would be refused; the check must be unit-testable by monkeypatching `sqlite3.sqlite_version_info`. Check `sqlite3.sqlite_version_info >= (3, 51, 3)` in `store.open()` (every process: `gli run`, `verify`, `status`), refuse with exit code 1 and a message naming the found version unless an explicit override env var is set (name is discretion; log a WARNING on each start). The brief floor is "at least 3.51.3" (`BUILD_BRIEF.md` R-O4); STACK.md notes backports 3.44.6 and 3.50.7 also contain the fix `[CITED: .claude/CLAUDE.md STACK table]`; do not special-case them. The image decision (Alpine 3.24 vs uv-managed Python) stays Phase 5; this phase only checks at runtime and in CI.
+- **Lock:** `<db>.lock` opened per run, `LOCK_EX|LOCK_NB`; busy exits 4 with a message that names no secret. Concurrency test uses two descriptors in one process and a child process (both refused while held) [VERIFIED: ran].
+- **Catch-up on boot in this phase:** every `gli run` start evaluates the planner, so "boot" is each invocation; `gli serve` boot (Phase 5) calls the same function. Test with a fake clock: run at T0, run again six weeks later, assert the due set equals the missed Preliminary and Final prints plus exactly one current-week nowcast and no old nowcasts.
+- **CLI verbs this phase:** `run`, `verify` (`--replay`, optional `--goldens DIR` for a fresh-checkout proof), `backfill`, `override`, `latest`, `status`, `canary`, all with `--db` (or `GLI_DB`) and `--json`. Output of `latest` and any listing includes `origin`, `vintage_basis`, the standing D12 line (read from one constant, copied from `research/phase2/disclaimer.toml`: `standing = "The index has not been shown to forecast returns."`, `in_force = "standing"`) and, for backfill prints, a fixed back-test note (RD-4).
+- **Secret scan:** `scrub_check.py` patterns are `token32`, `api_key_eq` (the bytes `api_key=`) and `bearer` (`Bearer `). Planted code `f"Bearer {key}"` and `f"...api_key={key}"` gave two hits and exit 1; with `--tokens-only` it gave 0 hits [VERIFIED: ran]. Allowlist entries are accepted only for fixture bodies, never for source. So: build FRED params as a dict (`params={"api_key": key}`), run `scrub_check.py --tokens-only src/gli`, and add a sentinel test (below) as the real guard.
+- **pyproject:** see Installation. After the rename, update `test_lock_diff.py` `BASELINE` and its expected additions, and `test_stack_phase3.py::test_pyproject_keeps_runtime_dependencies_empty` (asserts `data["project"]["dependencies"] == []`).
+- **Project config:** `.planning/config.json` `build_command` compiles only `research/phase0 research/phase1 research/phase2`; extend it with `src`.
 
-**Pragmas (per connection):** `journal_mode=WAL` (persists in the file), `foreign_keys=ON`, `busy_timeout=5000`, `recursive_triggers=ON` (see below), `synchronous=FULL` for the single low-volume writer `[ASSUMED]` preference; writes under `BEGIN IMMEDIATE`; one transaction per series ingest and one per print. Readers (Phase 5) open `file:...?mode=ro` + `PRAGMA query_only=1`.
-
-**Two-process behaviour (run):** WAL created `t.db`, `t.db-shm`, `t.db-wal`; a second `BEGIN IMMEDIATE` while a first writer held the lock failed with `OperationalError: database is locked` after the busy timeout; a reader on another connection read committed rows during the write. `[VERIFIED: ran]`. `flock` check (run): a second file descriptor in the same process and a child process both got `BlockingIOError` (errno 11) while the first held `LOCK_EX|LOCK_NB`; after the first was closed the lock was acquirable. `[VERIFIED: ran]`
-
-**Append-only triggers, and the REPLACE hole (run):** with `BEFORE UPDATE`/`BEFORE DELETE` triggers doing `RAISE(ABORT, ...)`, `UPDATE` and `DELETE` failed with `IntegrityError`. But `INSERT OR REPLACE INTO obs(id, ...) VALUES (1, ...)` on an existing row **succeeded and replaced the value** while `recursive_triggers` was off; with `PRAGMA recursive_triggers=ON` the same statement aborted with the trigger message. A plain duplicate `INSERT` raised on the UNIQUE constraint and `INSERT OR IGNORE` was a no-op. `DROP TRIGGER` also succeeds. `[VERIFIED: ran]`. Therefore: (1) never write REPLACE; use `INSERT ... ON CONFLICT DO NOTHING`; (2) set `recursive_triggers=ON` on every connection and test that a REPLACE aborts; (3) `store.open()` asserts all guard triggers exist (compare `sqlite_master` SQL to the expected DDL) and `gli verify` re-derives digests, so tampering with the file out of band is detected; triggers are tamper-evidence, not security.
-
-**Snapshot query (run, 112,877 rows in memory, 0.17 s):**
-```sql
-SELECT o.series_id, o.obs_date, o.value FROM observation o
-WHERE o.id <= :hwm AND o.known_at <= :cut
-  AND o.id = (SELECT o2.id FROM observation o2
-              WHERE o2.series_id = o.series_id AND o2.obs_date = o.obs_date
-                AND o2.id <= :hwm AND o2.known_at <= :cut
-              ORDER BY o2.known_at DESC, o2.id DESC LIMIT 1)
-```
-with `CREATE INDEX ... ON observation(series_id, obs_date, known_at, id)`. After `pandas.read_sql_query` the id columns come back as pandas 3 `StringDtype`; cast `series_id` and `obs_date` to `object` as `liqio.inputs.load_observations` does. `value REAL` round-trips exactly (the three real cases reproduced hash and score with difference 0.0). Flash and nowcast need the `ECB_EXR_*` rows too: the real tier `inputs.csv` does not hold them, each case carries its own canonical series (`tests/golden/gli-v1.0/manifest.json` tier note). `[VERIFIED: ran]`
-
-**Proposed DDL (recommendation; names are discretion, columns follow ARCHITECTURE "Schema" and CONTEXT D-06/D-08):**
-- `raw_payload(sha256 PK, body BLOB, size, content_type)` content-addressed and deduplicated; the stored body is the decoded `response.content` (same convention as fixtures: "The body file holds the DECODED response body (`response.content`)" `[VERIFIED: tests/fixtures/README.md]`).
-- `fetch(id PK, source, series_key, url_redacted, method, status, fetched_at, payload_sha256 FK, parse_ok, rows_seen, rows_new, error_redacted, origin ('live'|'manual'|'fixture'))`: freshness comes from here, not from `observation`.
-- `observation(id AUTOINCREMENT PK, series_id, obs_date, value REAL, value_text, unit, known_at, recorded_at, vintage_kind ('pit'|'snapshot'), fetch_id FK, flags)`: insert only on change; `flags` carries `definition_step` for Japan M2 2003-01..03 (K42) and `source_chain` for China assets (`pboc_table` or `bis`).
-- `methodology(version UNIQUE, sha256 UNIQUE, body BLOB, registered_at)`.
-- `print(id PK, print_key UNIQUE, kind, origin ('live'|'backfill'), vintage_basis, ref_period, revision, asof_date, known_at, obs_hwm, policy, methodology_version, methodology_sha256, inputs_hash, score, Z, band, display, official, degraded, fresh_weight_share, yardstick_month, carried, partial, stale (JSON), x1..x3, z1..z3, sub1..sub3, variants JSON, weight_sensitive, result_json, run_id, created_at)`.
-- `print_series(print_id, series_id, n_rows, max_known_at, digest)`; `component(print_id, kind, name, value, z, sub, weight, contribution, fresh, carried)` for the pillar and series breakdown the report names for `components`.
-- Operational tables `run`, `run_connector` (not guarded; never rewritten after finish). Guard triggers on `raw_payload`, `fetch`, `observation`, `methodology`, `print`, `print_series`, `component`.
-- Timestamps UTC `YYYY-MM-DDTHH:MM:SSZ` text (sorts lexicographically); month keys `YYYY-MM`. Use `PRAGMA user_version` for migrations.
-
-**`gli verify` algorithm:** for every print: (a) methodology row hash equals `sha256(body)` and equals the registered file's `.sha256`; (b) rebuild the snapshot from `(obs_hwm, known_at, policy)`; (c) recompute the canonical bytes and require `inputs_hash` equal exactly; (d) recompute the print with `compute_print` and compare with `compare.close`/exact fields (`REL_TOL = 1e-9`, `ABS_TOL = 1e-12`; bands, flags, carried/partial/stale lists, display exact except within `BOUNDARY_TOL = 1e-9` of `xx.x5`) `[VERIFIED: research/phase1/liqindex/compare.py:20-22; tests/golden/gli-v1.0/manifest.json tolerances]`; (e) recompute `print_series` digests. Exit 0 clean; exit 1 printing `MISMATCH print=<id> kind=<k> ref=<M> field=<f>` per failure. Corruption test: copy the store, drop the guard trigger on the copy, `UPDATE print SET score = score + 1e-6 WHERE id = ?` (above tolerance), assert exit 1 naming that id; also flip one observation value and assert the digest/hash check names it.
-
-## Section 4: Porting the formula once (focus item 4)
-
-**Public surface of `research/phase1/liqindex` (all opened this session):**
-
-| Module | Public names | Pure? | Notes |
-|---|---|---|---|
-| `stages.py` | `to_period`, `month_index`, `aggregate_inputs`, `dollar_index_monthly`, `aggregate_levels`, `growth`, `pillar_signals`, `apply_yardstick`, `stage_one`, `stage_two`, `headline`, `subscore`, `band_index_of`, `band_of`, `display_score`, `StageOne`, `StageTwo` | yes (pandas, numpy, math, decimal) | Phi via `math.erf`; no scipy |
-| `pipeline.py` | `STAGE_COLUMNS`, `stage_columns`, `compute_monthly`, `score_from_signals`, `last_complete_month` | yes | stage kernels injectable (`stage_one_fn`); a print is the last row |
-| `modes.py` | `LABEL`, `KINDS`, `published_on`, `pseudo_real_time`, `carry_level`, `inputs_canonical`, `inputs_hash`, `compute_print` | yes (adds `hashlib`, `json`, `datetime`) | no file, network or clock access |
-| `compare.py` | `REL_TOL`, `ABS_TOL`, `BOUNDARY_TOL`, `close`, `compare_rows`, `display_equal` | yes | |
-| `liqio/` (NOT part of the formula) | `methodology_file` (`sha256_of`, `load_methodology`, `validate`), `inputs` (CSV reader), `loaders` (parsers), `rrp` | reads files | port the loader and parsers into `core.methodology` and `connectors` |
-
-**Evidence of equivalence (run):** verbatim copy of the five `liqindex` files into `src/gli/core/` of a scratch clone: `compute_monthly` over `tests/golden/gli-v1.0/real/inputs.csv` (end 2026-09) and over the synthetic tier produced 0 mismatching rows against `expected_monthly.csv` (285 and 168 rows) using the research record typing (`goldens.frame_to_records`: a flag is `None` for a month without a complete window) and `compare.display_equal`; `frame.equals(research_frame)` was `True`; the three real mode cases reproduced `inputs_hash`, `inputs_canonical` and score exactly. `[VERIFIED: ran in scratch clone]`. Gotcha found: comparing the CSV straight to the frame gives 131 false mismatches (`mad_zero*` is empty in the CSV and `False` in the frame before the first window); the service golden test must apply the same typing rule.
-
-**How the golden tiers bind:** `manifest.json` lists files with SHA-256, three tiers (hand with a toy methodology; synthetic 168 months with edge and mode cases; real 285 months with three real mode cases), `exact_fields` (above) and tolerances `abs 1e-12`, `rel 1e-9`, `display_boundary 1e-09`. `[VERIFIED: tests/golden/gli-v1.0/manifest.json]`. The methodology copy inside the golden set has the same digest as `methodology/gli-v1.0.toml` (`829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c`). `[VERIFIED: manifest.json files.methodology.toml]`. The hand tier uses `hand/methodology-toy.toml`, so the service loader needs a way to load a methodology without the `.sha256` sidecar check for that tier only. The oracle `tests/oracle/plain_oracle.py` is a stdlib-only second reading (`compute(rows, params, *, end)`, `score_from_signals`); repeat the oracle agreement for `gli.core`.
-
-**How to keep research frozen while `src/gli` reproduces it:** (1) copy, do not import: add a service AST boundary test mirroring `research/phase1/tests/test_import_boundary.py` (allowed: `__future__`, `math`, `decimal`, `dataclasses`, `typing`, `collections`, `itertools`, `functools`, `datetime`, `hashlib`, `json`, `numpy`, `pandas`, own package; forbidden: `os`, `sys`, `pathlib`, `io`, `subprocess`, `socket`, `urllib`, `http`, `httpx`, `httpx2`, `requests`, `liqio`, `tomllib`, `scipy`, `statsmodels`, research helper modules) for `gli.core` except `core/methodology.py` and `core/calendar.py` (`zoneinfo`); (2) a differential test (tests only) importing `liqindex` through the existing `pythonpath` and requiring `compute_monthly` and `compute_print` of `gli.core` to equal research output on the real and synthetic inputs, so any later edit to one copy fails; (3) none of the research files is edited. Allowed port changes: typed `NotComputable`, nothing numeric. The ported modules are mostly untyped; on the verbatim copy mypy default reports "Library stubs not installed for pandas" and `--strict` reports 135 errors, and ruff (default rules) reports one finding (`value != value` in `stages.py`). `[VERIFIED: ran in scratch clone]`. Treat `gli.core` as legacy-typed: per-module mypy overrides and a ruff per-file ignore, new modules strict.
-
-## Section 5: Connector mechanics (focus item 5)
-
-**Common wrapper (one place):** sync `httpx2.Client(timeout=..., follow_redirects=False)`; generic User-Agent without personal details (precedent `research/phase0/clients.py` `USER_AGENT`); loggers `httpx`, `httpcore`, `httpx2`, `httpcore2` held at WARNING; never `raise_for_status()`; response size cap (the research recorder had one; NY Fed full history is 6,758,962 bytes `[VERIFIED: tests/fixtures_history/nyfed/rp_results_2003_onward.meta.json]`, so a cap near 32 MB); redact the key before any log, exception message, fetch row or DB write (`url_redacted` stores the canonical URL without `api_key`, as the fixture sidecars do `[VERIFIED: tests/fixtures/README.md]`).
-
-**httpx2 facts established by running it this session (2.16.2, `MockTransport`):**
-- `response.raise_for_status()` raises `HTTPStatusError` with the message `Client error '429 Too Many Requests' for url '<full URL including ?...&api_key=...>'`.
-- The INFO log line `INFO:httpx2:HTTP Request: GET <full URL with api_key> "HTTP/1.1 429 ..."` is emitted when the logger is at INFO.
-- `ConnectError.request` repr contains the full URL with the key.
-- `Retry-After` is readable from `response.headers`; `HTTPTransport(retries=0)` accepts `retries`; `MockTransport` exists.
-- A mock response with `content-encoding: gzip` and a plain body raises `DecodingError` on `.content`: fixture sidecars record `content-encoding: gzip` for the wire encoding while bodies are stored decoded, so the harness must drop `content-encoding` and `content-length` when replaying.
-- `r.text` honours a declared `gb2312` charset; decode PBOC bytes explicitly with `gb18030`.
-- The URL path keeps `+` (ECB multi-key requests); a `[` in a query key is percent-encoded (`page%5Bsize%5D=20`); normalise both sides when matching fixtures.
-- Phase 0 parity: 25 calls compared, 23 identical, 2 body-hash differences explained by per-request tokens, `client_api` default headers identical, a refused host fails the same way (`ProxyError` `403 Forbidden`). `[VERIFIED: docs/SOURCES.md:285-306]`. Phase 4 must record "no API difference observed on the four sources" or the differences found; the four above are differences from the research-time assumption, not from httpx.
-
-**Retry policy:** retry on 429, 500, 502, 503, 504, connect errors and timeouts; exponential waits with jitter starting at 2 s, capped at 60 s (recorder precedent `[VERIFIED: research/phase0/recorder.py:56-58]`: `RETRY_STATUS = frozenset({429, 500, 502, 503, 504})`, `BACKOFF_S = (2.0, 4.0)`, `MAX_WAIT_S = 60.0`); honour `Retry-After` as delta-seconds or an HTTP date `[ASSUMED]` (neither form was ever recorded: "HTTP 429 was not provoked" `[VERIFIED: docs/SOURCES.md:228]`, so retry tests use synthetic handlers). FRED documents 400, 404, 423 and 429 ("Up to 120 requests per minute are allowed before being served a 429 error code ... can result in a temporary block"). `[VERIFIED: tests/fixtures/terms/fred_api_errors.html]`. Do not retry 400 or 404, except PBOC where one 404 must never be read as "table gone": 16 PBOC tables answered 404 then 200 on a later pull (K54). Per-host minimum interval (2 s used in Phase 0; BOJ asks for no "excessive access frequency").
-
-**Per source:**
-
-| Source | Request shape (recorded) | Parse / checks | Fallback (frozen reading) |
-|---|---|---|---|
-| FRED current (WALCL, WDTGAL, M2NS, six DEX) | Deployed: v1 `series/observations` with key in URL (documented; only the no-key 400 recorded). Tested route: `https://fred.stlouisfed.org/graph/fredgraph.csv?id=WALCL&cosd=2026-10-01`, header `observation_date,WALCL`, empty field = missing `[VERIFIED: tests/fixtures/fred/fredgraph_walcl_current.csv]`. v2 bulk `https://api.stlouisfed.org/fred/v2/release/observations?release_id=20&format=json&limit=6&next_cursor=WALCL,2026-10-21` with `Authorization: Bearer`, release ids 20 (H.4.1), 21 (M2NS), 17 (H.10) from the fixture names `v2_rel20_*`, `v2_rel21_*`, `v2_rel17_*`; cursor must be an observation date (bad cursor 400 `Variable next_cursor is invalid.`) | Unit asserted from v2 `units` (`"Millions of U.S. Dollars"` for WALCL/WDTGAL, billions for M2NS) or band+step for CSV; fredgraph unknown id = 404 HTML | After K26/K68: FRED v2 bulk and Board XML replace "Fed direct"; TGA also Treasury Fiscal Data (`operating_cash_balance`, string values, `"$1,000,000"` units, `open_today_bal`) |
-| ALFRED | Section 1 | Section 1 | Bulk POST (single bounded attempt recorded) |
-| ECB (assets, M2, reference rates) | `https://data-api.ecb.europa.eu/service/data/ILM/W.U2.C.T000000.Z5.Z01?startPeriod=2026-10-01&format=csvdata`; `BSI/M.U2.N.V.M20.X.1.U2.2300.Z01.E?startPeriod=2026-01&format=csvdata`; `EXR/D.USD+JPY+GBP+CAD+SEK+CHF.EUR.SP00.A?startPeriod=2013-12-01&format=csvdata&detail=dataonly` | `TIME_PERIOD` ISO week for assets (`2026-W45` = Friday 2026-11-06; `ecb_week_to_friday`), `UNIT_MULT=6`, `OBS_STATUS` `P` provisional; EXR quoted foreign currency per EUR; unknown key 404 `application/problem+json`, malformed key 400 html; revisions: `updatedAfter` works, `includeHistory=true` returns one row with `VALID_FROM` and no earlier version, so ECB vintages start at first fetch `[VERIFIED: docs/SOURCES.md:140]` | Eurosystem assets: FRED `ECBASSETSW` (copyright tag; fallback only, K37). Euro area M2: DBnomics mirror `https://api.db.nomics.world/v22/series/ECB/BSI/M.U2.N.V.M20.X.1.U2.2300.Z01.E?observations=1&format=json` (148,855 bytes recorded). What the ECB answers for a window beyond the latest data (404 or empty 200) is not recorded: `[ASSUMED]` handle both as "no new data" and let freshness (not HTTP 200) drive the dead-man |
-| BOJ | `https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=csv&lang=en&db=BS01&code=MABJMTA&startDate=200212&endDate=202611` (assets), `db=MD02&code=MAM1NAM2M2MO` (Japan M2 from 2003-04), `MAMS3ANM2C` for 2003-01..03 flagged `definition_step` (K42) | Always send `lang=en` (omitted: Japanese, Shift_JIS); csv with a bad code still answers a JSON error body (codes `M181013E` nonexistent series, `M181005E` invalid database); csv metadata block with `STATUS`, `NEXTPOSITION` (non-empty = paged, the research parser fails closed); `null` = missing; units 100 million yen `[VERIFIED: docs/SOURCES.md:236]` | Assets: FRED `JPNASSETS`. Japan M2: none |
-| NY Fed (ON RRP, primary per frozen methodology) | `https://markets.newyorkfed.org/api/rp/results/search.json?startDate=2003-01-01&endDate=2026-11-17&operationType=reverserepo` (full history 6,758,962 bytes); latest `.../api/rp/reverserepo/all/results/last/2.json` | Filter in code `operationType == "Reverse Repo"` and `term == "Overnight"` (Repo rows come back though the URL says reverserepo, K43); stock on a Wednesday d = sum `totalAmtAccepted` with `operationDate <= d < maturityDate`, whole dollars (`research/phase1/liqio/rrp.py`); impossible date answers 400 with empty body; no operation on holidays; incremental fetch must reach back past a long weekend `[ASSUMED]` lookback of one week | FRED `RRPONTSYD` (operation-day billions: a different construction, K43 variant; any use must flag degraded) |
-| PBOC | Index `https://www.pbc.gov.cn/diaochatongjisi/116219/index.html` -> statistics parent derived from the `YYYY年统计数据` links (`/116319/index.html`) -> `{year}年统计数据` bucket -> `货币统计概览` page -> the table row titled `货币当局资产负债表` or `货币供应量` and its `.htm` link `[VERIFIED: research/phase0/probe_china.py:128-161,200-215]` | Decode `gb18030`; header row first cell starts `项目`; `YYYY.MM` periods; unit row `Unit: 100 Million Yuan` (balance sheet) or `Unit:100 Million` with `Yuan` after a line break (money supply); `Total Assets` bilingual label; M2 row label starts `货币和准货币` and the next row holds `Money & Quasi-money`; blank cell = not yet published; fail closed; follow links only from index/year/listing pages and only for host `www.pbc.gov.cn` under `/diaochatongjisi/` (`allowed_pbc_url`); fetch the previous year too (December base for the 6- and 12-month legs); 404s are intermittent (K54) | BIS `https://stats.bis.org/api/v2/data/dataflow/BIS/WS_CBTA/1.0/M.CN.B.XDC.CNY.N?startPeriod=2025-12&format=csv`, CNY billions (`UNIT_MULT` 9), times `bis_to_native = 10.0` `[VERIFIED: methodology/gli-v1.0.toml:164]`, trails PBOC by about 4 months: backfill and audit only (73 months, K41). China M2 has no fallback and no cross-check (K33, K56 open) |
-
-**Manual override (RD-3):** `gli override pboc <file> [--series assets|m2]` (name is discretion) runs the same `parse_table` on a local file under a size cap, stores the bytes as `raw_payload` with a `fetch` row `origin='manual'`, appends observations with `vintage_kind='snapshot'`, never edits. Test: a changed page structure fails the live parse (fail closed), the override of a recorded fixture succeeds and a second override adds nothing.
-
-**Units and plausibility bands.** The catalog bands are provisional, derived from short recorded windows. `[VERIFIED: research/phase0/series_catalog.json plausibility_band_rule]`. Checked against the full recorded history of `tests/golden/gli-v1.0/real/inputs.csv` (run): the catalog band excludes 170 of 286 `cn_m2` values (first: 2003-01 188918.38 against min 1592623.59), 83 of 287 `cn_pboc_assets` values (2002-12 51107.58 against min 225498.99), 1 `us_tga` value (2004-06-02 1592.0 against min 2210.0) and 705 `us_on_rrp` values (the catalog band is in billions, the frozen series is whole dollars: first 2003-03-19 1250000000.0), and its step bands are narrower than real moves (`us_fed_total_assets` 0.0517 against a recorded 0.216). Full-history bands by the catalog's own rule (0.5 x smallest positive, 2 x largest) accept all history; test results for the latest value of each series:
-
-| Series | Full-history band | x1000 rejected by level band | /1000 rejected by level band | Largest recorded abs log step |
-|---|---|---|---|---|
-| us_fed_total_assets | [356404, 1.7931e7] | yes | yes | 0.216 |
-| us_tga | [796, 3.58487e6] | yes | **no** (912 is inside) | 3.160 |
-| us_on_rrp (whole dollars) | [0, 4.7336e12] | **no** | **no** | 6.745 |
-| ea_eurosystem_assets, jp_boj_assets, cn_pboc_assets, us_m2, ea_m2, jp_m2, cn_m2 | each rejects both | yes | yes | 0.162, 0.108, 0.066, 0.063, 0.031, 0.020, 0.046 |
-| six DEX members | each rejects both | yes | yes | 0.046 to 0.151 |
-
-So the x1000 requirement is met per layer: (1) unit assertion from source metadata where present (FRED v2 `units`, ECB `UNIT`/`UNIT_MULT`, BOJ `UNIT`, PBOC unit row, BIS `UNIT_MULT`, NY Fed `totalAmtAccepted` whole dollars); (2) level band from full history; (3) step band against the previous stored value for live increments (ln 1000 = 6.908 exceeds every recorded step including the catalog TGA band 5.048528; apply the step check to increments only, never to a history load); (4) for ON RRP, a cross-check against `RRPONTSYD` on the same operation dates, which K43 found equal to 1e9 x the NY Fed totals exactly where both exist. The WTREGEN billions-to-millions switch (957.990 then 957990) is on a series the design does not use; `WDTGAL` was in millions at every vintage tested (K23). Tests: for each series feed the latest recorded value x1000 and /1000 and require a named rejection layer.
-
-**Failure isolation:** each connector inside its own try/except and its own transaction; the run row records per-source status (`ok`, `failed`, `skipped`, `fallback:<name>`); a failed source leaves older observations in place and the planner emits degraded prints through the carry rule; a fallback activation is a recorded event and (for a different construction such as `RRPONTSYD`) flags the print degraded.
-
-**Secrets:** key from `GLI_FRED_API_KEY` or the file named by a second variable (name is discretion; the Docker-secrets pattern), read once into a `Secret` wrapper whose repr is redacted. FRED keys are 32 lowercase alphanumeric characters (the `token32` pattern of `scrub_check.py`).
-
-## Section 6: Packaging and the frozen-path guards (focus item 6)
-
-**Experiment (run in a clone of HEAD `dbfa5bf`):** add `src/gli/__init__.py` and `src/gli/cli.py`, change `pyproject.toml` as above, `uv lock`, run `uv run --group research pytest -q -m "not slow"`. Baseline before the change: all green in about 2 min 10 s. After: `8 failed, 1528 passed, 13 deselected in 119.71s`. `[VERIFIED: ran in scratch clone]`
-
-| # | Failing test | Why | Minimal edit (record as one DECISIONS row, K70 precedent) |
-|---|---|---|---|
-| 1 | `research/phase0/tests/test_naming.py::test_no_service_package_directory` | asserts `src/gli` does not exist | drop the `src/gli` assertion; keep the naming tests |
-| 2 | `research/phase1/tests/test_formula_tracer.py::test_no_service_package_directory` | asserts `src/gli` and `research/phase1/gli` do not exist | keep the `research/phase1/gli` half, drop `src/gli` |
-| 3 | `research/phase1/tests/test_guards_phase1.py::test_no_src_gli_and_no_module_named_gli` | `find_gli_package` flags `src/gli` | remove the `src/gli` check; keep the scan of `research`, `tests`, `methodology` for a directory named `gli` or a file `gli.py` |
-| 4 | `research/phase2/tests/test_guards_phase3.py::test_no_gli_module_in_the_new_roots` | same check in `find_gli_phase3` | same edit; planted-file tests stay |
-| 5 | `research/phase1/tests/test_lock_diff.py::test_every_new_lock_package_is_reachable_from_the_six` | new lock packages not reachable from the research six | add the runtime and dev roots to the reachability roots |
-| 6 | same file `::test_phase3_adds_exactly_the_seven_packages` | extra packages in the lock | compute "phase 4 additions" as a named set (`gli`, pydantic family, dev tools) |
-| 7 | same file `::test_baseline_packages_keep_their_versions_unless_allowed` | `gli-phase0-research` 0.0.0 left the lock | replace the baseline entry by `gli` 1.0.0 (or allow it in `ALLOWED_VERSION_CHANGES`) |
-| 8 | `research/phase2/tests/test_stack_phase3.py::test_pyproject_keeps_runtime_dependencies_empty` | asserts `dependencies == []` | assert the exact five-package runtime set and keep the check that `scipy` and `statsmodels` appear only inside the research group |
-
-Not failing and must stay true: `EXPECTED_GROUP` (the research group stays exactly the eleven pins; put `ruff` and `mypy` in a separate `dev` group), `constraint-dependencies == ["narwhals<2.29"]`, the naming scan of `pyproject.toml`. Constraints on new files: no directory named `gli` and no `gli.py` under `tests/`, `research/` or `methodology/` (the scan walks them), no new files in `tests/fixtures` or `tests/fixtures_history`, no edit of `methodology/`, `tests/golden/`, `research/`.
-
-**Pytest:** current `testpaths` are the three research test dirs; `pythonpath` is `research/phase0`, `research/phase1`, `research/phase2`, `tests/oracle`. Add `tests/service` to `testpaths`. With `package = true` (the default after removing `package = false`) the editable install makes `import gli` work in `uv run --group research`; `src` in `pythonpath` is optional. Research conftests register `--families`, `--history-families`, `--returns-families` and define `repo_root`; a new `tests/service/conftest.py` must define its own `repo_root` and register no duplicate option. Test file basenames must be unique across the whole suite: a `tests/service/test_naming.py` next to `research/phase0/tests/test_naming.py` failed collection with "import file mismatch" (run); prefix service tests `test_svc_`. The `slow` marker stays; add `canary`.
-
-**Ruff and mypy:** `ruff check tests src` on the clone found 13 errors, all in the frozen `tests/oracle/plain_oracle.py` (9) and `synthetic_inputs.py` (4); exclude `tests/oracle`, `tests/golden`, `tests/fixtures*` and `research` via `extend-exclude`. mypy: set `files = ["src", "tests/service"]`, an override `ignore_missing_imports = true` for `pandas.*`, `ignore_errors = true` for `gli.core.stages|pipeline|modes|compare` (verbatim port), strict for the new modules.
-
-**Workflow config:** `.planning/config.json` `workflow.build_command` compiles only the three research dirs and `workflow.test_command` is `uv run --group research pytest -q -m "not slow" && uv run --group research python -I research/phase0/scrub_check.py`. `[VERIFIED: .planning/config.json]`. Extend the build command to `src`, and add the service secret scan to the test command.
-
-**Lock and CI:** `uv.lock` committed; `uv sync --frozen --no-dev` for the (Phase 5) image; the lock-diff test is the automated package check. Python 3.13 here; STACK.md wants CI on 3.13 and 3.14 (not testable in this environment: only 3.13.18 and a system 3.12 are present).
-
-## Section 7: Offline test design (focus item 7)
-
-**Fixture harness (`tests/service/svc_fixtures.py`):** an `httpx2.MockTransport` handler that maps `(method, normalised URL without secrets)` to a fixture body and sidecar under `tests/fixtures`, `tests/fixtures_history` or `tests/fixtures_service`. Rules proven above: drop `content-encoding` and `content-length` from the replayed headers; normalise query order and percent-encoding; fail the test on an unmapped request (no silent 404); a handler may also raise `httpx2.ConnectError` and return 429 with `Retry-After` to test retries and isolation. The sidecar gives status, headers and the redacted URL. Frozen roots stay read-only; synthetic or hand-made failure shapes (truncated CSV, HTML error page with 200, `.` values, a doubled-magnitude value, v1 JSON from documentation) go in the new `tests/fixtures_service` root with a README saying each file is synthetic or derived and a test that no sidecar there claims to be a recording.
-
-**Opt-in canary (RQ-1):** registering `addopts = -m "not canary"` does not work with this project's command: with it set, `pytest -q -m "not slow"` printed `2 passed, 1 deselected` (the canary test ran, only the slow one was deselected) because the later `-m` replaces the earlier. `[VERIFIED: ran]`. Gate through a collection hook that skips tests marked `canary` unless `--run-canary` or an environment variable is set, and register the marker. Canary tests hit only the data hosts in `docs/SOURCES.md` (never ICE, K27), send no key in output, and compare shape (units, last observation date, label set), not values.
-
-**Golden and replay exit tests:** (A) `test_svc_goldens.py`: manifest file hashes, the three tiers through `gli.core`, hand tier with the toy methodology, edge cases, the oracle agreement, the eight cases with `inputs_hash` exact and floats within tolerance, plus a planted-damage test per check (a moved value, a changed band, a changed input byte must fail). (B) `test_svc_replay.py`: load the real tier into a temp store through the same insert path as connectors (`known_at` = a fixed UTC stamp), compute the degraded, flash and nowcast cases through `snapshot()`, assert equality with the golden expected values; then append later revised observations and assert the stored print still verifies (hwm) and the same snapshot cutoff reproduces it; corrupt a copy and assert `gli verify` exits 1 naming the print.
-
-**Idempotence and catch-up:** run twice with a frozen fixture world and fake clock: counts of `observation` and `print` rows unchanged after the second run (fetch and run rows grow by design; raw payloads dedupe only when bytes are identical, which BOJ and FRED v1 bodies are not because they embed a per-request date); skip the first, resume mid-month; a run on Wednesday after a missed Monday yields one late nowcast, no back-filled Mondays; Preliminary, Final ascending.
-
-**Lock contention:** hold the flock in the test process and run `gli run` in a subprocess (exit 4, no writes), and open two descriptors in one process (both verified blocking above).
-
-**x1000 and failure shapes:** the matrix in Section 5; a source returning HTTP 200 with the same stale data must surface as freshness, not success.
-
-**Secrets (RO-3):** (1) sentinel test: set the key variable to a random 32-character sentinel, run every connector through the MockTransport with induced 429, 500, timeout and `ConnectError`, capture logs (`caplog`), exception strings, `fetch.url_redacted`, `raw_payload` text and the whole SQLite file bytes, assert the sentinel appears nowhere; (2) repo scan: run the existing scrub script with explicit paths (it accepts paths): on this repo `docs` gave 0 hits, `src`/`pyproject.toml`/`uv.lock` 0 hits, and `.planning` 34 hits with all patterns (prose uses the words) but 0 with `--tokens-only`; the default run scanned 1008 files with 0 hits. `[VERIFIED: ran in scratch clone]`. Use `--tokens-only` for prose roots and the sentinel for code; a Bearer header line in `src` would trip the `bearer` pattern, so do not scan `src` with it.
-
-**Naming guard (D8):** a service test scanning `src` and `tests/service` for the two forbidden names built from halves (the existing guards' technique).
-
-## Section 8: Validation Architecture (focus item 8)
-
-### Test Framework
-| Property | Value |
-|----------|-------|
-| Framework | pytest 9.2.0 (pinned in the research group; `uv run --group research pytest`) |
-| Config file | `pyproject.toml` `[tool.pytest.ini_options]` (testpaths and pythonpath to extend; markers `slow`, add `canary`) |
-| Quick run command | `uv run --group research pytest -q tests/service -x` (target under 30 s once the suite exists) |
-| Full suite command | `uv run --group research pytest -q -m "not slow"` (before this phase: 1,536 tests selected and 13 slow ones deselected, about 2 min 10 s; the count is the 1,528 passed plus 8 failed of the clone run, the baseline on HEAD was all green) |
-| Secret scan | `uv run --group research python -I research/phase0/scrub_check.py` (default roots) plus the service sentinel test and `... scrub_check.py --tokens-only docs .planning` |
-| Lint, types | `uv run ruff check src tests/service` and `uv run mypy` |
-
-### Phase Requirements to Test Map
-| Req ID | Behavior | Test type | Automated command | File exists? |
-|--------|----------|-----------|-------------------|-------------|
-| RD-1 | each source's recorded body parses to the observations golden inputs hold for the overlap; fallback selected on primary failure | unit | `pytest tests/service/test_svc_connectors_*.py -x` | Wave 0 |
-| RD-2 | x1000 and /1000 rejected with a named layer; 429/5xx/timeout retried; one failing source does not block the others | unit/integration | `pytest tests/service/test_svc_bands.py tests/service/test_svc_retry.py tests/service/test_svc_isolation.py` | Wave 0 |
-| RD-3 | PBOC chain from the recorded index to the table; label parse; structure change fails closed; override ingests and is idempotent | unit | `pytest tests/service/test_svc_pboc.py` | Wave 0 |
-| RD-4 | backfill stores `pit` rows with `known_at` = vintage; prints carry the basis string | integration | `pytest tests/service/test_svc_backfill.py` | Wave 0 |
-| RI-3, RI-4 | nowcast/flash/degraded cases reproduce goldens (carried, partial, stale, fresh share) | golden | `pytest tests/service/test_svc_goldens.py` | Wave 0 |
-| RS-1 | verify passes on a fixture store; names a corrupted print; REPLACE and UPDATE/DELETE aborted; version floor refuses | integration | `pytest tests/service/test_svc_store.py tests/service/test_svc_verify.py` | Wave 0 |
-| RS-2 | second run adds no observation or print; concurrent run exits busy; catch-up creates missed prints ascending | integration | `pytest tests/service/test_svc_run.py tests/service/test_svc_planner.py` | Wave 0 |
-| RO-3 | sentinel never appears in logs, errors, fetch rows, DB bytes; repo scan clean | security | `pytest tests/service/test_svc_secrets.py` and the scrub commands | Wave 0 |
-| RQ-1 | suite runs with no network; canary skipped by default and under `-m "not slow"` | meta | `pytest tests/service/test_svc_canary_gate.py` | Wave 0 |
-| Exit test | goldens reproduce within tolerance; a replayed vintage reproduces a stored print | golden + replay | `pytest tests/service/test_svc_goldens.py tests/service/test_svc_replay.py` | Wave 0 |
-
-### Sampling Rate
-- **Per task commit:** `uv run --group research pytest -q tests/service -x`
-- **Per wave merge:** `uv run --group research pytest -q -m "not slow"` plus the scrub script and ruff/mypy
-- **Phase gate:** full suite green, scrub clean, guard edits recorded, before `/gsd-verify-work`
-
-### Wave 0 Gaps
-- [ ] `tests/service/conftest.py` (`repo_root`, clock fixture, canary hook, temp store), `svc_fixtures.py` (MockTransport harness)
-- [ ] guard edits (8 tests) and pyproject/lock change as one scaffold plan with a DECISIONS row
-- [ ] `tests/fixtures_service/` root with README, and scrub coverage for it
-- [ ] differential test importing `liqindex` (research `pythonpath` already provides it)
-- [ ] config: `.planning/config.json` build and test commands
+### 7. Validation (summarised here, detailed below)
+Every success criterion maps to an offline test; the opt-in canary is skipped unless `GLI_CANARY=1` because the project `test_command` runs plain `pytest -m "not slow"`.
 
 ## Common Pitfalls
 
-### Pitfall 1: Idempotency by inputs hash
-**What goes wrong:** a daily run creates a new official print every day. **Why:** `asof_date` is in the canonical bytes for every kind (K62). **Avoid:** planner key plus `UNIQUE(print_key)`. **Warning sign:** two prints with the same `ref_period` and kind.
+### Pitfall 1: Triggers that do not protect
+**What goes wrong:** `INSERT OR REPLACE`, `REPLACE` and `DROP TRIGGER`/`DROP TABLE` bypass UPDATE/DELETE triggers; `INSERT OR IGNORE` is blocked by the guard trigger.
+**How to avoid:** guard trigger plus `recursive_triggers=ON`, writer pre-checks existence, never emits OR REPLACE/IGNORE; `verify` checks the schema text.
+**Warning signs:** a score changed with no new print row; `print_no_replace` missing from `sqlite_master`.
 
-### Pitfall 2: REPLACE bypasses the append-only triggers
-**What goes wrong:** a value is silently rewritten. **Why:** `INSERT OR REPLACE` deletes without firing DELETE triggers when `recursive_triggers` is off (run). **Avoid:** `ON CONFLICT DO NOTHING`, `recursive_triggers=ON`, trigger-presence check, verify digests.
+### Pitfall 2: Publication-rule filter in live prints
+**What goes wrong:** a Preliminary computed on the day data arrives is degraded because the rule date is a day later (score 28.943 versus 29.448 in the run).
+**How to avoid:** `availability="snapshot"` for the service; `"rules"` only for golden mode cases and pseudo-real-time backtests.
 
-### Pitfall 3: The key leaks through httpx2 messages
-**What goes wrong:** `api_key` appears in a log, exception, fetch row or alert. **Why:** `HTTPStatusError`, `ConnectError.request` and the INFO log all carry the full URL (run). **Avoid:** one wrapper, loggers at WARNING, sanitised re-raise, redacted `url_redacted`, sentinel test.
+### Pitfall 3: Unit errors that pass a static band
+**What goes wrong:** TGA divided by 1000 and ON RRP times 1000 stay inside `[0.5 x min, 2 x max]`.
+**How to avoid:** unit label assert, ratio-to-recent guard (factor 100), vintage unit-switch guard; test with the WTREGEN fixtures and planted values.
 
-### Pitfall 4: Bands that cannot see unit errors
-**What goes wrong:** a /1000 TGA or any ON RRP scale error passes. **Why:** level bands span the history (Section 5). **Avoid:** unit metadata, step check on increments, ON RRP cross-check.
+### Pitfall 4: Key leakage through exceptions and logs
+**What goes wrong:** `HTTPStatusError`, `TransportError.request.url` and the `httpx2` INFO log carry `api_key=`; `source_fetch.request` and `error` columns persist it.
+**How to avoid:** one request wrapper that never lets an exception string escape (catch, map to a code, store the redacted URL), loggers at WARNING plus a redacting filter, a `Secret` wrapper whose `repr` is masked, a sentinel-key test over logs, the DB and exceptions.
 
-### Pitfall 5: Catalog bands applied to a history load
-**What goes wrong:** 170 China M2 months rejected on first load. **Avoid:** full-history bands for loads, step band only for increments (K56 said the same).
+### Pitfall 5: Existing guards that will fail by design
+These frozen tests assert "no `src/gli`", the old package name or empty runtime dependencies and must change in the first plan, each with a DECISIONS row: `research/phase0/tests/test_naming.py::test_no_service_package_directory` (line 57), `research/phase1/tests/test_formula_tracer.py` (line 103), `research/phase1/tests/test_guards_phase1.py::find_gli_package` (K36 over `research`, `tests`, `methodology`; it flags any directory named `gli` or file `gli.py`, which is why the new tests live in `tests/service`), `research/phase2/tests/test_guards_phase3.py::find_gli_phase3` (line 224), `research/phase1/tests/test_lock_diff.py` (`BASELINE` contains `"gli-phase0-research": "0.0.0"`), `research/phase2/tests/test_stack_phase3.py::test_pyproject_keeps_runtime_dependencies_empty`. Also `research/phase2/tests/test_decisions_phase3.py` reads every row under the Phase 3 heading to end of file and requires evidence paths under `research/phase2`, `research/phase1`, `research/phase0`, `tests/fixtures_returns`, `tests/golden` or `methodology`; K113+ rows citing `src/gli` or `tests/service` would fail it. Fix as K83 did: scope that lint to the next `## ` heading and add a Phase 4 lint.
 
-### Pitfall 6: Replaying fixtures with the wire encoding header
-**What goes wrong:** `DecodingError` in tests. **Avoid:** strip `content-encoding`/`content-length` in the harness.
+### Pitfall 6: Test layout collisions
+Pytest imports test modules by basename without packages; existing basenames include `test_manifest.py`, `test_modes.py`, `test_stages.py`, `test_naming.py`, `test_scrub_check.py`, `test_pboc_parse.py`, `test_recorder.py`, `test_golden_replay.py`, `test_import_boundary.py`, `test_methodology_hash.py`, `test_comparator.py`. `test_guards_phase3.find_duplicate_test_basenames` enforces uniqueness over its trees. Prefix new files (for example `test_svc_*.py`). Existing `conftest.py` files own the options `--families`, `--history-families`, `--returns-families`; do not register those again. Synthetic fixtures must not go into `tests/fixtures/` (the Phase 0 integrity and call-log lints would fail): use `tests/fixtures_service/` with its own README and integrity test, and pass it to `scrub_check.py` explicitly.
 
-### Pitfall 7: Canary not actually off
-**What goes wrong:** live calls in the default run. **Avoid:** collection hook, not `addopts` (run).
+### Pitfall 7: Secret scan false positives and gaps
+`token32` matches any 32-character lowercase alphanumeric run, which is the FRED key shape; `api_key=` and `Bearer ` in source are hits. Scan `src/gli` with `--tokens-only`; scan stored fetch records (metadata columns, not payload blobs, which may hold publisher tokens such as the Cloudflare token on the H.4.1 page) with all three patterns; prove the rest with the sentinel test.
 
-### Pitfall 8: Putting new fixtures in the frozen roots
-**What goes wrong:** frozen Phase 0/1 tests fail against the call log. **Avoid:** `tests/fixtures_service` (K39).
+### Pitfall 8: Fixture URL coupling
+A fixture transport that keys on the recorded canonical URL forces connectors to issue exactly the recorded request shapes. The recorded FRED history shape is `https://fred.stlouisfed.org/graph/fredgraph.csv?id=WALCL`, not v1. Keep route selection in one function so tests can name the route, and generate the synthetic v1 fixtures from the recorded data.
 
-### Pitfall 9: Comparing golden CSV to a raw frame
-**What goes wrong:** 131 false mismatches (flags empty versus `False`). **Avoid:** apply the research record typing rule.
+### Pitfall 9: Backfill semantic traps
+Non-US sources have `known_at` = first fetch (after any 2014 as-of), so a strict `known_at <= asof` hides them for history; ALFRED has no FX vintage before 2014-03-18; observations older than a series' first vintage need a stated `known_at` (use the first vintage date and say so in `vintage_basis`). Goldens reproduce only under the `latest` policy (current vintage), not under point-in-time US vintages.
 
-### Pitfall 10: PBOC 404 read as "gone", and one-year tables
-**What goes wrong:** a table is dropped for good after one 404 (K54), or January lacks the December base (C13). **Avoid:** retry, never conclude absence from one 404, fetch the previous year.
+### Pitfall 10: Float and canonical-form drift
+Only inputs are hashed (never computed floats); store `REAL` (a double such as 0.006691868082201507 round-trips exactly [VERIFIED: ran]); use `repr(float(v))`; never write NaN (becomes NULL). Compare outputs with the manifest tolerance; ARM64 is untested (deferred).
 
-### Pitfall 11: Mixed-basis fallback hidden
-**What goes wrong:** FRED `RRPONTSYD` (operation days) replaces the Wednesday stock unnoticed. **Avoid:** record fallback as an event and flag degraded.
-
-### Pitfall 12: pandas 3 string dtype from SQL
-**What goes wrong:** id columns arrive as `StringDtype`. **Avoid:** cast to `object` as `load_observations` does.
+### Pitfall 11: Methodology file location
+The frozen file lives at repo-root `methodology/`, outside `src/gli`; `.gitattributes` marks it `-text` so the hash is stable. Resolve the path from configuration, store the exact bytes in the `methodology` table, and re-check the hash from the stored body at open. Phase 5 must copy the file into the image.
 
 ## Code Examples
 
-Proposed skeletons (design, not repo facts; every named value is either a locked decision, a verified quote above, or a free choice).
-
-### Open with the version floor and guards
+### Redacting request wrapper (shape)
 ```python
-# Source: BUILD_BRIEF.md R-O4; experiment in this research (REPLACE bypass)
-FLOOR = (3, 51, 3)
-def open_store(path, *, allow_old=False):
-    if sqlite3.sqlite_version_info < FLOOR and not allow_old:
-        raise StoreError(f"SQLite {sqlite3.sqlite_version} is below 3.51.3")
-    con = sqlite3.connect(path, isolation_level=None, timeout=5.0)
-    con.execute("PRAGMA journal_mode=WAL")
-    con.execute("PRAGMA foreign_keys=ON")
-    con.execute("PRAGMA recursive_triggers=ON")   # makes REPLACE fire the DELETE guard
-    assert_guard_triggers(con)                     # compare sqlite_master to expected DDL
-    return con
+# Source: derived from research/phase0/recorder.py constants and the httpx2 behaviour checked above
+RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
+BACKOFF_S = (2.0, 4.0)
+MAX_WAIT_S = 60.0
+
+def get(self, url, *, params=None, host_key):          # params may hold the key; url never logged raw
+    shown = canonical_url(url, params)                   # drops api_key, apikey, access_token, token
+    for attempt in range(1, 4):
+        self._wait_turn(url)                             # 2 s per host, injected monotonic/sleep
+        try:
+            r = self._client.get(url, params=params)
+        except (httpx2.TimeoutException, httpx2.NetworkError, httpx2.RemoteProtocolError):
+            if attempt == 3: raise FetchFailed("transport", shown) from None   # no exc text, no request URL
+            self._sleep(BACKOFF_S[min(attempt, 2) - 1]); continue
+        if r.status_code in RETRY_STATUS and attempt < 3:
+            self._sleep(retry_after_seconds(r, BACKOFF_S[attempt - 1], MAX_WAIT_S)); continue
+        return Response(status=r.status_code, body=r.content, headers=whitelist(r.headers), url=shown)
 ```
 
-### Redacting HTTP wrapper
+### Single-run lock
 ```python
-# Source: httpx2 behaviour run in this research
-def get(client, url, *, params, secret_keys=("api_key",)):
-    try:
-        r = client.get(url, params=params)
-    except httpx2.RequestError as exc:           # message and .request carry the URL
-        raise FetchError(type(exc).__name__, redact(str(exc))) from None
-    return r                                      # never r.raise_for_status()
+import fcntl, os
+fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    raise Busy()            # exit code 4
 ```
 
-### Level-triggered key
+### Golden-through-store test (outline)
 ```python
-# Source: ARCHITECTURE Pattern 2 + the K62 finding
-def print_key(kind, ref, *, week=None, revision=0):
-    return f"{kind}:{ref}:{week or revision}"
+store = open_store(tmp_path / "gli.db")
+ingest_history(store, FixtureTransport(roots=("tests/fixtures_history", "tests/fixtures")), clock=fixed_clock)
+backfill(store, policy="latest", clock=fixed_clock)
+expected = read_expected_monthly("tests/golden/gli-v1.0/real/expected_monthly.csv")
+assert compare_stage_values(store.prints(origin="backfill"), expected, tolerances=manifest["tolerances"]) == []
+assert verify(store).mismatches == []
 ```
 
 ## State of the Art
 
-| Old approach | Current approach | When changed | Impact |
+| Old Approach | Current Approach | When Changed | Impact |
 |--------------|------------------|--------------|--------|
-| FRED API v1 for everything | v1 (per series, vintages) plus v2 (release bulk, Bearer header, no vintage parameters) | v2 launched 2025-11-04 `[CITED: research/notes/datapoint-routes-research.md:44]` | two auth routes for one key |
-| Fed "direct" DDP as fallback | retired as a fallback (K26/K68): FRED v2 bulk and Board XML | preformatted packages end 2027-03-31 | US fallbacks change |
-| `httpx` | `httpx2` 2.16.2 | K94 | `requests`-like API, same MockTransport model |
+| Report: FRED serves vintages via the observations endpoint, all inputs via FRED | v1 key route for vintages; publisher routes for ON RRP, Eurosystem assets, BOJ and Japan M2 | K22, K37 | Nine FRED series; connectors for NY Fed, BIS |
+| Report: Fed direct as fallback | FRED v2 bulk and Board XML packages | K68 item 4 | H.4.1 package not run; H.6 and H.10 packages matched page values |
+| Phase 0 provisional plausibility bands | Bands from full history plus ratio guard | K56 | Recompute with provenance |
+| Architecture note omits `asof_date` for official hashes | `asof_date` in canonical bytes for every kind | K62 | Hash includes the as-of date; same-day reruns are idempotent |
 
-**Deprecated/outdated:** the design report's "FRED serves vintages through the observations endpoint" (replaced, K22); the report's BIS "quarterly" (monthly but 4 to 5 months old, K21); the report's TGA unit-switch location (WTREGEN, K23).
+**Deprecated/outdated:** `sqlite3.version` (deprecated); the idea of one link row per observation (D-02); "about 12" digest rows (it is 16 or 22).
 
 ## Assumptions Log
 
 | # | Claim | Section | Risk if Wrong |
 |---|-------|---------|---------------|
-| A1 | FRED v1 realtime-range response shape and limits (row fields, `.` for missing, 100,000 rows, 2,000 vintage dates, wide-window behaviour) are as the earlier research note read them | 1 | The deployed backfill route needs rework; mitigated by implementing the verified `alfredgraph.csv` route first and a live spike with an owner key |
-| A2 | `alfredgraph.csv` accepts only real vintage dates or maps others to the latest earlier vintage (not recorded) | 1 | Choosing from the recorded vintage list avoids the question |
-| A3 | H.10 series are rarely revised, so a cheaper vintage policy may be acceptable | 1 | Owner wording of RD-4 may require all US series |
-| A4 | Final backstop is the first Monday of M+3 | 2 | A Final could publish earlier or later than the owner expects |
-| A5 | Retry-After may come as an HTTP date; ECB answers 404 or empty 200 for a window beyond latest data | 5 | Retry timing or freshness logic needs a fix after the canary |
-| A6 | NY Fed incremental fetch needs about one week of lookback past a long weekend | 5 | A Wednesday stock could be missed at a holiday |
-| A7 | `synchronous=FULL` preferred over NORMAL | 3 | Only durability on power loss |
-| A8 | Backports 3.44.6 and 3.50.7 also fix the WAL-reset bug | 3 | Irrelevant while the floor stays 3.51.3 |
-| A9 | `uv_build` is acceptable for the Phase 5 image build | 6 | Switch backend; no code impact |
+| A1 | FRED v1 `series/observations` with `realtime_start`/`realtime_end` returns rows `{realtime_start, realtime_end, date, value}` with `"."` for missing and `9999-12-31` for current rows, `limit` up to 100000, `offset` paging | Findings 1 | The parser and synthetic fixture would mismatch; mitigated because the opt-in canary and first live backfill record a real fixture and the parser fails closed |
+| A2 | `uv_build` outside `>=0.11,<0.12` works with uv 0.13.x | Standard Stack | Build backend range must be adjusted (only the verified range was run) |
+| A3 | Code is valid on Python 3.12 (container is 3.13.18; no 3.12 interpreter tested) | Standard Stack | A 3.13-only feature could break `requires-python >=3.12`; CI on both is a Phase 5 item |
+| A4 | Alpine 3.24 ships SQLite 3.53.x (STACK.md, unverified) | SQLite section | Phase 5 image decision, not this phase |
+| A5 | WALCL, WDTGAL and M2NS revisions are rare enough that v1 realtime-range output stays under the 100,000-row limit per call | Findings 1 | Pagination by `offset` needed (the connector should loop on `count`/`offset` anyway) |
+| A6 | The factor 100 ratio guard and window sizes N=26, 60, 12 are good defaults | Assertions | Derived from 24 years of history only; tune against live data via the canary |
+| A7 | FRED `RRPONTSYD` (billions, rounded to $1M) is numerically close enough to the NY Fed Wednesday stock to serve as a fallback | Source map | Fallback activation would shift ON RRP slightly; record as provenance, do not splice silently |
+| A8 | Real publisher release days stay within a few days of the rule dates, so the 75-day staleness cut-off and backstop dates remain sensible | Planner | Real lags are for Phase 6 to observe |
+| A9 | pydantic stays at 2.14.4 or a compatible 2.x at lock time (STACK.md said 2.14.3) | Standard Stack | Lock-diff test pins whatever `uv lock` resolves |
 
 ## Open Questions
 
-1. **ALFRED live route and volume.** What we know: the verified route is `alfredgraph.csv` (at most 1,377 sampled requests for nine series); the documented v1 route is cheaper (tens of requests) but unrun; K30 (FRED "no data mining or scraping" line) is still open. Unclear: which route the owner accepts for the live run and whether to supply a FRED key for a bounded v1 spike. Recommendation: implement the verified route and the interface for v1; schedule the live run and the spike behind an owner action; the offline exit test does not depend on it.
-2. **Vintage policy per US series** (nine series or the three revisable ones). Recommendation: all nine, resumable.
-3. **Package legitimacy gate.** The seam flags every package SUS on recency and missing download data. Choose the automated lock-diff test (K48 precedent) or a human checkpoint before `uv lock`.
-4. **Guard edits.** Eight frozen tests must change (Section 6). Recommendation: one scaffold plan, one DECISIONS row, as in K70.
-5. **Catch-up semantics** for nowcast and flash (Section 2) and the Final backstop (A4): confirm or amend.
-6. **PBOC history seeding.** The service needs 2003-01 onward for China inputs. Options: crawl the year pages as `pull_pboc.py` did and use BIS x10 for the 73 months (K41; K68 asked to revisit when the connector is built), or load a seed from the frozen publisher inputs. Recommendation: crawl through the same link discovery with `source_chain` flags and the recorded history fixtures; do not retry the dead 2009 to 2014 pages from this phase without an owner go-ahead.
-7. **Band policy.** Approve full-history level bands plus an increments-only step band (the catalog bands cannot be used as is, K56).
-8. **Connector scope.** Confirm NY Fed (primary ON RRP) and BIS as connectors in scope although brief R-D1 names four; this follows K37 and the frozen methodology.
-
-## DECISIONS.md items (conflicts and deviations to record; numbering continues from K95)
-
-1. **Brief vs frozen methodology on sources:** brief R-D1 names FRED, ECB, BOJ, PBOC; the frozen methodology and K37 make NY Fed (ON RRP) primary and BIS (China assets, 73 months) part of the chain; ECB reference rates feed flash and nowcast. The brief wins on scope text, the owner-approved methodology wins on inputs; record both.
-2. **Report vs brief vs lags on Flash (S8):** the report's Flash contains BOJ; recorded lags show BOJ fresh on 3 of 7 first-Monday dates; D-10 stands.
-3. **Report vs brief on Final:** report: Final is the Preliminary date of M+1; brief D7: "one cycle later, then frozen". Same reading; backstop for Final added (A4).
-4. **`inputs_hash` and `asof_date`:** official prints carry the as-of date in the hash (K62), unlike ARCHITECTURE; idempotency by print key.
-5. **Guard edits (8 tests)** and the `pyproject.toml` rename from `gli-phase0-research` to `gli`, runtime dependencies, `uv_build` build backend, `dev` group (K70 precedent).
-6. **D-03 additions** `pydantic` and `tzdata` (already in CONTEXT).
-7. **Bands:** full-history level bands; step band for increments; unit layers; ON RRP cross-check.
-8. **Canary gate** by collection hook, not `addopts`; `tests/fixtures_service` root.
-9. **Stored `kind` vocabulary** (`nowcast`, `flash`, `preliminary`, `final`) versus compute kinds (`official`, `flash`, `nowcast`).
-10. **Backfill:** `kind='final'`, `origin='backfill'`, `vintage_basis` constant string and code (D-07); replay policy with two bounds.
-11. **`NotComputable`** as the only change to the ported core.
-12. **Fallback after K26/K68:** FRED v2 bulk with the Bearer header and Board XML.
-13. **httpx2 parity:** no difference from httpx observed on 25 recorded calls (23 identical, 2 explained); four httpx2 behaviours that matter for the service (URL in messages, INFO log, content-encoding replay, `+` and `[` handling).
+1. **Backfill vintage policy and its label.**
+   - Known: goldens reproduce only under current vintage (`latest`); ALFRED has real US vintages from 2011-07-07 (WALCL, WDTGAL), 1996-12-12 (M2NS) and 2014-03-18 (FX); non-US sources have `known_at` = first fetch.
+   - Unclear: which policy the stored backfill prints use once the key exists (`latest` for goldens, a `us_pit+others_snapshot` policy for the RD-4 wording, FX from first vintage for early 2014).
+   - Recommendation: implement both as named policies recorded in `vintage_policy`/`vintage_basis`; store the `latest` set for the exit test; the planner and owner choose which set the key-time live backfill stores. Do not decide it silently.
+2. **Backfill `asof` and re-runs.** `asof_date` is inside the canonical bytes. Recommend the rule Final date of month M (rule Preliminary date of M+1) for backfill so reruns are deterministic, and `revision = max + 1` when a re-backfill sees different inputs. Needs a planner decision and a DECISIONS row.
+3. **Does a fallback activation set `degraded`?** RI-4 names carried or stale inputs only. Recommend recording `fallback_sources` in `result_json` and per-series rows, not flipping `degraded`. Planner/owner confirmation.
+4. **Keyless FRED behaviour before the owner's key exists.** Recommend `fredgraph.csv` as the key-free current-value route with `vintage_kind='snapshot'`; it sits close to the K30 line ("official free endpoints"), so flag it in the plan for the owner rather than assuming.
+5. **PBOC 2009 to 2014 and the recovered tables.** K68 item 2 keeps BIS x10 and says revisit when the connector is built; adopting recovered tables would be a new data freeze. Owner item; the connector reproduces the frozen chain.
+6. **Minimum refetch interval.** Optional per-source interval (for example 6 hours) to respect K30 once a scheduler polls; not required for the exit test.
+7. **Exit-code contract** (0/1/2/4) and whether `verify` defaults to the whole store: recommended as stated; confirm in the plan.
 
 ## Environment Availability
 
 | Dependency | Required By | Available | Version | Fallback |
 |------------|------------|-----------|---------|----------|
-| uv | lock, env, runs | yes | 0.11.32 | none needed |
-| CPython | all code | yes | 3.13.18 (uv-managed, SQLite 3.53.1); `/usr/bin/python3.12` has SQLite 3.45.1 | 3.14 not present; CI on 3.14 not testable here |
-| SQLite >= 3.51.3 | store | yes (3.53.1 in the uv Python) | 3.53.1 | refuse + override env |
-| git | clones, hooks | yes | 2.43.0 | none |
-| Docker | image (Phase 5) | yes | 29.9.2 | not needed this phase |
-| FRED API key | v1 and live canary | no (`GLI_*` and FRED variables absent) | none | `fredgraph.csv` and `alfredgraph.csv` (key-free) |
-| FRED hosts from the fetch tool | doc reading | no (host does not resolve) | none | earlier recorded docs and the research note |
-| ARM64 host | cross-architecture reproduction | no (x86_64 only) | none | defer to Phase 5 (roadmap note) |
-| Network to data hosts | canary only | allowed hosts per environment, not used this session | n/a | offline fixtures |
+| Python | everything | yes | 3.13.18 (`requires-python >=3.12`) | none needed |
+| SQLite (system via `sqlite3`) | store | yes | 3.53.1 (floor 3.51.3 is Phase 5) | none needed |
+| uv | lock, sync, console script | yes | 0.11.32 | none |
+| pytest | tests | yes (research group) | 9.2.0 | none |
+| `httpx2`, `pandas`, `numpy`, `tzdata` | runtime | yes (in lock) | 2.16.2, 3.1.1, 2.5.5, 2026.6 | none |
+| `pydantic` | models | not yet locked | 2.14.4 resolvable | `uv lock` verified in scratch |
+| PyPI | `uv lock`/`uv sync` | yes via proxy | n/a | none |
+| FRED hosts (`fred.stlouisfed.org`, ALFRED) | live backfill, canary | not reachable from the fetch tool this session; no key anyway | n/a | offline fixtures; owner key later (D-07) |
+| FRED API key | live v1 route | no | n/a | key-free routes; synthetic v1 fixtures |
+| Docker | image (Phase 5) | not used here | n/a | n/a |
 
-**Missing with no fallback:** none for the offline exit test. **Missing with fallback:** FRED key (live v1 spike only), ARM64, Python 3.14.
+**Missing with no fallback:** none for the exit test. **Missing with fallback:** the key (offline proof), FRED docs (assumption A1).
+
+## Validation Architecture
+
+### Test Framework
+| Property | Value |
+|----------|-------|
+| Framework | pytest 9.2.0 |
+| Config file | `pyproject.toml` `[tool.pytest.ini_options]`: `testpaths` and `pythonpath` need `tests/service` and `src` added; the `slow` marker exists; add a `canary` marker |
+| Quick run command | `uv run --offline --group research pytest tests/service -q -m "not slow and not canary"` (once the tree exists) |
+| Full suite command | `uv run --group research pytest -q -m "not slow" && uv run --group research python -I research/phase0/scrub_check.py && uv run --group research python -I research/phase0/scrub_check.py --tokens-only src/gli` (baseline before this phase: 1626 passed, 18 deselected, 100.72 s) |
+
+### Phase Requirements to Test Map
+| Req ID | Behavior | Test Type | Automated Command | File Exists? |
+|--------|----------|-----------|-------------------|-------------|
+| SC1 / RS-1 | `src/gli.core` reproduces hand, synthetic and real tiers and the 8 case files; agrees with `liqindex` and the oracle | unit/integration | `pytest tests/service/test_svc_golden_core.py -x` | Wave 0 |
+| SC1 | Fixtures through connectors into a scratch store, backfill, compare with `real/expected_monthly.csv` | integration | `pytest tests/service/test_svc_golden_store.py -x` | Wave 0 |
+| SC1 | Replayed vintage reproduces a stored print; later revision does not break an old print | integration | `pytest tests/service/test_svc_replay.py -x` | Wave 0 |
+| RS-1 | Corrupted score, observation, payload, trigger, methodology body each fail `gli verify` naming the print or table, non-zero exit | integration | `pytest tests/service/test_svc_verify_corruption.py -x` | Wave 0 |
+| RS-1 | REPLACE, UPDATE, DELETE and duplicate insert blocked; DROP detected by `verify` | unit | `pytest tests/service/test_svc_store_append_only.py -x` | Wave 0 |
+| RD-1 | Each connector parses its recorded fixtures to the golden inputs; each fallback route parses its fixture | unit | `pytest tests/service/test_svc_connectors_equiv.py -x` | Wave 0 |
+| RD-2 | WTREGEN-style x1000, planted TGA/1000 and ON RRP x1000, out-of-band and unit-label mismatch rejected; retries on 429/5xx/timeout with injected sleep; one failing connector does not block the others | unit | `pytest tests/service/test_svc_connector_asserts.py tests/service/test_svc_http_retry.py -x` | Wave 0 |
+| RD-3 | PBOC links from index page, parse by label, unreachable link rejected by allow-list, `gli override` re-enters parse with `origin='manual'` | unit/integration | `pytest tests/service/test_svc_pboc.py -x` | Wave 0 |
+| RD-4 | ALFRED matrix and single-vintage parse to `(date, value, known_at)`; `pit` versus `snapshot`; every backfill print carries `origin` and `vintage_basis`; CLI text states the basis | unit | `pytest tests/service/test_svc_alfred_backfill.py -x` | Wave 0 |
+| RI-3, RI-4 | Nowcast and flash carry, frozen yardstick, `fresh_weight_share`; degraded names carried, partial, stale; published through the store | unit/integration | `pytest tests/service/test_svc_modes_store.py -x` | Wave 0 |
+| RS-2 | Second run adds no observation, raw payload, print or print_series rows; concurrent run refused (two fds and a child process); catch-up after a gap with a fake clock across both DST changes | integration | `pytest tests/service/test_svc_run_idempotent.py tests/service/test_svc_lock.py tests/service/test_svc_planner.py -x` | Wave 0 |
+| RO-3 | Sentinel key never appears in logs, exceptions, `source_fetch` rows, the DB, fixtures or `src/gli`; key from env and from a file | integration | `pytest tests/service/test_svc_secrets.py -x` | Wave 0 |
+| RQ-1 | Default run makes no network call (transport asserts no real socket); canary skipped unless `GLI_CANARY=1` | unit | `pytest tests/service/test_svc_offline_canary.py -x` | Wave 0 |
+| Guard | `src/gli/core` import boundary; no forbidden dollar-index name in `src/gli`; SQLite version assertion | unit | `pytest tests/service/test_svc_guards.py -x` | Wave 0 |
+
+### Sampling Rate
+- **Per task commit:** quick run command above.
+- **Per wave merge:** full suite command.
+- **Phase gate:** full suite green plus the corruption and replay tests shown failing before they are shown passing, before the exit test is marked passed.
+
+### Wave 0 Gaps
+- [ ] `tests/service/conftest.py` (repo root fixture, fake clock, `FixtureTransport` over sidecar URLs, sentinel key fixture) and unique `test_svc_*.py` names
+- [ ] `pyproject.toml` (name `gli`, runtime dependencies, build backend, console script, `testpaths`, `pythonpath`, `canary` marker) and `uv lock`
+- [ ] `src/gli/` skeleton so the first test imports
+- [ ] `tests/fixtures_service/` with README and integrity test (synthetic v1 JSON, 429/5xx/timeout shapes, WTREGEN-style unit switch, planted band violations)
+- [ ] Amendments to the six frozen guards and the Phase 3 DECISIONS lint scope (Pitfall 5), each with a K113+ row
+- [ ] `scrub_check.py` invocations for `src/gli` (`--tokens-only`) and `tests/fixtures_service`; project `build_command` extended to `src`
 
 ## Security Domain
 
-`security_enforcement` is on (`.planning/config.json`: `security_enforcement: true`, `security_asvs_level: 1`, `security_block_on: "high"`).
+`security_enforcement` is on, ASVS level 1 (`.planning/config.json`).
 
 ### Applicable ASVS Categories
 | ASVS Category | Applies | Standard Control |
 |---------------|---------|-----------------|
-| V2/V3/V4 authentication, sessions, access | no (no HTTP surface this phase) | Phase 5 |
-| V5 Input validation | yes | fail-closed parsers (`ValueError` on shape change), pydantic models for stored shapes, parameterised SQL only, size caps, URL allowlist for PBOC link following |
-| V6 Cryptography | limited | `hashlib.sha256` only; no custom crypto |
-| V7 Error handling and logging | yes | single redaction wrapper; no URL in messages; loggers at WARNING |
-| V8 Data protection | yes | key only from environment or mounted file, `Secret` wrapper; none in DB, logs, fixtures, `.planning/` |
-| V12 Files | yes | override file size cap and suffix check, lock file mode, DB path from config |
-| V14 Configuration | yes | explicit SQLite-floor override is logged; no secrets in `pyproject.toml` or lock |
+| V2 Authentication | no (no HTTP surface here); yes for outbound API key handling | `Secret` wrapper, env or mounted file only |
+| V3 Session Management | no | n/a (Phase 5) |
+| V4 Access Control | partial | host allow-list per connector; `override` reads only a named regular file; DB and lock files mode 0600 |
+| V5 Input Validation | yes | fail-closed parsers, size caps on bodies and zip members, band and unit asserts, PBOC `allowed_pbc_url` for every discovered link, parameterised SQL only |
+| V6 Cryptography | yes | `hashlib.sha256` only; no custom crypto |
+| V7 Error handling and logging | yes | redaction filter, no exception text with URLs, loggers at WARNING |
+| V8 Data protection | yes | key never stored; stored URL is the canonical redacted form |
+| V10 Malicious code and supply chain | yes | package legitimacy audit above, lock-diff test |
+| V12 Files and resources | yes | zip handling with member and size limits for the ALFRED and Fed packages; no extraction to disk |
 
-### Known Threat Patterns
+### Known Threat Patterns for this stack
 | Pattern | STRIDE | Standard Mitigation |
 |---------|--------|---------------------|
-| API key in URL leaks via logs, exceptions, stored URL | Information disclosure | redaction wrapper, sentinel test, `url_redacted` column |
-| Fetched page text treated as instructions or followed links | Tampering / Elevation | text is data; follow links only from index/year/listing pages and only under the allowlist (`allowed_pbc_url`) |
-| Oversized or hostile response | Denial of service | size cap, timeouts, bounded retries, per-host spacing |
-| Silent history rewrite in SQLite | Tampering | triggers + recursive_triggers + trigger fingerprint + `gli verify` digests |
-| Unit or scale error accepted as data | Tampering | layered unit/band/step/cross-check assertions (Section 5) |
-| Stale lock or concurrent writers | Denial of service / Tampering | `flock` (kernel-released), `BEGIN IMMEDIATE`, UNIQUE print key |
-| Override file path abuse | Tampering | accept a regular file under a size cap, parse with the same fail-closed parser, store as `origin='manual'` |
+| API key in URL leaking via logs, exceptions, stored fetch records | Information disclosure | central wrapper, redaction, sentinel test, scrub scan |
+| Fetched text treated as instructions (page text, PBOC notes, error bodies) | Tampering | parse as data only; notes stored, never executed; no eval, no template use |
+| SSRF or redirect to an unlisted host from discovered links | Spoofing, tampering | `follow_redirects=False`, per-connector host allow-list, `allowed_pbc_url` |
+| Decompression or zip bomb in `downloaddata` or Fed packages | Denial of service | read members into memory with a size cap, cap response bytes (recorder default 5,000,000) |
+| Silent history rewrite (REPLACE, DROP, direct UPDATE) | Tampering | guard triggers, `verify` schema and recompute checks, single writer |
+| Unit or scale error accepted as data | Tampering | three-part assert, quarantine |
+| Path traversal or oversized file through `gli override` | Tampering | resolve to a regular file, size cap, table label required |
+| SQL injection | Tampering | parameterised queries only; table and column names never from input |
 
 ## Sources
 
-### Primary (HIGH confidence): opened or run this session
-- `BUILD_BRIEF.md`, `docs/GLI-design-report.md`, `docs/DECISIONS.md` (K1 to K94), `docs/SOURCES.md` (sections cited by line), `.planning/{REQUIREMENTS,STATE,ROADMAP}.md`, `.planning/config.json`, `.planning/research/{ARCHITECTURE,PITFALLS}.md`
-- `methodology/gli-v1.0.toml`; `research/phase1/liqindex/*.py`, `research/phase1/liqio/*.py`, `research/phase1/goldens.py`, `research/phase0/{clients,recorder,parse_pboc,scrub_check}.py`, `research/phase0/series_catalog.json`, `research/phase1/pboc_history.py`
-- `tests/golden/gli-v1.0/manifest.json` and the real cases; `tests/oracle/plain_oracle.py`; fixtures under `tests/fixtures/{alfred,fred,ecb,boj,nyfed,bis,pboc,terms}` and `tests/fixtures_history`
-- The guard and lock tests under `research/phase{0,1,2}/tests`
-- Runs in a scratch clone and scratch scripts (session scratchpad): fast suite baseline and after-change, golden/port/differential checks, SQLite store spike, trigger and REPLACE experiment, two-process WAL, flock, httpx2 behaviours, pytest marker precedence and basename collision, `uv lock`, `ruff`, `mypy`, the scrub script on several roots, `gsd-tools query package-legitimacy check`
+### Primary (HIGH confidence, read or run this session)
+- `/home/user/glisy/BUILD_BRIEF.md`, `docs/GLI-design-report.md`, `.planning/REQUIREMENTS.md`, `.planning/ROADMAP.md` (Phase 4), `.planning/STATE.md`, `04-CONTEXT.md`
+- `docs/DECISIONS.md` rows K1 to K112 (K22, K23, K24, K26, K37, K38, K40, K41, K56, K62, K68, K69, K74, K100, K112 read in full)
+- `docs/SOURCES.md` (FRED route, vintage tables, release calendar, findings by source, not-run list)
+- `methodology/gli-v1.0.toml` (lines 28 to 672), `tests/golden/gli-v1.0/manifest.json`, golden case files
+- `research/phase1/liqindex/{pipeline,modes,compare}.py`, `liqio/{loaders,rrp,methodology_file}.py`, `research/phase0/{recorder,clients,scrub_check,parse_pboc}.py`, `research/phase1/pboc_history.py`
+- `tests/fixtures/{alfred,fred,ecb,boj,pboc,nyfed,bis,treasury}`, `tests/fixtures_history/*`, `tests/fixtures/boj/manual_en.pdf` (via pdftotext)
+- Runs in this container: baseline pytest; `httpx2` API, logging and exception checks; SQLite 3.53.1 trigger, REPLACE, DROP, read-only, WAL and flock checks; snapshot-query benchmark; parser-to-golden equivalence; band and ratio analysis; publication-rule versus snapshot print comparison; `scrub_check` on planted code; `uv lock` and `uv sync` in a scratch project; `package-legitimacy check`
 
-### Secondary (MEDIUM)
-- `research/notes/datapoint-routes-research.md` (FRED v1/v2, ALFRED v1 realtime parameters, citing FRED docs not re-read here)
-- `.claude/CLAUDE.md` STACK table (versions, SQLite backports)
+### Secondary (MEDIUM confidence)
+- `.planning/research/ARCHITECTURE.md`, `PITFALLS.md`, `SUMMARY.md`, `STACK.md` (earlier research; where Phase 1 evidence conflicts, evidence wins, noted above)
+- PyPI JSON API for first-upload dates and latest versions of pydantic, tzdata, httpx2, annotated-types, pydantic-core, typing-inspection, uv-build
 
-### Tertiary (LOW)
-- None used as authority; training-knowledge items are in the Assumptions Log.
+### Tertiary (LOW confidence, flagged)
+- FRED v1 realtime-range response shape (A1): documentation memory only; `fred.stlouisfed.org` could not be fetched this session
 
 ## Metadata
 
 **Confidence breakdown:**
-- Standard stack: HIGH, resolved and run in a clone.
-- Port, store, planner design: HIGH for the port and the store round trip (run), MEDIUM for planner edge rules (A4).
-- Connectors: HIGH for recorded shapes, LOW for the FRED v1 route (not observed).
-- Pitfalls: HIGH, most reproduced by run.
+- Standard stack: HIGH, versions read from the lock and a verified `uv lock` probe
+- Architecture and planner: HIGH, rules come from frozen code and recorded calendars; real release days remain Phase 6
+- Store: HIGH, trigger, REPLACE, DROP and WAL behaviour run here on 3.53.1; image SQLite is Phase 5
+- Connectors: HIGH for parsing and fixtures, MEDIUM for fallbacks, LOW for the FRED v1 shape
+- Pitfalls: HIGH for the guard list and key leakage (both run), MEDIUM for ratio-guard tuning
 
-**Research date:** 2026-11-19
-**Valid until:** about 2026-12-19 for the stack and sources (the packages published the day of research moved: pydantic, ruff); the formula and guard findings are stable until the repo changes.
+**Research date:** 2026-11-24
+**Valid until:** 2026-12-24 for repo-derived facts (they change only with commits); the FRED v1 shape stays unverified until the first keyed run.

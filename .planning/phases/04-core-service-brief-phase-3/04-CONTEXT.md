@@ -1,50 +1,45 @@
 # Phase 4: Core service (brief phase 3) - Context
 
-**Gathered:** 2026-11-19
+**Gathered:** 2026-11-24
 **Status:** Ready for planning
-**Mode:** `--auto` (recommended option chosen for each area; every choice is a working reading the owner can reverse at G4, the next gate, or earlier on request)
 
 <domain>
 ## Phase Boundary
 
-A library plus CLI, no HTTP surface yet: four connectors (FRED incl. ALFRED, ECB, BOJ, PBOC) running offline from recorded fixtures; an append-only vintage store (SQLite, WAL); the formula GLI v1.0 implemented once in the service package from `methodology/gli-v1.0.toml`; immutable prints; `gli run` (idempotent, single-run lock, catch-up on boot); `gli verify` (recompute every stored print, non-zero exit naming a mismatch); nowcast and degraded rules; ALFRED backfill with every back-test output stating its vintage basis; secrets from environment or a mounted file only.
+A command-line service (library plus CLI, no HTTP surface) that fetches the four sources (FRED/ALFRED, ECB, BOJ, PBOC), stores append-only vintages with raw payloads, computes and stores immutable prints from the frozen methodology `GLI v1.0`, and can prove every print is re-derivable (`gli verify`). Requirements: RD-1 to RD-4, RI-3, RI-4, RS-1, RS-2, RO-3, RQ-1. Exit test: the golden files reproduce within the stated tolerance, and a replayed vintage reproduces a stored print. Interfaces (REST, MCP, chart, webhook, scheduler, image) belong to Phase 5.
 
-Requirements: RD-1, RD-2, RD-3, RD-4, RI-3, RI-4, RS-1, RS-2, RO-3, RQ-1. No gate: merges to `main` when the exit test passes (K6). Server code is now allowed (G2 and G3 approved). Not in this phase: REST, MCP, chart page, SVG, webhook, scheduler, image (Phase 5).
+Server code is now allowed: G2 approved, G3 approved 2026-11-24 (DECISIONS K112), validation v2 closed with the standing line `The index has not been shown to forecast returns.` in force (D12).
+
 </domain>
 
 <decisions>
 ## Implementation Decisions
 
-### Package, dependencies, tooling
-- **D-01:** New package `src/gli/` (src layout) with `core/` (pure, no I/O: formula, modes, golden-tested), `connectors/`, `store`, `planner`, `runner`, `verify`, `config`, `cli`. The formula is ported once from `research/phase1/liqindex` (behaviour pinned by `tests/golden/gli-v1.0/` and the oracle in `tests/oracle/`); research code stays frozen and is not imported by the service. — **Reversibility:** costly — module layout is referenced by every later phase.
-- **D-02:** HTTP client is `httpx2` 2.16.2 (owner answer, K94). Connectors take an injected client; tests use `httpx2.MockTransport` over the recorded fixtures. Phase 4 records any API difference from httpx on the four sources.
-- **D-03:** Runtime dependencies: `httpx2`, `pandas`, `numpy`, `pydantic`, `tzdata`, stdlib `sqlite3`/`argparse`/`html.parser`/`fcntl`. `pydantic` and `tzdata` are clarifications of the brief's list (data models shared later by REST/MCP; release-date zones), recorded in DECISIONS as a deviation. `fastapi`, `uvicorn` and `mcp` arrive in Phase 5. `scipy`, `statsmodels`, notebooks stay in the research group.
-- **D-04:** `requires-python >= 3.12`; exact pins and `uv.lock` committed; the project becomes an installable package (`[project.scripts] gli`), keeping the research dependency group. A ruff and mypy configuration is added for `src/` and `tests/` (the research tree is excluded; it was never held to ruff, 300 findings).
-- **D-05:** Time and units: all stored timestamps UTC ISO-8601; month keys `YYYY-MM`; release-date arithmetic with `zoneinfo`.
+### History and print links (owner answers, 2026-11-24)
+- **D-01:** Pre-service months (2014 to today) are stored as `kind='final'`, `origin='backfill'` with an explicit `vintage_basis`. They are never presented as live official prints, and no fifth status is introduced (a reading of D7). Every back-test output says it comes from backfill (RD-4). They do not count toward Phase 6's "three Preliminary-to-Final revisions". — **Reversibility:** one-way — the stored schema values and the verify rules depend on it; undoing needs a migration of stored prints.
+- **D-02:** A print links to the observation vintages it used by an observation high-water mark, a `known_at` cutoff and policy, plus a per-series digest table (about 12 rows per print), not one link row per observation (a reading of D9). Replay recomputes from stored observations up to that mark. — **Reversibility:** one-way — the schema and the replay contract rest on it.
+- **D-03:** "Two consecutive official prints" for a regime change (D6) is derived on read from stored prints, not stored on each print. — **Reversibility:** reversible — nothing stored depends on it.
+- **D-04:** Flash is "whatever is complete, remainder carried": it uses every input that has arrived, carries the last growth rate for the rest, reports `fresh_weight_share`, and is flagged `degraded` naming each carried or stale input (S8, RI-3, RI-4). Real BOJ and H.4.1 release lags recorded in Phase 1 (`docs/SOURCES.md`) set the calendar; the planner confirms them.
 
-### Store and prints
-- **D-06:** SQLite in WAL mode, schema from the design report, append-only enforced by triggers that reject UPDATE and DELETE on observation, fetch, print and component tables. Startup refuses a system SQLite below 3.51.3 unless an explicit, logged override is set (the image pin is Phase 5). Raw fetched bodies are stored as bytes with their SHA-256 (D9); FRED keys are never in stored records.
-- **D-07:** History prints (2014 onward) are stored as `kind='final'`, `origin='backfill'` with an explicit `vintage_basis`, never presented as live official prints; no fifth status (research S12). Every back-test output states "US history from ALFRED vintages; other sources start vintages at first fetch" (RD-4).
-- **D-08:** A print stores an observation high-water mark, a `known_at` cutoff and policy, plus a per-series digest table, rather than one link row per observation (S13, reading of D9). `gli verify` replays exactly that set.
-- **D-09:** Regime change (D6, two consecutive official prints) is derived on read, never stored in a print (S: keeps a print a pure function of methodology plus inputs).
-- **D-10:** Flash definition (S8): the Flash uses whatever inputs are complete on its date, carries the last growth rate for the remainder, and reports `fresh_weight_share` and `degraded` with the names of carried or stale inputs; confirmed against the lags recorded in `docs/SOURCES.md`.
-- **D-11:** Nowcast rules per the report and methodology file mode tables: stale inputs carry their last growth rate, the yardstick is frozen at the last official month, the share of weight on fresh data is reported (RI-3); degraded names the input (RI-4).
+### Dependencies and layout
+- **D-05:** Runtime dependencies are `httpx2` (K24, owner choice 2026-11-23), pandas, numpy, `pydantic` and `tzdata`, plus stdlib sqlite3, argparse and `fcntl`. FastAPI, `mcp` and `uvicorn` arrive in Phase 5. `scipy`, `statsmodels`, notebooks and matplotlib stay in the research group and never enter the image. `pyproject.toml` and `uv.lock` change in this phase for the first time since Phase 3 (record in DECISIONS). `requires-python >= 3.12`.
+- **D-06:** The formula is ported once into a new `src/gli` package, driven by `methodology/gli-v1.0.toml` (hash checked on load; a changed file is refused). The frozen research copy `research/phase1/liqindex` and the independent oracle `tests/oracle` stay untouched and act as checks: the goldens must reproduce from `src/gli` and agree with both. K36 (no `src/gli` before G2) is lifted by G2 and G3 approval. — **Reversibility:** costly — the package name and layout are referenced everywhere.
 
-### Connectors
-- **D-12:** One connector per source behind a common interface (fetch, parse, assert units and plausibility band, named fallback). Own backoff helper (exponential with jitter, retry on 429/5xx/timeouts, honour `Retry-After`), no tenacity. A failing connector never blocks the others; the run records per-source status.
-- **D-13:** FRED: v1 API with the key in the URL for the deployed service (K15), ALFRED for vintage backfill, key-free `fredgraph.csv` only as the documented fallback for current values; key from `GLI_FRED_API_KEY` or a mounted file path, never logged. FRED terms stay as accepted (K14, K16, K29).
-- **D-14:** PBOC: links found from the index page, rows matched by English label part, bytes decoded with `gb18030`, BIS backfill where the Balance Sheet table is missing (K-rows in Phase 2 record); a manual-override command lets the owner supply a file when the page changes. Series codes, units and bands come from `research/phase0/series_catalog.json` and `docs/SOURCES.md`, never retyped from memory.
-- **D-15:** China and Japan M2 readings follow the frozen methodology (including the Japan M2 treatment of K40); the owner items K33 and K56 stay open and do not block this phase.
+### FRED key and live data
+- **D-07:** No FRED API key exists. The key is read only from an environment variable or a mounted file (RO-3); it never appears in the repo, logs, stored fetch records or fixtures. ALFRED backfill is built and proven offline from recorded ALFRED fixtures. The owner adds the key to the `glisy` environment (credential form) later, and one live backfill then runs; Phase 4 does not block on it. The opt-in canary is built but not part of the default test run, and runs live only when the owner allows it.
+- **D-08:** Standing data rules carried from owner decisions: use official free endpoints; cache every fetch and never loop over FRED (K30 stance); 2 s politeness per host; comply with each publisher's free-use policy (K29, obligations implemented at G4); fair use assumed (2026-11-23). The recorder's scrub check and allowed-host list govern all network use.
 
-### Run, lock, verify
-- **D-16:** `gli run` is idempotent (second run with unchanged inputs adds nothing), holds a `fcntl.flock` lock file on the data volume (`LOCK_EX|LOCK_NB`), and on boot catches up on missed runs via a planner completeness predicate. Verbs delivered here: `run`, `verify`, `status`, `methodology`, plus the PBOC override; `latest/history/components/explain/recompute` come in Phase 5 with the interfaces unless the planner finds them free by-products of the library.
-- **D-17:** `gli verify` recomputes every stored print from its replay set and exits non-zero naming the print on any mismatch, including a deliberately corrupted test row. Numeric tolerance as stated in the methodology and golden manifest.
+### Process
+- **D-09:** Phase 4 has no gate. When its exit test passes, work stays on `claude/admiring-meitner-yupx2k` and the owner merges to `main` (main has the owner's other changes); nothing is pushed to or merged into main by the agent. Work continues into Phase 5 on the feature branch as instructed.
 
-### Tests
-- **D-18:** Tests run offline from recorded HTTP fixtures (`tests/fixtures/`, `tests/fixtures_history/`); a separate opt-in canary (pytest marker `canary`, off by default) hits live sources. A secret scan covers repo, logs, stored fetch records and fixtures (RO-3). The research tests keep running in the same suite.
+### Settled earlier and carried forward (not reopened)
+- D1 to D12 of the brief (first-party core, Python, one SQLite file in WAL mode, GLI v1.0, four statuses, `synthetic dollar index` naming, append-only storage, single-package `gli`, localhost bind, standing disclaimer line).
+- Fixtures-first offline tests (`httpx2.MockTransport` over `tests/fixtures*`), connectors with named fallbacks, unit and plausibility-band asserts (a x1000 error is rejected), retry with backoff, failure isolation, PBOC links from the index page and parsed by row label, a manual-override command.
+- China M2 / PBOC total assets keep the BIS x10 basis for now (K100); Japan M2 from FRED `MYAGM2JPM189S` (K25); PBOC treated as any API (K28); ICE files stay (K27). SQLite system library at least 3.51.3 for the image (a Phase 5 concern, the store must not rely on a newer API).
 
 ### Claude's Discretion
-- Module and function names below the layout in D-01, table column names beyond the report's schema, log format, the exact name of the PBOC override command, plan count and wave split, and the order of connector plans.
+- Schema column details, table names, migration mechanism, module layout inside `src/gli`, CLI flag details, retry and lock-file specifics, and fixture-to-connector mapping, within the decisions above and the design report's schema principles.
+- Spike choices for ALFRED realtime-range pagination and row shape, the planner's completeness predicate, and the SQLite source decision (research flag: partial).
 
 </decisions>
 
@@ -53,22 +48,28 @@ Requirements: RD-1, RD-2, RD-3, RD-4, RI-3, RI-4, RS-1, RS-2, RO-3, RQ-1. No gat
 
 **Downstream agents MUST read these before planning or implementing.**
 
-### Contract and specification
-- `BUILD_BRIEF.md` — locked decisions, section 7 requirements, section 8 phase 3 exit test, section 9 stop conditions
-- `docs/GLI-design-report.md` — formula, series, calendar, schema, nowcast and degraded rules, interface table
-- `docs/DECISIONS.md` — K1 to K94; especially K6, K10, K14-K16, K24 (K94), K29, K33, K39, K40, K56, K69
-- `methodology/gli-v1.0.toml` — frozen formula and mode tables (SHA-256 829b5693...); never edited
+### Contract and spec
+- `BUILD_BRIEF.md` — locked decisions D1 to D12, requirements, phases, rules of work (sections 5, 7, 8, 10)
+- `docs/GLI-design-report.md` — formula, series, calendar, schema, interfaces
+- `docs/DECISIONS.md` — K1 to K112; especially K6 (Phase 4 no gate), K24 and K100 (httpx2), K25, K27 to K30, K33 to K36, K53, K67 to K69, K100, K112
+- `.planning/ROADMAP.md` (Phase 4 section) and `.planning/REQUIREMENTS.md`
 
-### Evidence and research
-- `docs/SOURCES.md` — per-source findings, lags, units, fallbacks, terms
-- `docs/PROTOTYPE.md`, `docs/VALIDATION.md` — formula behaviour and the disclaimer position (standing line unchanged)
-- `.planning/research/ARCHITECTURE.md`, `SUMMARY.md`, `PITFALLS.md`, `STACK.md` — module boundaries, S8/S12/S13, pitfalls, version choices
-- `research/phase0/series_catalog.json`, `research/phase0/clients.py`, `research/phase0/parse_pboc.py`, `research/phase0/recorder.py` — series codes, working request shapes, PBOC parser, fixture format
+### Research for this phase
+- `.planning/research/ARCHITECTURE.md` — components, status machine, schema, S8, S12, S13
+- `.planning/research/SUMMARY.md`, `STACK.md`, `PITFALLS.md`, `FEATURES.md`
+- `docs/SOURCES.md` — endpoints, units, release lags, terms of use per source
+- `research/phase0/series_catalog.json` — draft series catalog (twelve inputs, bands, lags)
+- `research/phase0/recorder.py`, `research/phase0/clients.py`, `research/phase0/scrub_check.py` — recorder, clients and the secret scan
+- `research/phase1/followup/FINDINGS.md` — Japan M2, PBOC recovered tables, ECB FM, Fed releases
 
-### Formula and goldens
-- `research/phase1/liqindex/` — the prototype pipeline to port once
-- `tests/golden/gli-v1.0/`, `tests/oracle/` — hand, synthetic and real golden tiers and the plain-Python oracle
-- `tests/fixtures/`, `tests/fixtures_history/` — recorded HTTP for offline tests
+### Frozen formula and proof
+- `methodology/gli-v1.0.toml` and `.sha256` — frozen (SHA-256 829b5693...800f8c)
+- `research/phase1/liqindex/` — frozen research implementation; `research/phase1/liqio/methodology_file.py` loader pattern
+- `tests/oracle/` — independent oracle; `tests/golden/gli-v1.0/` — golden tiers (hand, synthetic, real, cases) and manifest
+- `docs/PROTOTYPE.md` — behaviour on real history; `docs/VALIDATION.md` — validation (standing line)
+
+### Fixtures
+- `tests/fixtures/{fred,alfred,ecb,boj,pboc,bis,fed,treasury,nyfed,dbnomics,akshare,foundation,terms,ice}/`, `tests/fixtures_history/{boj2,ecb2,fed2,pboc2}`
 
 </canonical_refs>
 
@@ -76,58 +77,39 @@ Requirements: RD-1, RD-2, RD-3, RD-4, RI-3, RI-4, RS-1, RS-2, RO-3, RQ-1. No gat
 ## Existing Code Insights
 
 ### Reusable Assets
-- `research/phase1/liqindex` (pipeline, stages, modes, compare): the formula to port; goldens already pin it.
-- `research/phase0/parse_pboc.py`, `clients.py`, `recorder.py`: parser and request shapes to re-implement in `src/gli/connectors`.
-- `tests/fixtures*/`: recorded bodies with JSON sidecars; scrub check `research/phase0/scrub_check.py` runs over the whole tree.
+- `research/phase0/recorder.py` (redacting recorder, sidecar SHA-256), `clients.py` (httpx/httpx2 parity clients), `parse_pboc.py`: patterns for connectors and the PBOC row-label parser.
+- `research/phase1/liqindex/` and `liqio/`: formula and methodology-file loader to port; `goldens.py`, `freeze.py` for the golden tolerance and manifest rules.
+- `research/phase0/scrub_check.py`: the secret scan to extend over `src/gli` and stored fetch records.
 
 ### Established Patterns
-- Frozen evidence paths (methodology, protocol, call log) are guarded by tests; never edit them.
-- Every deviation is a DECISIONS row; every number comes from a recorded source.
-- Worktree executors per wave; a post-merge fast suite plus scrub gate.
+- Offline tests from recorded fixtures with sidecar hashes; request budgets and 2 s politeness; hash-pinned frozen files with refuse-on-change loaders; generated docs with no typed numbers; git-ancestry ordering tests for pre-registered files.
+- No `src/` directory exists yet; `pyproject.toml` has `dependencies = []` and a `research` group (`gli-phase0-research` is not the service package).
 
 ### Integration Points
-- `pyproject.toml` is currently `package = false` with an empty runtime dependency list; Phase 4 turns it into the `gli` package and keeps the research group.
-- pytest `testpaths` and `pythonpath` must gain `tests/` and `src`.
+- New `src/gli` package, `pyproject.toml` runtime dependencies and a `gli` console script; tests under a new `tests/` area using the same fixtures; `docs/DECISIONS.md` rows from K113.
+
 </code_context>
 
 <specifics>
 ## Specific Ideas
 
-- Exit test is literal: goldens reproduce within tolerance, and a replayed vintage reproduces a stored print.
-- A x1000 unit error must be rejected by a connector test.
+- Every stored print and every back-test output states its origin (live, or backfill) and its vintage basis.
+- The `gli verify` exit is non-zero and names the print on any mismatch, and must be shown failing on a deliberately corrupted print.
+- No specific UI: library plus CLI only.
+
 </specifics>
 
 <deferred>
 ## Deferred Ideas
 
-- REST, MCP, CLI read verbs, chart page, SVG, webhook, scheduler, image, multi-arch check (Phase 5).
-- Owner items still open: K27, K30, K33, K56, K35, K16, the v1.1 band candidate.
-- Break or seasonal adjustment, revision statistics, release calendar (v2).
+- Band-trigger (empirical percentile bands) as a v1.1 candidate: parked until after the parallel run (K100).
+- Opt-in live canary runs and the one-time live ALFRED backfill: wait for the FRED key.
+- Cross-architecture (ARM64) reproduction: tested when an ARM64 environment exists; may complete in Phase 5.
+- Deployment host (G4), K29 release obligations (G4), PBOC 2011 to 2014 pages, ECB equity-index history length, akshare host decision, China M2 single-source review.
+
 </deferred>
 
 ---
 
-*Phase: 04-core-service-brief-phase-3*
-*Context gathered: 2026-11-19*
-
-<addendum>
-## Addendum after phase research (2026-11-19)
-
-The researcher (04-RESEARCH.md) raised eight questions and thirteen DECISIONS items. All were resolved with the recommended option under the owner's gates-only autonomy (K7); none touches a locked decision. Each is a working reading, listed for the owner at G4 and reversible before then.
-
-- **D-19 ALFRED backfill (RD-4):** implement the verified key-free `alfredgraph.csv` route (one series and one vintage per request, resumable) and the interface for the v1 realtime-range route. The exit test runs offline from recorded vintages. The live backfill run (about 1,377 requests) is NOT part of this phase; it is scheduled before deployment behind an owner action, because K30 (the FRED no-scraping line) is still open. No live backfill is run here.
-- **D-20 Vintage policy:** all nine US FRED series are backfilled from vintages (strict reading of RD-4), resumable. Replay policy for backfill prints has two bounds (research Section 1).
-- **D-21 Package legitimacy:** an automated lock-diff test (K48 precedent) replaces a human checkpoint; the seam's SUS verdicts are recency and missing download data, not name-squatting.
-- **D-22 Guard edits:** one scaffold plan edits the eight frozen guard tests the research lists (four `src/gli` guards, three lock-diff tests, one runtime-dependency test) with the minimal change for each, and one DECISIONS row (K70 precedent). `pyproject.toml` is renamed from `gli-phase0-research` to `gli`; the research dependency group stays exactly eleven pins; `ruff` and `mypy` go in a separate `dev` group.
-- **D-23 Catch-up rules (assumption A4 recorded):** missed nowcasts are never back-filled, at most one late nowcast per ISO week with its true as-of date; a late Flash is allowed only while Preliminary(M) is absent; the Final backstop is the first Monday of M+3.
-- **D-24 PBOC history seeding:** crawl through the same link discovery with `source_chain` flags and BIS x10 for the 73 months (K41). The dead 2009 to 2014 year pages are not retried from this phase without an owner go-ahead (K68 item 2).
-- **D-25 Bands (K56):** full-history level bands plus an increments-only step band, unit metadata checks, and an ON RRP cross-check against FRED `RRPONTSYD`; the catalog bands are not applied to a history load as they stand.
-- **D-26 Connector scope:** NY Fed (primary ON RRP, K37), BIS (China assets) and ECB reference rates (Flash and nowcast) are in scope alongside the brief's four connectors. The brief wins on the scope text, the owner-approved frozen methodology wins on inputs; both recorded.
-- **D-27 Idempotency:** by print key, not inputs hash: `UNIQUE(print_key)` over `(kind, ref_period, revision)` plus the ISO week for nowcasts. Official prints keep `asof_date` in the hash (K62).
-- **D-28 Test harness:** the canary is gated by a collection hook, not `addopts`; new fixtures live in `tests/fixtures_service/`; service test files use a `test_svc_` prefix; no directory named `gli` under `tests/`.
-- **D-29 Store safety:** `PRAGMA recursive_triggers=ON` so `INSERT OR REPLACE` cannot bypass the append-only triggers; `gli verify` also checks trigger presence and per-series digests.
-- **D-30 Secret hygiene:** all HTTP goes through a redacting wrapper; URLs carrying a key never appear in messages or logs (httpx2 puts the full URL in `raise_for_status`, `ConnectError.request` and its INFO log line).
-- **D-31 Core port:** the ported core differs from the research code only by a `NotComputable` signal; stored `kind` names are `nowcast`, `flash`, `preliminary`, `final`, mapped from the compute kinds; the backfill basis is one constant string with a code.
-- **D-32 Fallbacks after K26/K68:** FRED v2 bulk with the Bearer header and the Board XML are the named fallbacks; httpx2 shows no difference from httpx on 25 recorded calls (23 identical, 2 explained); the service records the four httpx2 behaviours that matter.
-
-</addendum>
+*Phase: 4-Core service (brief phase 3)*
+*Context gathered: 2026-11-24*

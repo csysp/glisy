@@ -1,220 +1,375 @@
-"""The common connector interface and named fallback chains (D-12).
+"""The connector contract, request helpers and the plausibility checks (RD-1, RD-2).
 
-A `Reader` fetches one series from one source and returns a `Batch`. A `SourceChain`
-holds a primary reader and named fallbacks, tries them in order and records every
-attempt, so a source that fails never blocks the others and a fallback activation is
-a recorded event. Error text carries only a series id, a layer and a message written
-here or in a connector; the text of a library error is never passed on (D-30).
+Every source plugs into one contract (:class:`Connector`): it names itself, lists the hosts
+it may call and its routes, builds requests, fetches, and parses a stored payload into
+observations. Connectors are loaded by name from the fixed list in ``gli.connectors``.
 
-This module imports nothing from `gli.plausibility`, `gli.store` or any connector:
-unit and band checks reach a chain as the `validate` callable.
+Plausibility (RD-2) has four parts, all driven by the series catalog entry:
+
+1. a unit label check, where the payload carries a label;
+2. a static band, computed from the golden history by a recorded rule;
+3. a ratio guard: a new value must be within ``RATIO_FACTOR`` of the median of the last N
+   accepted values (a static band alone misses TGA divided by 1000 and ON RRP times 1000);
+4. a vintage unit-switch guard: a revised value for a stored date must not differ from the
+   stored one by a factor near ``UNIT_SWITCH_FACTOR`` (the recorded WTREGEN switch, K23).
+
+Fetched text is data, not instructions: nothing here evaluates it, and no error text carries
+a secret (secrets are revealed only inside :func:`perform`).
 """
 
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable, Sequence
+import math
+import re
+import statistics
+from collections import deque
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Protocol, overload
+from typing import Any, Protocol, runtime_checkable
 
-import httpx2
+RATIO_FACTOR = 100.0
+UNIT_SWITCH_FACTOR = 1000.0
+UNIT_SWITCH_TOLERANCE = 0.05  # in log10 units
+RATIO_MIN_WINDOW = 3
+PURPOSES = ("run", "backfill", "canary")
+ROLES = ("primary", "fallback", "manual", "history")
+VINTAGE_KINDS = ("snapshot", "pit")
 
-from gli.config import Secret
 
-ORIGINS = frozenset({"live", "manual", "fixture"})
-VINTAGE_KINDS = frozenset({"pit", "snapshot"})
-
-
-@dataclass(frozen=True)
-class Observation:
-    """One published value. `value_text` is the value exactly as the source printed it."""
-
-    series_id: str
-    obs_date: dt.date
-    value_text: str
-    value: float
-    flags: tuple[str, ...] = ()
+# ---------------------------------------------------------------------------
+# Records
+# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
-class Batch:
-    """What one reader got from one source: observations plus the payload they came from.
+class Request:
+    """One outbound request. ``params`` and ``headers`` may hold ``Secret`` values.
 
-    `body` is stored as the raw payload by the caller; `url_redacted` never holds a key.
+    A secret is anything with a ``reveal()`` method; it is revealed only inside
+    :func:`perform`, never stored on the record, and the record's ``repr`` hides both
+    mappings.
     """
 
-    series_id: str
-    unit: str
-    observations: tuple[Observation, ...]
-    body: bytes = field(repr=False)
-    content_type: str
+    source_key: str
+    route: str
+    url: str
+    params: Mapping[str, Any] | None = field(default=None, repr=False)
+    headers: Mapping[str, Any] | None = field(default=None, repr=False)
+
+
+@dataclass(frozen=True)
+class Payload:
+    """One fetched response as stored: the decoded body and where it came from."""
+
+    connector: str
+    connector_version: str
+    source_key: str
+    route: str
     url_redacted: str
+    status: int
+    content_type: str
+    body: bytes = field(repr=False)
     fetched_at: str
-    source: str
     origin: str = "live"
+
+
+@dataclass(frozen=True)
+class Obs:
+    """One parsed observation. ``value`` is None for a withdrawn value."""
+
+    series_id: str
+    obs_date: str
+    value: float | None
+    source_key: str
+    role: str = "primary"
+    flag: str | None = None
+    known_at: str | None = None
     vintage_kind: str = "snapshot"
 
-    def __post_init__(self) -> None:
-        if self.origin not in ORIGINS:
-            raise ValueError(f"unknown origin {self.origin!r}")
-        if self.vintage_kind not in VINTAGE_KINDS:
-            raise ValueError(f"unknown vintage_kind {self.vintage_kind!r}")
 
+@dataclass(frozen=True)
+class ParseResult:
+    """What ``parse`` returns: the observations, the unit labels seen, discovered links."""
 
-class ConnectorError(Exception):
-    """A connector failure: which series, which layer, and a short message.
-
-    Two call forms: ``ParseError("what was wrong", series_id="us_tga")`` and the
-    three-argument ``ConnectorError(series_id, layer, message)``. The layer defaults
-    to the class's `default_layer`. Never pass library error text as the message.
-    """
-
-    default_layer = "connector"
-    series_id: str
-    layer: str
-    detail: str
-
-    @overload
-    def __init__(self, message: str, /, *, series_id: str = "", layer: str | None = None) -> None: ...
-
-    @overload
-    def __init__(self, series_id: str, layer: str, message: str, /) -> None: ...
-
-    def __init__(
-        self, *args: str, series_id: str = "", layer: str | None = None
-    ) -> None:
-        if len(args) == 3:
-            series_id, layer, detail = args
-        elif len(args) == 1:
-            detail = args[0]
-        else:
-            raise TypeError("expected (message) or (series_id, layer, message)")
-        self.series_id = series_id
-        self.layer = layer or self.default_layer
-        self.detail = detail
-        prefix = f"{series_id}: " if series_id else ""
-        super().__init__(f"{prefix}{self.layer}: {detail}")
-
-
-class ParseError(ConnectorError):
-    """The body is not the shape the parser knows (fail closed)."""
-
-    default_layer = "parse"
-
-
-class UnitError(ConnectorError):
-    """The source's unit or scale is not the one the methodology assumes."""
-
-    default_layer = "unit"
-
-
-class BandError(ConnectorError):
-    """A value is outside its plausibility band (levels: `level`, increments: `step`)."""
-
-    default_layer = "level"
-
-
-class SourceUnavailable(ConnectorError):
-    """The source did not give usable data (status, missing key, no new vintage)."""
-
-    default_layer = "source"
-
-
-class Reader(Protocol):
-    """One series from one source. `since` is the first date wanted (None: full history)."""
-
-    name: str
-    series_id: str
-
-    def fetch(
-        self,
-        client: httpx2.Client,
-        *,
-        since: dt.date | None,
-        now: dt.datetime,
-        secret: Secret | None,
-    ) -> Batch: ...
-
-
-Validate = Callable[[Batch], None]
+    observations: Sequence[Obs]
+    unit_labels: Mapping[str, str] = field(default_factory=dict)
+    links: Sequence[str] = ()
 
 
 @dataclass(frozen=True)
-class ChainResult:
-    """The batch that passed, the reader that produced it and every attempt made."""
+class RouteInfo:
+    """One route of a connector. A disabled route carries the reason it is off."""
 
-    batch: Batch
-    used: str
-    attempts: tuple[tuple[str, str], ...]
+    route: str
+    role: str
+    enabled: bool
+    reason: str = ""
+    fixtures: tuple[str, ...] = ()
+    series: tuple[str, ...] = ()
 
-    @property
-    def fell_back(self) -> bool:
-        """True when a reader other than the first produced the batch."""
-        return bool(self.attempts) and self.attempts[0][0] != self.used
-
-
-class ChainFailed(Exception):
-    """Every reader of a chain failed. The message lists reader names and error class names only."""
-
-    def __init__(self, series_id: str, attempts: Sequence[tuple[str, str]]) -> None:
-        self.series_id = series_id
-        self.attempts = tuple(attempts)
-        listing = ", ".join(f"{name}={outcome}" for name, outcome in self.attempts)
-        super().__init__(f"{series_id}: every reader failed: {listing}")
+    def __post_init__(self) -> None:
+        if self.role not in ROLES:
+            raise ValueError(f"route {self.route!r}: unknown role {self.role!r}")
+        if not self.enabled and not self.reason:
+            raise ValueError(f"route {self.route!r}: a disabled route needs a reason")
 
 
-class SourceChain:
-    """A primary reader, ordered named fallbacks and an optional validation step.
+@dataclass(frozen=True)
+class FetchContext:
+    """What a connector may know about this fetch. ``settings`` is the service settings."""
 
-    `validate(batch)` raises to reject (for example `BandError` or `UnitError`); a
-    rejection counts as a failure of that reader and moves on to the next one.
-    Outcomes are ``"ok"``, ``"error:<ClassName>"`` (the reader raised) or
-    ``"rejected:<ClassName>"`` (validation raised).
+    now: dt.datetime
+    settings: Any
+    purpose: str = "run"
+
+    def __post_init__(self) -> None:
+        if self.purpose not in PURPOSES:
+            raise ValueError(f"unknown fetch purpose {self.purpose!r}")
+
+
+@dataclass(frozen=True)
+class Skipped:
+    """Returned by ``fetch`` when a connector may not run (for example FRED with no key)."""
+
+    connector: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class FetchFailure:
+    """A failed request: the code and the redacted URL, never the exception text."""
+
+    source_key: str
+    route: str
+    code: str
+    url_redacted: str
+
+
+class ParseError(ValueError):
+    """A payload that cannot be read as data. ``code`` becomes the stored failure code.
+
+    Codes used by connectors: ``parse`` (default), ``not_found``, ``bad_request``,
+    ``missing``, ``no_vintage``.
     """
 
-    def __init__(
-        self,
-        series_id: str,
-        primary: Reader,
-        fallbacks: Sequence[Reader] = (),
-        validate: Validate | None = None,
-    ) -> None:
-        readers = (primary, *fallbacks)
-        for reader in readers:
-            if reader.series_id != series_id:
-                raise ValueError(f"reader {reader.name!r} serves {reader.series_id!r}, not {series_id!r}")
-        names = [reader.name for reader in readers]
-        if len(set(names)) != len(names):
-            raise ValueError(f"{series_id}: reader names must be unique: {names}")
-        self.series_id = series_id
-        self.readers: tuple[Reader, ...] = readers
-        self.validate = validate
+    def __init__(self, message: str = "", *, code: str = "parse") -> None:
+        super().__init__(message)
+        self.code = code
 
-    @property
-    def names(self) -> tuple[str, ...]:
-        return tuple(reader.name for reader in self.readers)
 
-    def fetch_with_fallback(
-        self,
-        client: httpx2.Client,
-        *,
-        since: dt.date | None,
-        now: dt.datetime,
-        secret: Secret | None,
-    ) -> ChainResult:
-        attempts: list[tuple[str, str]] = []
-        for reader in self.readers:
-            try:
-                batch = reader.fetch(client, since=since, now=now, secret=secret)
-            except Exception as exc:  # noqa: BLE001 - isolation: any failure moves to the next reader
-                attempts.append((reader.name, f"error:{type(exc).__name__}"))
-                continue
-            if self.validate is not None:
-                try:
-                    self.validate(batch)
-                except Exception as exc:  # noqa: BLE001 - a rejection is a failure of this reader
-                    attempts.append((reader.name, f"rejected:{type(exc).__name__}"))
-                    continue
-            attempts.append((reader.name, "ok"))
-            return ChainResult(batch=batch, used=reader.name, attempts=tuple(attempts))
-        raise ChainFailed(self.series_id, attempts) from None
+@runtime_checkable
+class Connector(Protocol):
+    """The contract every connector module exposes as its module-level ``CONNECTOR``."""
+
+    name: str
+    version: str
+    allowed_hosts: frozenset[str]
+    routes: Sequence[RouteInfo]
+
+    def requests(self, ctx: FetchContext) -> Sequence[Request]: ...
+
+    def fallback_requests(self, ctx: FetchContext, series_ids: Sequence[str]) -> Sequence[Request]:
+        """Requests this connector makes when it serves as a named fallback for these series.
+
+        Empty for connectors that are never a fallback.
+        """
+        ...
+
+    def fetch(self, client: Any, ctx: FetchContext) -> Sequence[Payload | FetchFailure | Skipped]: ...
+
+    def parse(self, payload: Payload) -> ParseResult: ...
+
+    def source_key_for(self, url: str) -> str: ...
+
+
+# ---------------------------------------------------------------------------
+# Making requests
+# ---------------------------------------------------------------------------
+
+
+def utc_text(now: dt.datetime | str) -> str:
+    """``YYYY-MM-DDTHH:MM:SSZ`` for an aware datetime; a string passes through unchanged."""
+    if isinstance(now, str):
+        return now
+    if now.tzinfo is None:
+        raise ValueError("fetch time must be timezone aware")
+    return now.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _reveal(mapping: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    if mapping is None:
+        return None
+    out: dict[str, Any] = {}
+    for key, value in mapping.items():
+        reveal = getattr(value, "reveal", None)
+        out[key] = reveal() if callable(reveal) else value
+    return out
+
+
+def perform(client: Any, request: Request, *, connector: Any, now: dt.datetime | str, origin: str = "live") -> Payload:
+    """Send one request through ``client.get`` and return the stored shape of the response.
+
+    Secret values are revealed here and nowhere else. The payload carries the redacted URL
+    the client reports (``Response.url_redacted``), never the request mappings.
+    """
+    response = client.get(request.url, params=_reveal(request.params), headers=_reveal(request.headers))
+    return Payload(
+        connector=connector.name,
+        connector_version=connector.version,
+        source_key=request.source_key,
+        route=request.route,
+        url_redacted=response.url_redacted,
+        status=response.status,
+        content_type=response.content_type,
+        body=response.body,
+        fetched_at=utc_text(now),
+        origin=origin,
+    )
+
+
+def _is_fetch_failed(exc: BaseException) -> bool:
+    """The polite client's ``FetchFailed`` (carries ``code`` and ``url_redacted``), by shape."""
+    return (
+        type(exc).__name__ == "FetchFailed"
+        and isinstance(getattr(exc, "code", None), str)
+        and isinstance(getattr(exc, "url_redacted", None), str)
+    )
+
+
+def fetch_requests(connector: Any, client: Any, ctx: FetchContext) -> list[Payload | FetchFailure]:
+    """Perform every request of ``connector.requests(ctx)``; a failed request is recorded.
+
+    A ``FetchFailed`` from the client becomes a :class:`FetchFailure` (code and redacted URL
+    only, the exception text is dropped); any other exception is a fault and propagates.
+    """
+    out: list[Payload | FetchFailure] = []
+    for request in connector.requests(ctx):
+        try:
+            out.append(perform(client, request, connector=connector, now=ctx.now))
+        except Exception as exc:
+            if not _is_fetch_failed(exc):
+                raise
+            out.append(FetchFailure(request.source_key, request.route, exc.code, exc.url_redacted))  # type: ignore[attr-defined]
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Plausibility
+# ---------------------------------------------------------------------------
+
+_SPACES = re.compile(r"\s+")
+_AFTER_COLON = re.compile(r":\s+")
+
+
+def normalise_label(text: str) -> str:
+    """Collapse whitespace and NBSP, drop spaces after a colon, casefold.
+
+    ``"Unit:100 Million\\r\\n  Yuan"`` and ``"Unit: 100 Million Yuan"`` (the two PBOC spellings)
+    normalise to the same text up to the colon spacing, which is removed.
+    """
+    flat = _SPACES.sub(" ", text.replace("\xa0", " ")).strip()
+    return _AFTER_COLON.sub(":", flat).casefold()
+
+
+def check_unit(expected_labels: Sequence[str], seen: str | None) -> str | None:
+    """None when the label is acceptable, else a short reason.
+
+    A payload that carries no label (``seen`` is None or empty) is not a failure, and a
+    route with no recorded expectation (``expected_labels`` empty) checks nothing.
+    """
+    if seen is None or not seen.strip() or not expected_labels:
+        return None
+    wanted = {normalise_label(label) for label in expected_labels}
+    if normalise_label(seen) in wanted:
+        return None
+    return f"unit label {normalise_label(seen)[:60]!r} not among the expected labels"
+
+
+def check_band(value: float, band: tuple[float, float], zero_allowed: bool) -> bool:
+    """True when ``value`` is finite and inside ``band``; an exact zero passes when allowed."""
+    if value is None or not math.isfinite(value):
+        return False
+    if value == 0.0 and zero_allowed:
+        return True
+    lo, hi = band
+    return lo <= value <= hi
+
+
+def is_unit_switch(previous: float, new: float) -> bool:
+    """True when ``new`` differs from ``previous`` by about ``UNIT_SWITCH_FACTOR`` (either way)."""
+    if previous is None or new is None or previous <= 0.0 or new <= 0.0:
+        return False
+    if not (math.isfinite(previous) and math.isfinite(new)):
+        return False
+    gap = abs(math.log10(new / previous))
+    return abs(gap - math.log10(UNIT_SWITCH_FACTOR)) <= UNIT_SWITCH_TOLERANCE
+
+
+def _row(row: Any) -> tuple[str, float | None]:
+    if hasattr(row, "obs_date"):
+        return row.obs_date, row.value
+    date, value = row
+    return date, value
+
+
+def _floats(values: Sequence[Any] | None) -> list[float]:
+    out: list[float] = []
+    for item in values or ():
+        value = item[1] if isinstance(item, (tuple, list)) else getattr(item, "value", item)
+        if value is not None:
+            out.append(float(value))
+    return out
+
+
+def check_series(
+    entry: Any,
+    new_rows: Sequence[Any],
+    stored_recent: Sequence[Any] | None,
+    previous_by_date: Mapping[str, float] | None,
+    *,
+    connector: str | None = None,
+    route: str | None = None,
+    unit_seen: str | None = None,
+) -> list[str]:
+    """Problem codes for the new rows of one series; an empty list means plausible.
+
+    ``new_rows`` are :class:`Obs` or ``(date, value)`` pairs; they are walked in date order
+    with a rolling window of the last ``entry.ratio_window`` accepted values, seeded with
+    ``stored_recent`` (oldest first). A row that fails any check is not added to the window.
+    Codes: ``unit:<series>``, ``band:<series>:<date>``, ``ratio:<series>:<date>``,
+    ``unit_switch:<series>:<date>``. The ratio check is skipped when the window median is 0
+    or the window holds fewer than ``RATIO_MIN_WINDOW`` values. When ``entry.ratio_scope`` is
+    ``"latest"`` only the newest row is ratio-checked (a series whose legitimate dynamic
+    range exceeds ``RATIO_FACTOR``, see the catalog note); earlier rows still join the window.
+    """
+    series = entry.series_id
+    problems: list[str] = []
+    if unit_seen is not None:
+        labels = entry.labels_for(connector, route) if connector else ()
+        if check_unit(labels, unit_seen) is not None:
+            problems.append(f"unit:{series}")
+    rows = sorted((_row(r) for r in new_rows), key=lambda r: r[0])
+    window: deque[float] = deque(_floats(stored_recent)[-entry.ratio_window :], maxlen=entry.ratio_window)
+    previous = previous_by_date or {}
+    last_index = len(rows) - 1
+    for index, (date, value) in enumerate(rows):
+        if value is None:
+            continue
+        accepted = True
+        if not check_band(value, entry.band, entry.zero_allowed):
+            problems.append(f"band:{series}:{date}")
+            accepted = False
+        prior = previous.get(date)
+        if prior is not None and is_unit_switch(prior, value):
+            problems.append(f"unit_switch:{series}:{date}")
+            accepted = False
+        ratio_applies = entry.ratio_scope == "all" or index == last_index
+        if ratio_applies and len(window) >= RATIO_MIN_WINDOW and value > 0.0:
+            median = statistics.median(window)
+            if median > 0.0 and max(value / median, median / value) > RATIO_FACTOR:
+                problems.append(f"ratio:{series}:{date}")
+                accepted = False
+        if accepted:
+            window.append(value)
+    return problems

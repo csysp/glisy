@@ -178,6 +178,151 @@ def test_every_results_file_carries_the_protocol_digest_and_the_freeze_digest(re
         assert result_digest_problems(results, _stored_digest(real_repo), freeze_digest) == []
 
 
+# ---- version 2 (owner removed Bitcoin, 2026-11-23): its own order, the amendment, and v1 left intact ------------
+
+V2_PROTOCOL = "research/phase2/v2/protocol.toml"
+V2_PROTOCOL_HASH = "research/phase2/v2/protocol.toml.sha256"
+V2_INPUTS_ROOT = "research/phase2/v2/inputs"
+V2_FREEZE = "research/phase2/v2/inputs/returns_freeze.json"
+V2_GUARDED_ROOTS = ("research/phase2/v2/notebooks", "research/phase2/v2/results")
+V2_RESULTS_DIR = "research/phase2/v2/results"
+V2_NOTEBOOKS_DIR = "research/phase2/v2/notebooks"
+VALIDATION_DOC = "docs/VALIDATION.md"
+V1_RUN_COMMIT = "d91326f9033741be490b4ae62f5692987646d0f5"  # v1 complete; named in the v2 [amendment]
+V1_DOC_COMMIT = "620d3618a5011448fbdffeebf9a68f1571e16cff"  # last commit that wrote docs/VALIDATION.md from v1 results
+V1_DOC_COPY = "research/phase2/v1_superseded/VALIDATION.md"
+V1_PATHS = (
+    PROTOCOL,
+    PROTOCOL_HASH,
+    INPUTS_ROOT,
+    NOTEBOOKS_DIR,
+    RESULTS_DIR,
+)
+
+
+def commits_touching_other_paths(repo: Path, registered_path: str, allowed) -> list[str]:
+    """Violations of "every non-merge commit that touches ``registered_path`` touches only ``allowed``"."""
+    violations = []
+    for commit in _git(repo, "log", "--no-merges", "--format=%H", "--", registered_path).stdout.split():
+        names = _git(repo, "show", "--name-only", "--format=", commit).stdout.split()
+        extra = sorted(set(names) - set(allowed))
+        if extra:
+            violations.append(f"{commit[:10]} touches {registered_path} and also {', '.join(extra)}")
+    return violations
+
+
+def first_add(repo: Path, path: str) -> str | None:
+    added = _git(repo, "log", "--diff-filter=A", "--format=%H", "--", path).stdout.split()
+    return added[-1] if added else None
+
+
+def _is_strict_ancestor(repo: Path, older: str, newer: str) -> bool:
+    if older == newer:
+        return False
+    result = _git(repo, "merge-base", "--is-ancestor", older, newer, check=False)
+    if result.returncode not in (0, 1):
+        raise RuntimeError(f"git merge-base failed: {result.stderr.strip()}")
+    return result.returncode == 0
+
+
+def later_changes_descend(repo: Path, path: str, boundary: str, required: str | None) -> list[str]:
+    """Violations of "every commit touching ``path`` that is not an ancestor of ``boundary`` (or ``boundary``
+    itself) is a strict descendant of ``required``" (``required`` None: every such commit is a violation)."""
+    violations = []
+    for commit in _git(repo, "log", "--format=%H", "--", path).stdout.split():
+        if commit == boundary or _is_strict_ancestor(repo, commit, boundary):
+            continue
+        if required is None or not _is_strict_ancestor(repo, required, commit):
+            violations.append(f"{path}: changed in {commit[:10]}, which does not descend from the version 2 freeze")
+    return violations
+
+
+def descends_from_all(repo: Path, paths, commit: str) -> list[str]:
+    """Violations of "every commit touching any of ``paths`` is a strict ancestor of ``commit``"."""
+    violations = []
+    for touched in _git(repo, "log", "--format=%H", "--", *paths).stdout.split():
+        if not _is_strict_ancestor(repo, touched, commit):
+            violations.append(f"{touched[:10]} touches a version 1 path but is not an ancestor of {commit[:10]}")
+    return violations
+
+
+def _v2_first(repo: Path) -> str:
+    first = first_add(repo, V2_PROTOCOL)
+    assert first, "the version 2 protocol has no adding commit"
+    return first
+
+
+def test_v2_the_protocol_has_a_commit_and_its_hash_matches(real_repo):
+    commits = _git(real_repo, "log", "--format=%H", "--", V2_PROTOCOL).stdout.split()
+    assert commits, "the version 2 protocol has no commit in git history"
+    stored = (real_repo / V2_PROTOCOL_HASH).read_text(encoding="ascii").split()[0]
+    assert stored == hashlib.sha256((real_repo / V2_PROTOCOL).read_bytes()).hexdigest()
+
+
+def test_v2_the_protocol_was_committed_alone(real_repo):
+    assert commits_touching_other_paths(real_repo, V2_PROTOCOL, (V2_PROTOCOL, V2_PROTOCOL_HASH)) == []
+    assert commits_touching_other_paths(real_repo, V2_PROTOCOL_HASH, (V2_PROTOCOL, V2_PROTOCOL_HASH)) == []
+
+
+def test_v2_the_protocol_precedes_its_freeze_notebooks_and_results(real_repo):
+    assert protocol_precedes(real_repo, V2_PROTOCOL, V2_GUARDED_ROOTS + (V2_INPUTS_ROOT,)) == []
+
+
+def test_v2_the_freeze_precedes_every_v2_notebook_and_result(real_repo):
+    assert protocol_precedes(real_repo, V2_FREEZE, V2_GUARDED_ROOTS) == []
+
+
+def test_v2_the_document_is_regenerated_only_after_the_v2_freeze(real_repo):
+    freeze = first_add(real_repo, V2_FREEZE)
+    assert later_changes_descend(real_repo, VALIDATION_DOC, _v2_first(real_repo), freeze) == []
+
+
+def test_v2_the_protocol_was_committed_after_the_whole_v1_run(real_repo):
+    """v1 protocol < v1 freeze < v1 results (tests above); then the v2 protocol, after every v1 commit."""
+    first = _v2_first(real_repo)
+    assert _is_strict_ancestor(real_repo, V1_RUN_COMMIT, first)
+    assert descends_from_all(real_repo, V1_PATHS, first) == []
+    assert _is_strict_ancestor(real_repo, V1_DOC_COMMIT, first)
+
+
+def test_v2_the_amendment_record_names_the_reason_and_the_superseded_version(real_repo):
+    import tomllib
+
+    protocol = tomllib.loads((real_repo / V2_PROTOCOL).read_text(encoding="utf-8"))
+    assert protocol["meta"]["version"] == 2 and protocol["meta"]["supersedes"] == PROTOCOL
+    amendment = protocol["amendment"]
+    assert amendment["supersedes_sha256"] == _stored_digest(real_repo)
+    assert "2026-11-23" in amendment["owner_instruction"] and "Bitcoin" in amendment["owner_instruction"]
+    assert "family-wise correction" in amendment["reason"]
+    assert V1_RUN_COMMIT in amendment["supersedes_run"]
+    assert "no version 1 result informed" in amendment["independence"]
+
+
+def test_v1_files_are_unchanged_since_the_v1_run(real_repo):
+    """No version 1 protocol, freeze, notebook or result changed after the run; the v1 document is kept byte for byte."""
+    diff = _git(real_repo, "diff", "--name-only", V1_RUN_COMMIT, "HEAD", "--", *V1_PATHS).stdout.split()
+    assert diff == [], f"version 1 files changed after the run: {diff}"
+    original = _git(real_repo, "show", f"{V1_DOC_COMMIT}:{VALIDATION_DOC}").stdout
+    assert (real_repo / V1_DOC_COPY).read_text(encoding="utf-8") == original
+    assert (real_repo / "research/phase2/v1_superseded/README.md").is_file()
+
+
+def test_v2_the_first_code_cell_of_every_v2_notebook_prints_the_v2_digest(real_repo):
+    digest = (real_repo / V2_PROTOCOL_HASH).read_text(encoding="ascii").split()[0]
+    for path in sorted((real_repo / V2_NOTEBOOKS_DIR).glob("*.ipynb")):  # vacuous until a v2 notebook exists
+        text = first_code_cell_text(json.loads(path.read_text(encoding="utf-8")))
+        assert text is not None and digest in text, f"{path.name}: first code cell does not print the v2 digest"
+
+
+def test_v2_every_v2_results_file_carries_the_v2_digest_and_the_v2_freeze_digest(real_repo):
+    freeze = real_repo / V2_FREEZE
+    freeze_digest = hashlib.sha256(freeze.read_bytes()).hexdigest() if freeze.is_file() else None
+    digest = (real_repo / V2_PROTOCOL_HASH).read_text(encoding="ascii").split()[0]
+    results = real_repo / V2_RESULTS_DIR
+    if results.is_dir():  # vacuous until a v2 results file exists
+        assert result_digest_problems(results, digest, freeze_digest) == []
+
+
 # ---- the checker itself, against throwaway repositories --------------------------------------------------
 
 
@@ -327,3 +472,52 @@ def test_result_digest_problems_find_a_wrong_protocol_digest_and_a_wrong_or_miss
     (tmp_path / "bad.json").write_text(json.dumps({"protocol_sha256": "aa" * 32}), encoding="utf-8")
     problems = result_digest_problems(tmp_path, "aa" * 32, "bb" * 32)
     assert len(problems) == 1 and problems[0].startswith("bad.json")
+
+
+# ---- the version 2 checkers, against throwaway repositories ----------------------------------------------------
+
+
+def test_a_v2_protocol_committed_with_another_file_is_a_violation(tmp_repo):
+    _commit_file(tmp_repo, V2_PROTOCOL, "a = 1\n", "v2 protocol alone")
+    assert commits_touching_other_paths(tmp_repo, V2_PROTOCOL, (V2_PROTOCOL, V2_PROTOCOL_HASH)) == []
+    (tmp_repo / V2_PROTOCOL).write_text("a = 2\n", encoding="utf-8")
+    (tmp_repo / "notes.md").write_text("x\n", encoding="utf-8")
+    _git(tmp_repo, "add", ".")
+    _git(tmp_repo, "commit", "-q", "-m", "protocol and a note together")
+    violations = commits_touching_other_paths(tmp_repo, V2_PROTOCOL, (V2_PROTOCOL, V2_PROTOCOL_HASH))
+    assert len(violations) == 1 and "notes.md" in violations[0]
+
+
+def test_the_v2_order_passes_in_order_and_fails_out_of_order(tmp_repo):
+    _commit_file(tmp_repo, PROTOCOL, "a = 1\n", "v1 protocol")
+    _commit_file(tmp_repo, "research/phase2/results/r.json", "{}\n", "v1 result")
+    _commit_file(tmp_repo, VALIDATION_DOC, "# v1\n", "v1 document")
+    _commit_file(tmp_repo, V2_PROTOCOL, "b = 1\n", "v2 protocol")
+    v2_first = first_add(tmp_repo, V2_PROTOCOL)
+    assert descends_from_all(tmp_repo, ("research/phase2/results",), v2_first) == []
+    # a document change after the v2 protocol but before the v2 freeze is a violation
+    _commit_file(tmp_repo, VALIDATION_DOC, "# early\n", "document too early")
+    assert len(later_changes_descend(tmp_repo, VALIDATION_DOC, v2_first, None)) == 1
+    _commit_file(tmp_repo, V2_FREEZE, "{}\n", "v2 freeze")
+    freeze = first_add(tmp_repo, V2_FREEZE)
+    assert len(later_changes_descend(tmp_repo, VALIDATION_DOC, v2_first, freeze)) == 1
+    _commit_file(tmp_repo, "research/phase2/v2/results/r.json", "{}\n", "v2 result")
+    assert protocol_precedes(tmp_repo, V2_FREEZE, V2_GUARDED_ROOTS) == []
+    assert protocol_precedes(tmp_repo, V2_PROTOCOL, V2_GUARDED_ROOTS + (V2_INPUTS_ROOT,)) == []
+
+
+def test_the_v2_document_regenerated_after_the_v2_freeze_passes(tmp_repo):
+    _commit_file(tmp_repo, VALIDATION_DOC, "# v1\n", "v1 document")
+    _commit_file(tmp_repo, V2_PROTOCOL, "b = 1\n", "v2 protocol")
+    _commit_file(tmp_repo, V2_FREEZE, "{}\n", "v2 freeze")
+    _commit_file(tmp_repo, VALIDATION_DOC, "# v2\n", "v2 document")
+    v2_first, freeze = first_add(tmp_repo, V2_PROTOCOL), first_add(tmp_repo, V2_FREEZE)
+    assert later_changes_descend(tmp_repo, VALIDATION_DOC, v2_first, freeze) == []
+
+
+def test_a_v1_change_after_the_v2_protocol_is_a_violation(tmp_repo):
+    _commit_file(tmp_repo, "research/phase2/results/r.json", "{}\n", "v1 result")
+    _commit_file(tmp_repo, V2_PROTOCOL, "b = 1\n", "v2 protocol")
+    v2_first = first_add(tmp_repo, V2_PROTOCOL)
+    _commit_file(tmp_repo, "research/phase2/results/r.json", '{"x": 1}\n', "v1 result edited later")
+    assert len(descends_from_all(tmp_repo, ("research/phase2/results",), v2_first)) == 1

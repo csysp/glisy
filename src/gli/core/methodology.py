@@ -1,23 +1,12 @@
-"""Loader for the versioned methodology file, with its hash check and structural validation.
+"""Structural validation of the parsed methodology and its byte digest (pure).
 
-Port of the research loader (D-01): the same public names and the same validation, with two
-differences. ``load_methodology`` takes a required path (the service passes the file it was
-configured with; there is no repository-relative default), and a refused file raises
-``MethodologyError`` (a ``ValueError`` subclass) whose message names the path and the
-mismatch, never the file's contents.
+Ported from ``research/phase1/liqio/methodology_file.py`` per D-06: ``validate`` and the
+digest are unchanged; reading the file, the stored hash comparison and ``tomllib`` live in
+``gli.methodology_io`` so that this package stays free of file access.
 
-The methodology file (``methodology/gli-v1.0.toml``) is the single interface the formula
-reads. Its SHA-256, taken over the file's bytes, is stored beside it in ``<path>.sha256``
-(``<hex>  <name>``). ``load_methodology`` reads the bytes once, compares their digest with
-the stored one, and refuses a file that differs; only then does it parse the same bytes
-with ``tomllib`` and validate the structure. A methodology change is a new file, never an
-edit (brief section 10); this module never writes a methodology file.
-
-``validate`` checks structure and cross-references only, never a parameter's value
-against a "right" number: the toy methodology of the hand tier and GLI v1.0 pass
-through the same code. Errors name the key path (``weights.base: ...``).
-
-This is the one module of ``gli.core`` that reads a file (one file, then its sidecar).
+``validate`` checks structure and cross-references only, never a parameter's value against a
+"right" number: the toy methodology of the oracle plan and GLI v1.0 pass through the same code.
+Errors name the key path (``weights.base: ...``).
 """
 
 from __future__ import annotations
@@ -25,10 +14,6 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-import tomllib
-from pathlib import Path
-
-METHODOLOGY_FILENAME = "gli-v1.0.toml"
 
 REQUIRED_TABLES = (
     "meta",
@@ -49,8 +34,7 @@ REQUIRED_TABLES = (
 # Required for GLI v1.0, optional for the toy methodology of the oracle plan.
 MODE_TABLES = ("fx_series_ecb", "modes")
 
-_MONTH =re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
-_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+_MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 _CURRENCIES = ("USD", "EUR", "JPY", "CNY", "GBP", "CAD", "SEK", "CHF")
 _QUOTES = ("usd_per_foreign", "foreign_per_usd")
 _AGG = ("avg", "native")
@@ -58,19 +42,10 @@ _FROM = ("observation_date", "period_end")
 _AGGREGATES_WITH_TERMS = ("F", "R", "M")
 
 
-class MethodologyError(ValueError):
-    """A methodology file was refused: hash mismatch, missing or malformed sidecar, or an invalid structure.
-
-    The message names the path (or the key path) and the mismatch; it never carries file contents.
-    """
 
 
-def sha256_of(path) -> str:
-    """Hex SHA-256 of the bytes of the file at ``path``."""
-    return _digest(Path(path).read_bytes())
-
-
-def _digest(data: bytes) -> str:
+def digest(data: bytes) -> str:
+    """Hex SHA-256 of ``data`` (the bytes of a methodology file)."""
     return hashlib.sha256(data).hexdigest()
 
 
@@ -78,7 +53,7 @@ def _digest(data: bytes) -> str:
 
 
 def _fail(path: str, message: str):
-    raise MethodologyError(f"{path}: {message}")
+    raise ValueError(f"{path}: {message}")
 
 
 def _table(parent, key, path):
@@ -379,41 +354,3 @@ def validate(params, *, require_modes=True):
             mode = _table(modes, name, f"modes.{name}")
             _str(mode, "fx_source", f"modes.{name}.fx_source")
         _int(modes["nowcast"], "window_days", "modes.nowcast.window_days", minimum=1)
-
-
-def _stored_digest(hash_path: Path) -> str:
-    try:
-        text = hash_path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        raise MethodologyError(f"methodology hash file missing: {hash_path}") from None
-    tokens = text.split()
-    if not tokens or not _HEX64.match(tokens[0]):
-        raise MethodologyError(f"methodology hash file malformed: {hash_path}")
-    return tokens[0]
-
-
-def load_methodology(path, *, check_hash=True, require_modes=True):
-    """Return ``(params, sha256_hex)`` for the methodology file at ``path`` (required; no default).
-
-    The bytes are read once. With ``check_hash`` their SHA-256 must equal the first token
-    of ``<path>.sha256`` or ``MethodologyError("methodology hash mismatch: <path> ...")`` is
-    raised before anything is parsed. ``check_hash=False`` exists for the hand tier's toy
-    methodology and so a test can prove that ``validate`` catches a bad weight sum
-    independently of the hash; ``require_modes=False`` accepts a file with no mode tables.
-    """
-    resolved = Path(path)
-    try:
-        data = resolved.read_bytes()
-    except FileNotFoundError:
-        raise MethodologyError(f"methodology file missing: {path}") from None
-    digest = _digest(data)
-    if check_hash:
-        stored = _stored_digest(resolved.with_name(resolved.name + ".sha256"))
-        if stored != digest:
-            raise MethodologyError(f"methodology hash mismatch: {path} (file {digest}, stored {stored})")
-    try:
-        params = tomllib.loads(data.decode("utf-8"))
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
-        raise MethodologyError(f"methodology file is not valid TOML: {path} ({type(exc).__name__})") from None
-    validate(params, require_modes=require_modes)
-    return params, digest

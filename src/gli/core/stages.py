@@ -1,5 +1,8 @@
 """GLI v1.0 stage functions (pure; pandas and numpy only).
 
+Ported unchanged from the frozen research copy (research/phase1/liqindex) per D-06; the
+research copy and tests/oracle are the independent checks of this code.
+
 One function per stage of the formula, in the order the pipeline calls them:
 
     aggregate_inputs, dollar_index_monthly   native observations -> monthly values

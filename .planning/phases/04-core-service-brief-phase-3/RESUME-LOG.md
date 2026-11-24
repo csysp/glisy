@@ -1,12 +1,29 @@
 # Phase 4 resume log
 
-One entry per merged wave. A new session reads this first.
+## Wave 1 (plan 04-01) merged 2026-11-24
+- `src/gli` scaffold (uv_build, console script `gli`, lazy CLI dispatcher, exit codes 0/1/2/4/64), D-05 runtime deps; uv.lock gained exactly annotated-types, pydantic, pydantic-core, typing-inspection (+ project rename); six frozen guards amended minimally; service test infra (socket guard, canary marker); build/test commands cover src.
+- Gates on merged tree: 1,644 passed, 1 skipped (canary), 18 deselected; scrub 1013 files 0 hits; freeze checks (v1 and v2) identical, doc check 0, order test 33 passed; `gli --version` prints `gli 0.1.0`; frozen paths and DECISIONS unchanged. A first attempt of this plan was cut off by a usage limit with no output; the retry succeeded.
+- Needed from plan 04-02 (wave 2): DECISIONS rows K113+ for the six guard amendments and the project rename gli-phase0-research -> gli.
+- Not run: Python 3.14, Alpine image.
+- Next: wave 2 = 04-02 (DECISIONS), 04-03 (formula port), 04-04 (store), 04-05 (HTTP client/secrets/lock), 04-06 (connector contract) in parallel.
 
-## Wave 1 merged (2026-11-19T20:48:25Z)
-Plan 04-01 merged (gli package scaffold, 8 guard edits). Post-merge: uv lock --check ok (81 packages), fast suite 1537 passed, scrub 1013 files 0 hits, methodology hash unchanged. Next: wave 2 = 04-02, 04-03, 04-04.
+## Wave 2 (plans 04-02..04-06) merged 2026-11-24
+- 04-02: DECISIONS heading + K113..K121 (owner answers D-01..D-09, package, six guard amendments, lint scope), Phase 4 lint, six service-tree guards. 04-03: formula port into `src/gli/core` (goldens reproduce, equal to liqindex bit for bit, agree with oracle; availability switch; 16/22 digest rows). 04-04: append-only WAL store (REPLACE/UPDATE/DELETE/duplicate refused on 8 tables; DROP detected by integrity checks). 04-05: polite redacting httpx2 client, Secret/settings, flock lock, test support (sentinel key proven absent from logs/exceptions/repr/stored URL). 04-06: connector contract, catalog (bands derived from data), parsers ported and equal to research copies.
+- Gates on merged tree: 1,964 passed, 1 skipped (canary), 18 deselected; scrub 1013 files 0 hits and `src/gli` tokens-only 55 files 0 hits; freeze checks identical; doc check 0; order test 33 passed; lock check ok (75 packages); frozen paths unchanged except the intended `research/phase2/tests/test_decisions_phase3.py` lint scope change (plan 04-02).
+- FINDING to record in plan 04-16 (K122+): the factor-100 ratio guard from the research has false positives on `us_on_rrp` history (ratios of 16,788x at 2021-03-31; 265 of 1,246 weekly rows rejected when walked). Plan 04-06 added catalog field `ratio_scope` ("all" default, "latest" for us_on_rrp only: only the newest row of a payload is ratio-checked). Other 21 series have no false positive (worst: TGA 22.05). Residual gap: a first-ever ON RRP backfill wrong by x1000 across the whole payload is caught only by the static band and the NY Fed whole-dollar integer check. Design call: accepted for now, flagged for owner review.
+- Contract notes for wave 3: `check_series(entry, rows, stored_recent, previous_by_date, *, connector=None, route=None, unit_seen=None)`; `CatalogEntry.labels_for(connector, route)`; SDMX unit labels built as "<UNIT> <UNIT_MULT>"; H.10 fallbacks = ["fred","fedboard"]; `PoliteClient.get` returns Response for every status (connectors judge); FixtureTransport answers 599 for missing fixtures (`.misses`); store timestamps compared as text in `YYYY-MM-DDTHH:MM:SSZ`; first revision = 1; `base.py` recognises `FetchFailed` by name (not yet exercised against the real 04-05 classes: wave 3 must).
+- Next: wave 3 = 04-07 (FRED/ALFRED), 04-08 (ECB, BOJ, NY Fed, BIS), 04-09 (PBOC), 04-10 (fallback connectors), 04-11 (ingest, prints, mode cases).
 
-## Wave 2 merged (2026-11-23T23:26:24Z)
-Plans 04-02, 04-03, 04-04 merged (CLI + service test harness + canary gate; K95 + Phase 4 DECISIONS lint; gli.core formula port, goldens reproduce). Orchestrator fixed 15 mypy errors in service tests and scoped RESEARCH_MODULES to research code (a plan-04-04 test would have failed once src had non-core modules). Post-merge gate (configured test_command incl. ruff, mypy) green: 1644 passed in the fast suite, scrub 0 hits. Other account's duplicate Phase 3 wave 7 history merged (-s ours). Next: wave 3 = 04-05, 04-06, 04-07, 04-08.
-
-## Wave 3 merged (2026-11-23T23:41:32Z)
-Plans 04-05 (store), 04-06 (HTTP wrapper, settings, connector interface), 04-07 (bands and units), 04-08 (calendar, kinds, planner, flock lock) merged. Plans 04-06 and 04-08 were interrupted by a container restart and resumed in their surviving worktrees. Post-merge gate green: 1910 passed 1 skipped, scrub 0 hits, ruff and mypy clean, methodology hash unchanged. Next: wave 4 = 04-09, 04-10, 04-11, 04-12.
+## Wave 3 (plans 04-07..04-11) merged 2026-11-24
+- 04-07 FRED/ALFRED (synthetic labelled v1 fixtures; v2 route; keyless route off unless GLI_FRED_KEYLESS_ROUTE=1; `fred.fetch_fallback` helper), 04-08 ECB/BOJ/NY Fed/BIS (golden inputs reproduced; BOJ definition_step months via second code), 04-09 PBOC (links from index, allow-list, gb18030, golden China inputs; http->https upgrade by `to_https`), 04-10 fallbacks DBnomics/Treasury/Fed Board (zip/XML hardened; WALCL has no fallback), 04-11 ingest + quarantine + prints + disclaimer + mode cases through the store.
+- Gates on merged tree: 2,243 passed, 1 skipped (canary), 18 deselected; scrub 1013 files 0 hits; `src/gli` tokens-only 81 files 0 hits; `tests/fixtures_service` 7 files 0 hits; freeze v1/v2 identical; doc check 0; order test 33; lock ok; frozen paths, fixtures and docs unchanged.
+- Items for wave 4 and plan 04-16 (DECISIONS rows K122+):
+  * NY Fed body 6.76 MB > client default 5 MB cap: build the NY Fed client with `max_bytes >= gli.connectors.nyfed.MAX_BYTES` (plan 04-12/04-13).
+  * Runner must call `fallback_requests` + `base.perform` itself (base.fetch_requests walks `requests()` only) and `fred.fetch_fallback`; filter package rows to needed series; fallback does not set `degraded`, record `fallback_sources` (source keys listed in 04-10 SUMMARY).
+  * Ingest stores BOJ `history` role as role primary + flag `history` (store CHECK allows primary/fallback/manual only): owner review.
+  * Treasury fallback: `close_today_bal` is "null" post-2022; parser uses `open_today_bal` of the closing-balance row; no recorded Wednesday row, so Treasury-vs-golden agreement is NOT demonstrated (synthetic Wednesday logic only).
+  * COVERAGE.md is stale for rows claiming no recorded data for ECBASSETSW/JPNASSETS mirrors and other v2 releases (fixtures `v2_rel271_*`, `v2_rel266_*`, `v2_rel20_*`, `v2_rel21_*`, `v2_rel379_*` exist): 04-16 corrects it.
+  * FRED v1 realtime shape is assumption A1 (synthetic fixtures); v2 limit 10,000 and first cursor date 2002-12-02 are unverified choices; Fed Board packages end 2027-03-31 (K26 open); `check_vintage_switch` replaced by `check_series(previous_by_date=...)`.
+  * Golden store tests use policy `latest` (back-test reading; basis text says so); live guarantee rests on `strict` + known_at.
+  * Ingest uses private `writer._atomic` and `writer._latest_by_date`; `base._is_fetch_failed` is private: candidates to expose.
+- Next: wave 4 = 04-12 (recorded-history seed, `gli backfill`), 04-13 (planner, `gli run`), 04-14 (`gli override pboc`, canary).

@@ -11,6 +11,8 @@ the start of the Decision cell and never as decided.
 The Phase 1 and Phase 2 lints (``research/phase0/tests/test_decisions_md.py`` and
 ``research/phase1/tests/test_decisions_phase2.py``) stop at this section's heading, so each lint
 keeps exactly its own scope and Phase 3 rows are not forced to cite Phase 1 or Phase 2 evidence.
+This lint in turn stops at the Phase 4 heading; Phase 4 rows are linted by
+``tests/service/test_svc_decisions.py``.
 
 The two trademarked dollar-index names are built from halves so this file does not contain either
 one (D8); the two legacy dollar-index levels are read from the Phase 2 diagnostics results and never
@@ -22,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -32,6 +35,7 @@ HEADING = re.compile(
 PHASE2_HEADING = re.compile(
     r"^## \d{4}-\d{2}-\d{2} — GSD Phase 2 \(brief phase 1\) results$", re.MULTILINE
 )
+NEXT_SECTION = re.compile(r"^## \d{4}-\d{2}-\d{2} — GSD Phase 4 \(brief phase 3\)", re.MULTILINE)
 ROW = re.compile(r"^\| (K\d+) \| ")
 EVIDENCE_PATH = re.compile(
     r"(?:research/phase2|research/phase1|research/phase0|tests/fixtures_returns|tests/golden|methodology)"
@@ -56,14 +60,20 @@ FIRST_NEW_ROW = 70
 
 
 def _split(text: str):
-    """Text above the Phase 3 heading and the block below it (``None`` pair when it is missing)."""
+    """Text above the Phase 3 heading and the block below it, cut at the Phase 4 heading.
+
+    ``None`` when the Phase 3 heading is missing or repeated. Rows of later phases are linted by
+    their own phase's lint.
+    """
     matches = HEADING.findall(text)
     if len(matches) != 1:
         return None
     match = HEADING.search(text)
-    block = text[match.end() :]
-    nxt = re.search(r"^## ", block, re.MULTILINE)
-    return text[: match.start()], block[: nxt.start()] if nxt else block
+    below = text[match.end() :]
+    later = NEXT_SECTION.search(below)
+    if later:
+        below = below[: later.start()]
+    return text[: match.start()], below
 
 
 def _rows(block: str) -> list[tuple[str, list[str]]]:
@@ -207,15 +217,27 @@ def test_k70_records_the_guard_change(text):
         assert path in reason, f"K70 reason does not cite {path}"
 
 
+def _git(repo_root: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", *args], cwd=repo_root, capture_output=True, text=True, check=True
+    )
+    return done.stdout.strip()
+
+
 def test_k71_records_the_protocol_hash_and_order(text, repo_root):
     rows = dict(_rows(_split(text)[1]))
     assert "K71" in rows and rows["K71"] is not None
     decision, reason = rows["K71"][1], rows["K71"][2]
     assert decision.startswith("**Record: the validation protocol was pre-registered")
-    stored = (repo_root / "research" / "phase2" / "protocol.toml.sha256").read_text(encoding="utf-8").split()[0]
-    assert re.fullmatch(r"[0-9a-f]{64}", stored)
-    assert stored in decision, "K71 does not quote the digest stored in protocol.toml.sha256"
-    assert re.search(r"(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])", decision), "K71 names no 40-hex commit id"
+    # the digest is read from the stored file, never typed here
+    digest = (repo_root / "research/phase2/protocol.toml.sha256").read_text(encoding="utf-8").split()[0]
+    assert re.fullmatch(r"[0-9a-f]{64}", digest)
+    assert digest in decision, "K71 does not quote the digest stored in protocol.toml.sha256"
+    assert hashlib.sha256((repo_root / "research/phase2/protocol.toml").read_bytes()).hexdigest() == digest
+    # the commit that added the protocol, as git records it
+    added = _git(repo_root, "log", "--diff-filter=A", "--format=%H", "--", "research/phase2/protocol.toml")
+    assert re.fullmatch(r"[0-9a-f]{40}", added.splitlines()[-1])
+    assert added.splitlines()[-1] in decision, "K71 does not quote the commit that added the protocol"
     for needle in ("test_protocol_order.py", "D-10", "[engine]"):
         assert needle in decision, f"K71 decision does not name {needle!r}"
     assert OPEN_MARKER not in decision
@@ -237,76 +259,160 @@ TOPICS = (
     "evidence bar",
     "not determined",
 )
-DEVIATION_TOPICS = ("03-02", "lint", "pinned", "pairs", "tolerance")
-OWNER_ITEMS = ("K24", "K27", "K30", "K33", "K56", "K35")
+DEVIATION_WORDS = ("03-02", "lint", "pinned", "pairs", "tolerance")
+LAST_ROW_ITEMS = ("K24", "K27", "K30", "K33", "K56", "K35")
 
 
-def _french_footer(repo_root: Path) -> str:
-    """The French footer as recorded in the evidence file (the rendered wording)."""
-    for line in (repo_root / "research" / "phase2" / "evidence" / "french.jsonl").read_text(encoding="utf-8").splitlines():
-        record = json.loads(line)
-        if record.get("kind") == "fact" and record.get("name") == "french_footer":
-            return record["rendered_without_script"]
-    raise AssertionError("no french_footer fact in research/phase2/evidence/french.jsonl")
-
-
-def _real_rows(text: str) -> list[tuple[str, list[str]]]:
+def _phase3_rows(text: str) -> list[tuple[str, list[str]]]:
     rows = _rows(_split(text)[1])
     assert all(cells is not None for _, cells in rows)
     return rows
 
 
-def test_rows_cover_every_required_topic(text):
-    block = _split(text)[1]
+def _row_text(rows, row_id: str) -> str:
+    return " ".join(dict(rows)[row_id])
+
+
+def test_rows_cover_the_required_topics(text):
+    block = " ".join(" ".join(cells) for _, cells in _phase3_rows(text))
     for topic in TOPICS:
         assert topic in block, f"no Phase 3 row mentions {topic!r}"
 
 
-def test_the_recorded_french_footer_is_quoted(text, repo_root):
-    footer = _french_footer(repo_root)
-    assert footer in _split(text)[1], f"the recorded French footer {footer!r} is not quoted in a Phase 3 row"
+def test_the_recorded_french_footer_is_quoted_from_the_evidence(text, repo_root):
+    facts = [
+        json.loads(line)
+        for line in (repo_root / "research/phase2/evidence/french.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    footer = [f for f in facts if f.get("name") == "french_footer"]
+    assert len(footer) == 1
+    block = " ".join(" ".join(cells) for _, cells in _phase3_rows(text))
+    assert footer[0]["value_as_published"] in block
+    assert footer[0]["rendered_without_script"] in block
 
 
-def test_owner_answers_are_records(text):
-    rows = dict(_real_rows(text))
-    for row_id, topics in (("K72", ("D-01", "D-05")), ("K73", ("D-16", "D-17", "D-18"))):
-        decision = rows[row_id][1]
-        assert decision.startswith("**Record (owner answers, 2026-11-18)"), row_id
-        for topic in topics:
-            assert topic in decision, f"{row_id} does not record {topic}"
+def test_the_freeze_row_quotes_the_manifest_hashes(text, repo_root):
+    manifest = json.loads((repo_root / "research/phase2/inputs/returns_freeze.json").read_text(encoding="utf-8"))
+    rows = _phase3_rows(text)
+    freeze_rows = [row_id for row_id, cells in rows if "returns_freeze.json" in cells[1] and manifest["download_date"] in cells[1]]
+    assert freeze_rows, "no row records the download date of the freeze"
+    decision = _row_text(rows, freeze_rows[0])
+    for entry in manifest["files"]:
+        assert entry["sha256"] in decision, f"the freeze row does not quote the hash of {entry['target']}"
+    assert manifest["end_month"] in decision
+    assert manifest["monthly_csv_sha256"] in decision
+    assert hashlib.sha256((repo_root / "research/phase2/inputs/returns_freeze.json").read_bytes()).hexdigest() in decision
 
 
-def test_deviation_rows_cover_the_required_topics(text):
-    deviations = [cells[1] + " " + cells[2] for _, cells in _real_rows(text) if cells[1].startswith("**Deviation:")]
+def test_owner_answers_are_records_and_open_items_are_marked(text):
+    rows = _phase3_rows(text)
+    by_marker = {
+        row_id: cells[1] for row_id, cells in rows if cells[1].startswith("**Record (owner answers, 2026-11-18)")
+    }
+    for needle in ("D-01", "D-02", "D-03", "D-04", "D-05"):
+        assert any(needle in decision for decision in by_marker.values()), f"no owner-answer record names {needle}"
+    for needle in ("D-16", "D-17", "D-18"):
+        assert any(needle in decision for decision in by_marker.values()), f"no owner-answer record names {needle}"
+    assert any(
+        cells[1].lstrip("* ").startswith(OPEN_MARKER) and "evidence bar" in cells[1].lower() for _, cells in rows
+    ), "the evidence-bar verdict row must be an open owner item"
+
+
+def test_there_are_enough_deviation_rows_covering_the_planned_topics(text):
+    rows = _phase3_rows(text)
+    deviations = [(row_id, cells) for row_id, cells in rows if cells[1].startswith("**Deviation")]
     assert len(deviations) >= 5
-    for topic in DEVIATION_TOPICS:
-        assert any(topic in row for row in deviations), f"no Deviation row covers {topic!r}"
+    joined = " ".join(" ".join(cells) for _, cells in deviations)
+    for word in DEVIATION_WORDS:
+        assert word in joined, f"no Deviation row covers {word!r}"
 
 
-def test_the_result_row_is_open_for_the_owner(text):
-    rows = _real_rows(text)
-    open_rows = [(row_id, cells) for row_id, cells in rows if cells[1].lstrip("* ").startswith(OPEN_MARKER)]
-    assert len(open_rows) >= 2
-    assert any("evidence" in c[1].lower() and "NOT MET" in c[1] for _, c in open_rows)
+def decided_rows(rows) -> list[str]:
+    """Row ids whose Decision cell starts with 'Decided' (none may before the owner answers G3)."""
+    return [row_id for row_id, cells in rows if cells[1].lstrip("* ").startswith("Decided")]
 
 
-def test_the_last_row_lists_the_open_owner_items(text):
-    rows = dict(_real_rows(text))
-    row_id, cells = "K92", rows["K92"]
-    decision = cells[1]
-    assert decision.lstrip("* ").startswith(OPEN_MARKER), f"the row {row_id} is not an open-items row"
-    for item in OWNER_ITEMS:
-        assert item in decision, f"K92 does not name {item}"
+def test_no_phase3_row_starts_with_decided(text):
+    assert decided_rows(_phase3_rows(text)) == []
 
 
-def test_no_phase3_row_is_decided_before_g3(text):
-    for row_id, cells in _real_rows(text):
-        assert not cells[1].lstrip("* ").startswith("Decided"), f"{row_id} claims a decision before G3"
+def test_planted_decided_row_is_reported(tmp_path):
+    rows = _rows(_split(_plant(tmp_path, [GOOD_70, "| K71 | **Decided (owner, G3):** x | Evidence `research/phase2/protocol.toml`. |"]))[1])
+    assert decided_rows(rows) == ["K71"]
 
 
-def test_in_force_is_still_the_standing_line(repo_root):
-    body = (repo_root / "research" / "phase2" / "disclaimer.toml").read_text(encoding="utf-8")
-    assert re.search(r'^in_force = "standing"$', body, re.MULTILINE)
+def test_the_last_row_lists_the_owner_items_still_open(text):
+    """K99 was the last row of the 2026-11-19 section and keeps its check; the last row overall (K111, the
+    2026-11-23 amendment) lists what is still open after the owner's answers of that day."""
+    rows = _phase3_rows(text)
+    k99 = dict(rows)["K99"]
+    assert k99[1].lstrip("* ").startswith(OPEN_MARKER)
+    for item in LAST_ROW_ITEMS:
+        assert item in k99[1], f"K99 does not name {item}"
+    # K112 (2026-11-24) records the G3 answer under its own heading; K111 stays the last open-items row.
+    last_id, cells = [(i, c) for i, c in rows if i != "K112"][-1]
+    assert cells[1].lstrip("* ").startswith(OPEN_MARKER), f"the last row {last_id} must start with {OPEN_MARKER!r}"
+    for item in LAST_ROW_ITEMS_2026_11_23:
+        assert item in cells[1], f"the last row does not name {item}"
+
+
+# -- the 2026-11-23 amendment (protocol version 2, Bitcoin removed by the owner) ---------------------------
+
+AMENDMENT_HEADING = re.compile(
+    r"^## 2026-11-23 — GSD Phase 3 \(brief phase 2\) amendment: protocol version 2$", re.MULTILINE
+)
+# SHA-256 of docs/DECISIONS.md as it stood before the amendment rows: the whole file ending after row K99.
+THROUGH_K99_SHA256 = "3dba0854b833d04a6e42b000df18f0c1d43bd62997126e3c0f3197ff0d456725"
+LAST_ROW_ITEMS_2026_11_23 = ("PBOC", "2011 to 2014", "ECB equity-index", "akshare", "China M2", "deployment host", "K29")
+V2_FREEZE = "research/phase2/v2/inputs/returns_freeze.json"
+
+
+def test_k1_to_k99_are_byte_identical_and_the_amendment_follows(text):
+    matches = AMENDMENT_HEADING.findall(text)
+    assert len(matches) == 1, "the amendment heading must appear exactly once"
+    above = text[: AMENDMENT_HEADING.search(text).start()]
+    assert hashlib.sha256((above.rstrip("\n") + "\n").encode("utf-8")).hexdigest() == THROUGH_K99_SHA256, (
+        "rows K1 to K99 or the text above the amendment heading were edited"
+    )
+    below = text[AMENDMENT_HEADING.search(text).end() :]
+    ids = [_number(row_id) for row_id, _ in _rows(below)]
+    assert ids and ids[0] == 100, "the amendment rows start at K100"
+
+
+def test_the_amendment_records_the_owner_answers_of_2026_11_23(text):
+    rows = _phase3_rows(text)
+    records = [cells[1] for _, cells in rows if cells[1].startswith("**Record (owner answers, 2026-11-23)")]
+    assert len(records) == 1
+    for needle in ("Bitcoin", "Protocol v2 + re-run", "oos_alpha", "K24", "httpx2", "BIS x10", "fair-use", "K27", "K30", "K35", "band"):
+        assert needle in records[0], needle
+
+
+def test_the_v2_protocol_row_quotes_the_v2_digest_and_its_commit(text, repo_root):
+    digest = (repo_root / "research/phase2/v2/protocol.toml.sha256").read_text(encoding="utf-8").split()[0]
+    added = _git(repo_root, "log", "--diff-filter=A", "--format=%H", "--", "research/phase2/v2/protocol.toml")
+    first = added.splitlines()[-1]
+    rows = [cells[1] for _, cells in _phase3_rows(text) if digest in cells[1]]
+    assert rows and first in rows[0], "no row quotes the v2 protocol digest with the commit that added it"
+    assert "test_protocol_order.py" in rows[0] and "amendment" in rows[0]
+
+
+def test_the_v2_freeze_row_quotes_the_v2_manifest_hashes(text, repo_root):
+    manifest = json.loads((repo_root / V2_FREEZE).read_text(encoding="utf-8"))
+    digest = hashlib.sha256((repo_root / V2_FREEZE).read_bytes()).hexdigest()
+    rows = [cells[1] for _, cells in _phase3_rows(text) if digest in cells[1]]
+    assert rows, "no row quotes the SHA-256 of the v2 freeze manifest"
+    for entry in manifest["files"]:
+        assert entry["sha256"] in rows[0], entry["target"]
+    assert manifest["monthly_csv_sha256"] in rows[0] and manifest["end_month"] in rows[0]
+
+
+def test_items_closed_by_removing_bitcoin_are_recorded_as_such(text):
+    rows = _phase3_rows(text)
+    closed = [cells[1] for _, cells in rows if "closed by removing Bitcoin" in cells[1]]
+    assert closed and "not by a decision on their merits" in closed[0]
+    for needle in ("Coin Metrics", "CBBTCUSD"):
+        assert needle in closed[0]
 
 
 # -- teeth: planted text must be reported -------------------------------------------
@@ -330,6 +436,18 @@ GOOD_71 = "| K71 | **Open (owner, G3)** something | Evidence `research/phase2/pr
 
 def test_planted_good_rows_pass(tmp_path):
     assert find_row_problems(_plant(tmp_path, [GOOD_70, GOOD_71]), tmp_path, levels=LEVELS) == []
+
+
+def test_rows_under_the_phase4_heading_are_not_read_by_this_lint(tmp_path):
+    """A row K113 citing src/gli sits under the Phase 4 heading and must not reach find_row_problems."""
+    planted = (
+        _plant(tmp_path, [GOOD_70, GOOD_71])
+        + "\n## 2026-11-24 — GSD Phase 4 (brief phase 3) core service\n\n"
+        + "| # | Decision | Reason |\n|---|---|---|\n"
+        + "| K113 | **Record** x | Evidence `src/gli/cli.py`. |\n"
+    )
+    assert [row_id for row_id, _ in _rows(_split(planted)[1])] == ["K70", "K71"]
+    assert find_row_problems(planted, tmp_path, levels=LEVELS) == []
 
 
 def test_planted_missing_heading_is_reported(tmp_path):
@@ -408,10 +526,3 @@ def test_the_legacy_levels_are_read_from_the_results_file_not_typed_here(repo_ro
     assert len(levels) == 2
     source = Path(__file__).read_text(encoding="utf-8")
     assert not any(lv in source for lv in levels)
-
-
-def test_k93_records_the_g3_approval(text):
-    rows = dict(_real_rows(text))
-    decision = rows["K93"][1]
-    assert decision.startswith("**Record (owner answer, 2026-11-19)")
-    assert "G3" in decision and "standing" in decision

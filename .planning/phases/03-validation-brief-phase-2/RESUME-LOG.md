@@ -46,5 +46,15 @@ Hand-over between Claude sessions, newest last.
 - Flag for 03-12/owner: pinned wording template would read "...return (stand-in...) returns" if the bar were ever met (not an issue now); appendix tables unrendered by a Markdown renderer.
 - Next: wave 7 = 03-12 (DECISIONS rows from K71, full gate, blocking G3 checkpoint).
 
-## Wave 7 (plan 03-12) merged
-DECISIONS K71-K92 added; fast suite 1535 passed, scrub 1013 files 0 hits, slow suite 13 passed (executor), hashes unchanged, no src/gli. STOPPED at gate G3 (owner decision pending). Nothing pushed to main.
+## Wave 7 (plan 03-12 tasks 1-2) merged 2026-11-23: STOPPED AT GATE G3
+- DECISIONS rows K71..K99 (protocol record, owner-answer records, info set, freeze, licences, verdict, power, secondary results, 17 new deviation rows, last row = open owner items). K1..K70 unchanged. in_force = standing.
+- Gates on merged tree: 1,535 fast passed, scrub 1013 files 0 hits, freeze 0 differences, order test 19 passed, no src/gli. Executor ran slow suite: 13 passed (not re-run on merged tree). Requests 18 of 25. origin/main is 42d23f9 (plan expected 3aebb90; nothing pushed to main by us).
+- Known issue for G3: docs/VALIDATION.md "Assumptions and limitations" attributes the MSCI/Bloomberg vendor sentence to the Developed Markets files, but evidence says it ends the International Indices paragraph. Recorded in K76/K99, not fixed (fix = back to G3).
+- Waiting on owner: G3 answer (approve / approve-with-answers / change / redirect). Do not start Phase 4 or push to main before it.
+
+## Post-G3 amendment 03-13 merged 2026-11-24: protocol v2 (Bitcoin dropped)
+- Owner (2026-11-23): fix vendor sentence; drop Bitcoin (v2 + full re-run); assume fair use of data; threshold stays oos_alpha/survivors; K24 = httpx2 (record only); China items keep BIS x10; K27 keep ICE files; K30 covered by fair-use stance; K35 keep K25/K28; band candidate parked until after parallel run.
+- v2: six French targets, P 24 / S1 72 / S2 576 cells. No survivors anywhere; evidence bar not met; wording unchanged (in_force = standing). v1 intact in git, superseded copy of doc at research/phase2/v1_superseded/. v2 protocol sha256 6d874e9f...72b2e4 committed alone (4ec2a2d) before v2 freeze/results. No pinned engine file changed.
+- DECISIONS K100..K111 (K1..K99 byte-identical). Still open: PBOC 2011-2014 pages, ECB equity-index history length, akshare host, China M2 single-source review, deployment host (G4), K29 release obligations (G4).
+- Gates on merged tree: 1,626 fast passed, scrub 1013 files 0 hits, freeze v1/v2 identical, doc --check 0, order tests 33 passed, no src/gli, methodology hash matches. Executor ran slow suite: 18 passed.
+- STATE: still at gate G3 (owner re-approval of v2 results needed). Phase 4 not started.

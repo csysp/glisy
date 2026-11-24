@@ -51,3 +51,10 @@ def test_no_forbidden_name_in_our_text_files(repo_root):
         text = _strip_urls(path.read_text(encoding="utf-8")).lower()
         for word in FORBIDDEN:
             assert word.lower() not in text, f"{path.relative_to(repo_root)} contains a forbidden name"
+
+
+def test_service_package_lives_only_in_src(repo_root):
+    # K36 lifted for src/gli by G2 and G3 approval; see docs/DECISIONS.md GSD Phase 4 rows.
+    research = repo_root / "research"
+    stray = [p.relative_to(repo_root).as_posix() for p in research.rglob("gli") if p.is_dir()]
+    assert not stray, f"no gli directory under research/: {stray}"

@@ -1,7 +1,7 @@
 """Phase 3 stack checks: scipy and statsmodels run from the research group (SC4, D-18).
 
 Research tooling for brief phase 2, not the ``gli`` package (K36). The two packages are
-research-group pins only; the runtime ``dependencies`` list holds the five Phase 4 pins.
+research-group pins only; the runtime ``dependencies`` list stays empty.
 """
 
 from __future__ import annotations
@@ -64,17 +64,15 @@ def test_multipletests_holm_equals_brute_force():
     assert max(_holm(p)) <= 1.0
 
 
-def test_pyproject_runtime_dependencies_are_the_five_pins(repo_root):
+def test_pyproject_runtime_dependencies_are_the_d05_list(repo_root):
     text = (repo_root / "pyproject.toml").read_text(encoding="utf-8")
     data = tomllib.loads(text)
-    # Phase 4 (D-03, D-22): the runtime set is exactly these five pins; scipy and statsmodels
-    # stay out of it.
     assert data["project"]["dependencies"] == [
         "httpx2==2.16.2",
         "numpy==2.5.5",
         "pandas==3.1.1",
-        "pydantic==2.14.3",
-        "tzdata==2026.6",
+        "pydantic>=2.12,<3",
+        "tzdata",
     ]
     research = data["dependency-groups"]["research"]
     assert "scipy==1.18.1" in research and "statsmodels==0.15.0" in research
@@ -84,3 +82,6 @@ def test_pyproject_runtime_dependencies_are_the_five_pins(repo_root):
     outside = text.replace(group_block.group(0), "")
     for name in ("scipy", "statsmodels"):
         assert name not in outside, f"{name} appears outside the research group"
+    # the HTTP surface is Phase 5 (D-05): these appear nowhere in the file
+    for name in ("fastapi", "mcp", "uvicorn"):
+        assert name not in text, f"{name} appears in pyproject.toml"

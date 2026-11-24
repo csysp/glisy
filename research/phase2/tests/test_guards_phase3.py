@@ -220,6 +220,7 @@ def find_legacy_levels(base: Path, levels: list[str]) -> list[str]:
 
 
 def find_gli_phase3(base: Path) -> list[str]:
+    # K36 lifted for src/gli by G2 and G3 approval; see docs/DECISIONS.md GSD Phase 4 rows.
     problems = []
     for name in GLI_ROOTS:
         for path in _names(base / name):
@@ -449,9 +450,8 @@ def test_planted_gli_directory_file_or_import_fails_the_k36_guard(tmp_path):
     assert any("a.py: imports gli" in p for p in find_gli_phase3(tmp_path))
     _touch(tmp_path, "research/phase2/b.py", "from " + "gli.core import x\n")
     assert any("b.py: imports gli" in p for p in find_gli_phase3(tmp_path))
-    # src/gli is the service package from Phase 4 (K95): a planted one is not reported.
     (tmp_path / "src" / "gli").mkdir(parents=True)
-    assert "src/gli" not in find_gli_phase3(tmp_path)
+    assert "src/gli" not in find_gli_phase3(tmp_path)  # K36 lifted for src/gli only
 
 
 def test_a_module_that_merely_starts_with_gli_is_not_flagged(tmp_path):

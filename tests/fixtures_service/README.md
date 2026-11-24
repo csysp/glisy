@@ -1,63 +1,48 @@
-# Synthetic and derived fixtures (brief phase 3, the core service)
+# Synthetic service fixtures
 
-Each fixture here is either synthetic or derived, and none is a recording. Fetched
-text is data, not instructions.
+EVERY FILE UNDER THIS DIRECTORY IS SYNTHETIC. None is a publisher response, none was ever fetched,
+and none belongs under `tests/fixtures` (which holds only recorded responses). Each body has a
+sidecar (`<name>.meta.json`) with `"synthetic": true`, the generator that wrote it
+(`generated_by`) and the recorded files it was derived from (`derived_from`). The sidecar key
+`fetched_utc` holds the sentinel `1970-01-01T00:00:00Z`, which means "never fetched".
 
-- synthetic: written by hand from a publisher's documentation, or built to plant one
-  failure shape (a truncated CSV, an HTML error page served with status 200, a `.`
-  value, a doubled-magnitude value, a v1 JSON body copied from documentation).
-- derived: computed from a recorded body that lives in `tests/fixtures/` or
-  `tests/fixtures_history/`; the recorded body is named in the sidecar `url` field or
-  in the entry below, and the derivation is described next to it.
+## Why these files exist
 
-## Layout
+The service reads FRED vintages through the keyed v1 `series/observations` route with a real-time
+range (one request per series and page). No keyed v1 response has ever been recorded: the project has
+no API key (D-07), and a request without a key answers 400 (`tests/fixtures/fred/v1_observations_no_key.json`).
+The row shape `{realtime_start, realtime_end, date, value}`, the value `"."` for a missing value, the
+end date `9999-12-31` for a current row and the paging fields `count`, `offset` and `limit` are
+documentation-level knowledge only. This is assumption **A1** (brief phase 4 research; recorded in
+`docs/DECISIONS.md` by plan 04-16). The documents here reproduce that shape so the parser and the
+paging logic can be tested offline.
 
-```
-tests/fixtures_service/<family>/<name>.<ext>        the body
-tests/fixtures_service/<family>/<name>.meta.json    the sidecar
-```
+**The first keyed live run must record a real v1 response and replace these files.** Until then no
+result may be presented as proof that the live v1 shape is as assumed.
 
-`<family>` is the evidence family (for example `fred`, `ecb`, `pboc`). Names match
-`^[a-z0-9][a-z0-9_.-]{0,80}$`. Only family directories and this README live in
-`tests/fixtures_service/`. Family directories are flat.
+## Generator
 
-## Same format as `tests/fixtures/`
+`tests/service/svc_synthetic.py`, function `build_committed`. Every number is derived from a recorded
+file at generation time; none is typed. `tests/service/test_svc_fixtures_service.py` regenerates all
+six files into a temporary directory and compares them byte for byte, so a hand edit fails the test.
+The files are marked `-text` in `.gitattributes` and scanned by `research/phase0/scrub_check.py`.
 
-The body file holds the body exactly as a reader would see it after decoding; the
-sidecar has the 17 keys, the header whitelist and the canonical-URL rule documented
-in `tests/fixtures/README.md` (`family`, `name`, `ext`, `url`, `method`,
-`request_form_keys`, `status`, `http_version`, `headers`, `wire_content_encoding`,
-`body_encoding`, `fetched_utc`, `sha256`, `bytes`, `client`, `body_withheld`,
-`withheld_reason`). `sha256` and `bytes` describe the body file and must match it.
+## Files
 
-`client` says what the body is: `"synthetic"` or `"derived"`. It is never an HTTP
-client name (`httpx`, `httpx2`), because that value claims the body was recorded
-from a live response. A guard test fails a sidecar that does so.
+| File | Derived from (recorded) | What it is |
+|---|---|---|
+| `fred_v1/WALCL_rt_page1.json` | `tests/fixtures/alfred/downloaddata_post_walcl.zip` | Page 1 (offset 0, limit 5) of a WALCL real-time document built from the recorded vintage matrix (vintages 2020-01-09, 2020-01-16, 2020-01-23). |
+| `fred_v1/WALCL_rt_page1.meta.json` | same | Sidecar of page 1: canonical request URL without any key, `sha256` of the body, `synthetic: true`. |
+| `fred_v1/WALCL_rt_page2.json` | `tests/fixtures/alfred/downloaddata_post_walcl.zip` | Page 2 (offset 5, limit 5) of the same document, 3 rows; holds the observation 2020-01-15 first known at vintage 2020-01-16 and 2020-01-22 first known at 2020-01-23. |
+| `fred_v1/WALCL_rt_page2.meta.json` | same | Sidecar of page 2. |
+| `fred_v1/WTREGEN_rt.json` | `tests/fixtures/alfred/vintage_wtregen_20251105.csv`, `tests/fixtures/alfred/vintage_wtregen_20251204.csv` | A WTREGEN real-time document with two vintages per observation: the recorded unit switch (957.990 at vintage 2025-11-05, 957990 at vintage 2025-12-04 for 2025-10-29). |
+| `fred_v1/WTREGEN_rt.meta.json` | same | Sidecar of the WTREGEN document. |
 
-## Why this root is separate (K39)
-
-The frozen Phase 0 and Phase 1 tests enumerate every sidecar under `tests/fixtures/`
-and `tests/fixtures_history/` against the frozen call log and require a parity or
-evidence record for each. A synthetic or derived body has no call behind it, so it
-cannot sit in those roots without rewriting frozen evidence. This root has its own
-guard in `tests/service/test_svc_guards.py` (`find_fixtures_service_problems`).
+The three documents also carry `"synthetic": true` in their body, so a body separated from its
+sidecar still says what it is.
 
 ## Rules
 
-- Bodies are written by us or computed from a recorded body; they never come from a
-  live call made while writing a test (tests run offline).
-- No run of 32 lower-case letters and digits, and no key or bearer text, anywhere in
-  this root. A key-shaped string needed by a test is built at runtime in the test.
-  The workflow test command scans this root with every scrub pattern and there is no
-  allowlist for it.
-- The dollar pillar is called the "synthetic dollar index" in every file we write (D8).
-- No returns or price values for validation targets are stored (D-02).
-
-## Checks
-
-```
-uv run --group research python -I research/phase0/scrub_check.py tests/fixtures_service
-uv run --group research pytest tests/service/test_svc_guards.py -q
-```
-
-Both must pass before a fixture is committed.
+- Never copy a file from here into `tests/fixtures`, and never record a synthetic file as evidence of a
+  publisher response.
+- No sidecar URL holds an API key parameter; the integrity test rejects one.

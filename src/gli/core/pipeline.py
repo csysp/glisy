@@ -1,5 +1,8 @@
 """GLI v1.0 pipeline: native-frequency observations in, every stage out (pure).
 
+Ported unchanged from the frozen research copy (research/phase1/liqindex) per D-06; the
+research copy and tests/oracle are the independent checks of this code.
+
 ``compute_monthly`` is the only path from observations to prints; a print is the last
 row of the frame it returns for observations that end at that month (D-16, RI-1).
 ``score_from_signals`` runs the same stage-one and stage-two kernels on pillar signals
@@ -293,15 +296,8 @@ def _last_day(month: str) -> date:
     return first_next - timedelta(days=1)
 
 
-def last_complete_month(obs, params):
-    """The last complete month ``"YYYY-MM"`` under ``aggregation.history_end_rule``.
-
-    A month M is complete when every native input has a value in M, every avg input has
-    an observation dated after M or on M's last occurrence of its observation weekday,
-    and every dollar-index member has an observation dated after M. Returns the greatest
-    such month from ``inputs_start`` on; raises ``ValueError`` when there is none.
-    """
-    start = params["calendar"]["inputs_start"]
+def _completeness_index(obs, params):
+    """What ``is_complete`` needs from ``obs``, computed once: per-input dates and per-member newest dates."""
     by_series = {sid: g for sid, g in obs[["series_id", "obs_date"]].groupby("series_id")}
 
     def dates(series_id):
@@ -320,6 +316,47 @@ def last_complete_month(obs, params):
     for member in params["dollar_index"]["members"]:
         listed = dates(member["series_id"])
         member_latest[member["series_id"]] = listed[-1] if listed else ""
+    return native_months, avg_dates, member_latest
+
+
+def is_complete(obs, params, month, *, index=None) -> bool:
+    """Whether ``month`` (``"YYYY-MM"`` or a Period) is complete under ``aggregation.history_end_rule``.
+
+    A month M is complete when every native input has a value in M, every avg input has an
+    observation dated after M or on M's last occurrence of its observation weekday, and every
+    dollar-index member has an observation dated after M. ``index`` is the precomputed
+    ``_completeness_index(obs, params)`` (``last_complete_month`` passes it to avoid recomputing it
+    for every month); it never changes the result.
+    """
+    native_months, avg_dates, member_latest = _completeness_index(obs, params) if index is None else index
+    key = str(month)
+    last_day = _last_day(key).isoformat()
+    ok = all(key in months for months in native_months.values())
+    if ok:
+        for have, newest, weekday in avg_dates.values():
+            target = _WEEKDAYS[weekday]
+            day = _last_day(key)
+            while day.weekday() != target:
+                day -= timedelta(days=1)
+            if not (newest > last_day or day.isoformat() in have):
+                ok = False
+                break
+    if ok:
+        ok = all(newest > last_day for newest in member_latest.values())
+    return ok
+
+
+def last_complete_month(obs, params):
+    """The last complete month ``"YYYY-MM"`` under ``aggregation.history_end_rule``.
+
+    A month M is complete when every native input has a value in M, every avg input has
+    an observation dated after M or on M's last occurrence of its observation weekday,
+    and every dollar-index member has an observation dated after M. Returns the greatest
+    such month from ``inputs_start`` on; raises ``ValueError`` when there is none.
+    """
+    start = params["calendar"]["inputs_start"]
+    index = _completeness_index(obs, params)
+    native_months, avg_dates, _member_latest = index
 
     latest = max(
         [m for months in native_months.values() for m in months]
@@ -330,20 +367,7 @@ def last_complete_month(obs, params):
     first = stages.to_period(start)
     while month >= first:
         key = str(month)
-        last_day = _last_day(key).isoformat()
-        ok = all(key in months for months in native_months.values())
-        if ok:
-            for have, newest, weekday in avg_dates.values():
-                target = _WEEKDAYS[weekday]
-                day = _last_day(key)
-                while day.weekday() != target:
-                    day -= timedelta(days=1)
-                if not (newest > last_day or day.isoformat() in have):
-                    ok = False
-                    break
-        if ok:
-            ok = all(newest > last_day for newest in member_latest.values())
-        if ok:
+        if is_complete(obs, params, key, index=index):
             return key
         month -= 1
     raise ValueError("no complete month: the inputs never satisfy history_end_rule")

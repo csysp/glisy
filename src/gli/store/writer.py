@@ -1,350 +1,432 @@
-"""Write paths for the append-only store (D-06, D-08, D-27, RO-3).
+"""Append-only write functions for the vintage store.
 
-Nothing here updates or deletes a stored row, and the conflict-replace insert form is never used:
-inserts either add a row or are skipped with ``ON CONFLICT DO NOTHING``. Every timestamp is UTC text
-``YYYY-MM-DDTHH:MM:SSZ``. Fetch, run and error text is refused when it carries a secret.
+Rules (04-RESEARCH.md, "Idempotence rules"):
+
+* Every function takes the connection first, uses parameterised SQL only, and issues no
+  conflict-resolution clause. Existence is checked first; the guard triggers are the second
+  layer, not the plan.
+* Functions that read then write run inside the caller's transaction, or open their own
+  ``BEGIN IMMEDIATE`` when none is open, so check-then-insert is safe under the single
+  writer lock.
+* An observation is stored only when its value differs from the latest visible row, never
+  as NULL for a first-seen blank, and a fallback row is never stored for a date that
+  already has a primary or manual row.
 """
 
 from __future__ import annotations
 
-import datetime as dt
 import hashlib
 import json
 import math
-import re
 import sqlite3
-from collections.abc import Iterable, Mapping, Sequence
+import zlib
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from typing import Any
 
-from gli.store.db import StoreError, transaction
+from gli.store.db import transaction
 
-TIMESTAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
-# A secret parameter name followed by "=" (query string) or by a quoted key and ":" (JSON-like text).
-_SECRET_NAME = re.compile(
-    r"""(?ix)
-    (?<![A-Za-z0-9])(?:api_?key|access_?token|token)
-    (?: \s*=  |  ["']\s*:\s*["']?[^\s"'] )
-    """
-)
-_BEARER = re.compile(r"(?i)\bbearer\s+\S+")
-_USERINFO = re.compile(r"://[^/@\s]+@")
-
-OBSERVATION_VINTAGE_KINDS = ("pit", "snapshot")
+_STRONG_ROLES = ("primary", "manual")
 
 PRINT_COLUMNS = (
-    "print_key",
     "kind",
-    "origin",
-    "vintage_basis",
     "ref_period",
     "revision",
-    "iso_week",
+    "origin",
+    "vintage_basis",
     "asof_date",
-    "known_at_cutoff",
-    "pit_cutoff",
     "obs_hwm",
-    "policy",
-    "methodology_version",
-    "methodology_sha256",
+    "known_at_cutoff",
+    "vintage_policy",
+    "methodology_hash",
     "inputs_hash",
     "score",
-    "z",
     "band",
-    "display",
-    "official",
     "degraded",
     "fresh_weight_share",
-    "yardstick_month",
-    "carried",
-    "partial",
-    "stale",
-    "fallback_inputs",
-    "late",
-    "weight_sensitive",
     "result_json",
     "run_id",
+    "code_version",
     "created_at",
 )
-SERIES_COLUMNS = ("series_id", "n_rows", "max_known_at", "digest")
-COMPONENT_COLUMNS = (
-    "kind",
-    "name",
-    "value",
-    "z",
-    "sub",
-    "weight",
-    "contribution",
-    "fresh",
-    "carried",
+
+SERIES_DIGEST_COLUMNS = (
+    "series_id",
+    "n_rows",
+    "first_obs",
+    "last_obs",
+    "max_known_at",
+    "max_obs_id",
+    "series_digest",
+    "source_keys",
 )
 
 
-def utc_now() -> str:
-    return dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+@contextmanager
+def _atomic(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
+    """Use the caller's open transaction, or open one for the duration of the call."""
+    if conn.in_transaction:
+        yield conn
+    else:
+        with transaction(conn):
+            yield conn
 
 
-def check_timestamp(value: str, name: str = "timestamp") -> str:
-    if not isinstance(value, str) or not TIMESTAMP.match(value):
-        raise ValueError(f"{name} must be UTC text YYYY-MM-DDTHH:MM:SSZ, got {value!r}")
-    return value
+def _clean_value(value: Any) -> float | None:
+    """NaN and None become NULL; everything else is a float (REAL round-trips exactly)."""
+    if value is None:
+        return None
+    number = float(value)
+    return None if math.isnan(number) else number
 
 
-def refuse_secret(text: str | None, name: str) -> None:
-    """Raise StoreError if ``text`` carries a secret query parameter, a Bearer value or URL credentials."""
-    if text is None:
-        return
-    if _SECRET_NAME.search(text) or _BEARER.search(text) or _USERINFO.search(text):
-        raise StoreError(f"{name} carries a secret and was refused (only redacted text is stored)")
+# ---------------------------------------------------------------------------
+# store_meta, methodology, raw_payload
+# ---------------------------------------------------------------------------
 
 
-def store_payload(con: sqlite3.Connection, body: bytes, content_type: str | None = None) -> str:
-    """Store ``body`` under its SHA-256 (hex) once; identical bytes are deduplicated."""
-    digest = hashlib.sha256(body).hexdigest()
-    with transaction(con):
-        con.execute(
-            "INSERT INTO raw_payload (sha256, body, size, content_type) VALUES (?, ?, ?, ?) "
-            "ON CONFLICT(sha256) DO NOTHING",
-            (digest, body, len(body), content_type),
+def set_meta_once(conn: sqlite3.Connection, key: str, value: str, *, now: str) -> bool:
+    """Write a meta fact once. Returns False (and writes nothing) if the key exists."""
+    with _atomic(conn):
+        if conn.execute("SELECT 1 FROM store_meta WHERE key = ?", (key,)).fetchone():
+            return False
+        conn.execute(
+            "INSERT INTO store_meta (key, value, written_at) VALUES (?, ?, ?)",
+            (key, value, now),
         )
+    return True
+
+
+def store_methodology(
+    conn: sqlite3.Connection, *, version: str, sha256: str, body: bytes, now: str
+) -> bool:
+    """Store the exact methodology file bytes once. Returns False if already stored."""
+    digest = hashlib.sha256(body).hexdigest()
+    if digest != sha256:
+        raise ValueError("methodology body does not match its sha256")
+    with _atomic(conn):
+        if conn.execute("SELECT 1 FROM methodology WHERE sha256 = ?", (sha256,)).fetchone():
+            return False
+        conn.execute(
+            "INSERT INTO methodology (sha256, version, body, stored_at) VALUES (?, ?, ?, ?)",
+            (sha256, version, body, now),
+        )
+    return True
+
+
+def store_payload(
+    conn: sqlite3.Connection, body: bytes, content_type: str | None, *, now: str
+) -> str:
+    """Store decoded response bytes zlib-compressed, deduplicated by SHA-256 of the bytes."""
+    digest = hashlib.sha256(body).hexdigest()
+    with _atomic(conn):
+        if not conn.execute("SELECT 1 FROM raw_payload WHERE sha256 = ?", (digest,)).fetchone():
+            conn.execute(
+                "INSERT INTO raw_payload (sha256, body, size, content_type, stored_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (digest, zlib.compress(body, 9), len(body), content_type, now),
+            )
     return digest
 
 
-def record_fetch(
-    con: sqlite3.Connection,
+# ---------------------------------------------------------------------------
+# run, run_connector, source_fetch
+# ---------------------------------------------------------------------------
+
+
+def begin_run(conn: sqlite3.Connection, *, trigger: str, now: str, code_version: str) -> int:
+    with _atomic(conn):
+        cur = conn.execute(
+            'INSERT INTO run ("trigger", started_at, code_version) VALUES (?, ?, ?)',
+            (trigger, now, code_version),
+        )
+    return int(cur.lastrowid)
+
+
+def finish_run(
+    conn: sqlite3.Connection,
+    run_id: int,
     *,
-    source: str,
-    url_redacted: str,
-    fetched_at: str,
-    origin: str,
-    series_key: str | None = None,
-    method: str = "GET",
-    status: int | None = None,
-    payload_sha256: str | None = None,
-    parse_ok: bool = False,
-    rows_seen: int | None = None,
-    rows_new: int | None = None,
-    error_redacted: str | None = None,
+    status: str,
+    report_json: str | None,
+    now: str,
+) -> None:
+    """Close a run. A run can be finished once; a second call is refused by the store."""
+    with _atomic(conn):
+        cur = conn.execute(
+            "UPDATE run SET finished_at = ?, status = ?, report_json = ? WHERE run_id = ?",
+            (now, status, report_json, run_id),
+        )
+        if cur.rowcount != 1:
+            raise LookupError(f"run {run_id} not found")
+
+
+def record_connector(
+    conn: sqlite3.Connection,
+    *,
+    run_id: int,
+    connector: str,
+    status: str,
+    detail: str | None,
+    started_at: str,
+    finished_at: str,
 ) -> int:
-    """Insert one fetch row and return its id. Refuses a URL or error text carrying a secret."""
-    refuse_secret(url_redacted, "url_redacted")
-    refuse_secret(error_redacted, "error_redacted")
-    check_timestamp(fetched_at, "fetched_at")
-    with transaction(con):
-        cur = con.execute(
-            "INSERT INTO fetch (source, series_key, url_redacted, method, status, fetched_at, "
-            "payload_sha256, parse_ok, rows_seen, rows_new, error_redacted, origin) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    with _atomic(conn):
+        cur = conn.execute(
+            "INSERT INTO run_connector "
+            "(run_id, connector, status, detail, started_at, finished_at) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (run_id, connector, status, detail, started_at, finished_at),
+        )
+    return int(cur.lastrowid)
+
+
+def record_fetch(
+    conn: sqlite3.Connection,
+    *,
+    run_id: int | None,
+    connector: str,
+    connector_version: str,
+    source_key: str,
+    route: str,
+    request_redacted: str,
+    fetched_at: str,
+    http_status: int | None,
+    payload_sha256: str | None,
+    parse_ok: bool,
+    rows_seen: int,
+    rows_new: int,
+    error_code: str | None,
+    error_redacted: str | None,
+    origin: str,
+) -> int:
+    with _atomic(conn):
+        cur = conn.execute(
+            "INSERT INTO source_fetch (run_id, connector, connector_version, source_key, route, "
+            "request_redacted, fetched_at, http_status, payload_sha256, parse_ok, rows_seen, "
+            "rows_new, error_code, error_redacted, origin) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                source,
-                series_key,
-                url_redacted,
-                method,
-                status,
+                run_id,
+                connector,
+                connector_version,
+                source_key,
+                route,
+                request_redacted,
                 fetched_at,
+                http_status,
                 payload_sha256,
                 1 if parse_ok else 0,
                 rows_seen,
                 rows_new,
+                error_code,
                 error_redacted,
                 origin,
             ),
         )
-    rowid = cur.lastrowid
-    assert rowid is not None
-    return rowid
+    return int(cur.lastrowid)
+
+
+# ---------------------------------------------------------------------------
+# observations
+# ---------------------------------------------------------------------------
+
+
+def _latest_by_date(
+    conn: sqlite3.Connection, series_id: str, lo: str, hi: str
+) -> tuple[dict[str, tuple[float | None, str]], set[str]]:
+    """Latest visible (value, role) per date for one series, plus dates holding a strong row.
+
+    "Latest" is the same ordering the snapshot uses: known_at, then obs_id, descending.
+    """
+    latest: dict[str, tuple[float | None, str]] = {}
+    for obs_date, value, role in conn.execute(
+        "SELECT obs_date, value, role FROM ("
+        "  SELECT obs_date, value, role, "
+        "         ROW_NUMBER() OVER (PARTITION BY obs_date ORDER BY known_at DESC, obs_id DESC) rn "
+        "  FROM observation WHERE series_id = ? AND obs_date >= ? AND obs_date <= ?"
+        ") WHERE rn = 1",
+        (series_id, lo, hi),
+    ):
+        latest[obs_date] = (value, role)
+    strong = {
+        row[0]
+        for row in conn.execute(
+            "SELECT DISTINCT obs_date FROM observation "
+            "WHERE series_id = ? AND obs_date >= ? AND obs_date <= ? "
+            "AND role IN ('primary', 'manual')",
+            (series_id, lo, hi),
+        )
+    }
+    return latest, strong
+
+
+def new_observation_rows(
+    conn: sqlite3.Connection, rows: Iterable[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    """Keep only the rows the store should record, in input order.
+
+    Each row has series_id, obs_date, value, known_at, vintage_kind, role, source_key and
+    optionally flag. A row is kept when its value differs from the latest visible row for
+    that (series, date), or when that latest row is a fallback and the new row is primary
+    or manual (provenance upgrade). A NULL row is kept only as a withdrawal after a real
+    value. A fallback row is dropped when a primary or manual row exists for the date.
+    Rows earlier in the same batch count as already stored.
+    """
+    batch = [dict(row) for row in rows]
+    by_series: dict[str, list[dict[str, Any]]] = {}
+    for row in batch:
+        by_series.setdefault(row["series_id"], []).append(row)
+
+    kept_ids: set[int] = set()
+    for series_id, series_rows in by_series.items():
+        dates = [r["obs_date"] for r in series_rows]
+        latest, strong = _latest_by_date(conn, series_id, min(dates), max(dates))
+        for row in series_rows:
+            date = row["obs_date"]
+            role = row["role"]
+            value = _clean_value(row.get("value"))
+            if role == "fallback" and date in strong:
+                continue
+            current = latest.get(date)
+            if current is None:
+                if value is None:
+                    continue
+                keep = True
+            else:
+                current_value, current_role = current
+                if value is None:
+                    keep = current_value is not None
+                elif current_value is None:
+                    keep = True
+                elif value != current_value:
+                    keep = True
+                else:
+                    keep = current_role == "fallback" and role in _STRONG_ROLES
+            if keep:
+                kept_ids.add(id(row))
+                latest[date] = (value, role)
+                if role in _STRONG_ROLES:
+                    strong.add(date)
+    return [row for row in batch if id(row) in kept_ids]
 
 
 def insert_observations(
-    con: sqlite3.Connection,
+    conn: sqlite3.Connection,
+    rows: Iterable[Mapping[str, Any]],
     *,
-    fetch_id: int | None,
-    series_id: str,
-    rows: Iterable[tuple[str, str, float, str | None]],
-    known_at: str,
-    vintage_kind: str,
-    unit: str | None = None,
-    recorded_at: str | None = None,
+    fetch_id: int,
+    recorded_at: str,
 ) -> int:
-    """Insert observations that are new or changed; return how many rows were inserted.
+    """Insert the rows the store should record (see ``new_observation_rows``); returns the count.
 
-    ``rows`` are ``(obs_date, value_text, value, flags)``. A row is skipped when the latest stored row
-    of the same ``vintage_kind`` for ``(series_id, obs_date)`` (by ``known_at`` then ``id``) holds the
-    same value, so a vintage loaded after live snapshots still diffs against the previous vintage.
+    Filtering happens here too, so a caller that forgot it still cannot store a duplicate,
+    a first-seen blank or a shadowed fallback row. The filter is idempotent.
     """
-    if vintage_kind not in OBSERVATION_VINTAGE_KINDS:
-        raise ValueError(f"vintage_kind must be one of {OBSERVATION_VINTAGE_KINDS}, got {vintage_kind!r}")
-    check_timestamp(known_at, "known_at")
-    stamp = check_timestamp(recorded_at, "recorded_at") if recorded_at is not None else utc_now()
-    seen: set[str] = set()
-    batch: list[tuple[str, str, float, str | None]] = []
-    for obs_date, value_text, value, flags in rows:
-        number = float(value)
-        if not math.isfinite(number):
-            raise ValueError(f"{series_id} {obs_date}: value must be finite")
-        if obs_date in seen:
-            raise ValueError(f"{series_id} {obs_date}: duplicate date in one load")
-        seen.add(obs_date)
-        batch.append((obs_date, value_text, number, flags))
-    with transaction(con):
-        latest: dict[str, float] = dict(
-            con.execute(
-                "SELECT obs_date, value FROM ("
-                " SELECT obs_date, value, ROW_NUMBER() OVER ("
-                "  PARTITION BY obs_date ORDER BY known_at DESC, id DESC) AS rn"
-                " FROM observation WHERE series_id = ? AND vintage_kind = ?"
-                ") WHERE rn = 1",
-                (series_id, vintage_kind),
-            )
+    with _atomic(conn):
+        accepted = new_observation_rows(conn, rows)
+        conn.executemany(
+            "INSERT INTO observation (series_id, obs_date, value, known_at, recorded_at, "
+            "vintage_kind, role, fetch_id, source_key, flag) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    r["series_id"],
+                    r["obs_date"],
+                    _clean_value(r.get("value")),
+                    r["known_at"],
+                    recorded_at,
+                    r["vintage_kind"],
+                    r["role"],
+                    fetch_id,
+                    r["source_key"],
+                    r.get("flag"),
+                )
+                for r in accepted
+            ],
         )
-        fresh = [
-            (series_id, obs_date, number, value_text, unit, known_at, stamp, vintage_kind, fetch_id, flags)
-            for obs_date, value_text, number, flags in batch
-            if obs_date not in latest or latest[obs_date] != number
-        ]
-        con.executemany(
-            "INSERT INTO observation (series_id, obs_date, value, value_text, unit, known_at, "
-            "recorded_at, vintage_kind, fetch_id, flags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            fresh,
-        )
-    return len(fresh)
+    return len(accepted)
 
 
-def register_methodology(
-    con: sqlite3.Connection,
-    version: str,
-    body: bytes,
-    sha256: str,
+# ---------------------------------------------------------------------------
+# prints
+# ---------------------------------------------------------------------------
+
+
+def print_exists(
+    conn: sqlite3.Connection,
     *,
-    registered_at: str | None = None,
-) -> None:
-    """Register a methodology file once. Refuses a digest mismatch or a second body for a version."""
-    actual = hashlib.sha256(body).hexdigest()
-    if actual != sha256.strip().lower():
-        raise StoreError(f"methodology {version}: SHA-256 of the body is {actual}, not the given {sha256}")
-    stamp = check_timestamp(registered_at, "registered_at") if registered_at is not None else utc_now()
-    with transaction(con):
-        row = con.execute("SELECT sha256 FROM methodology WHERE version = ?", (version,)).fetchone()
-        if row is not None:
-            if row[0] != actual:
-                raise StoreError(f"methodology {version} is already registered with a different body")
-            return
-        clash = con.execute("SELECT version FROM methodology WHERE sha256 = ?", (actual,)).fetchone()
-        if clash is not None:
-            raise StoreError(f"this methodology body is already registered as version {clash[0]}")
-        con.execute(
-            "INSERT INTO methodology (version, sha256, body, registered_at) VALUES (?, ?, ?, ?)",
-            (version, actual, body, stamp),
-        )
+    kind: str,
+    ref_period: str,
+    revision: int,
+    methodology_hash: str,
+    inputs_hash: str,
+) -> int | None:
+    row = conn.execute(
+        "SELECT print_id FROM print WHERE kind = ? AND ref_period = ? AND revision = ? "
+        "AND methodology_hash = ? AND inputs_hash = ?",
+        (kind, ref_period, revision, methodology_hash, inputs_hash),
+    ).fetchone()
+    return None if row is None else int(row[0])
 
 
-def _plain(value: Any) -> Any:
-    if isinstance(value, bool):
-        return 1 if value else 0
-    if isinstance(value, (list, tuple, dict)):
-        return json.dumps(value, sort_keys=True, separators=(",", ":"))
-    return value
+def next_revision(conn: sqlite3.Connection, *, kind: str, ref_period: str, origin: str) -> int:
+    """The next revision number for (kind, ref_period, origin); the first one is 1."""
+    row = conn.execute(
+        "SELECT MAX(revision) FROM print WHERE kind = ? AND ref_period = ? AND origin = ?",
+        (kind, ref_period, origin),
+    ).fetchone()
+    return 1 if row is None or row[0] is None else int(row[0]) + 1
 
 
-def _columns(row: Mapping[str, Any], allowed: Sequence[str], what: str) -> list[str]:
-    unknown = sorted(set(row) - set(allowed))
-    if unknown:
-        raise ValueError(f"{what}: unknown column(s) {unknown}")
-    return [name for name in allowed if name in row]
+def _source_keys_text(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    return json.dumps(sorted(str(v) for v in value), separators=(",", ":"))
 
 
 def insert_print(
-    con: sqlite3.Connection,
+    conn: sqlite3.Connection,
     row: Mapping[str, Any],
-    series: Iterable[Mapping[str, Any]],
-    components: Iterable[Mapping[str, Any]],
+    series_rows: Sequence[Mapping[str, Any]],
 ) -> int | None:
-    """Insert a print with its series digests and components in one transaction.
-
-    Returns the new print id, or None when a print with the same ``print_key`` already exists (nothing
-    changes). List and dict values are stored as canonical JSON, booleans as 0/1.
-    """
-    data = dict(row)
-    created = data.get("created_at")
-    data["created_at"] = check_timestamp(created, "created_at") if created is not None else utc_now()
-    for name in ("known_at_cutoff", "pit_cutoff"):
-        if data.get(name) is not None:
-            check_timestamp(data[name], name)
-    names = _columns(data, PRINT_COLUMNS, "print")
-    series_rows = list(series)
-    component_rows = list(components)
-    with transaction(con):
-        cur = con.execute(
-            f"INSERT INTO print ({', '.join(names)}) VALUES ({', '.join('?' for _ in names)}) "
-            "ON CONFLICT(print_key) DO NOTHING",
-            [_plain(data[name]) for name in names],
+    """Insert one print and its per-series digest rows; None when the print already exists."""
+    with _atomic(conn):
+        existing = print_exists(
+            conn,
+            kind=row["kind"],
+            ref_period=row["ref_period"],
+            revision=row["revision"],
+            methodology_hash=row["methodology_hash"],
+            inputs_hash=row["inputs_hash"],
         )
-        if cur.rowcount == 0:
+        if existing is not None:
             return None
-        print_id = cur.lastrowid
-        assert print_id is not None
-        for item in series_rows:
-            cols = _columns(item, SERIES_COLUMNS, "print_series")
-            con.execute(
-                f"INSERT INTO print_series (print_id, {', '.join(cols)}) "
-                f"VALUES (?, {', '.join('?' for _ in cols)})",
-                [print_id, *(_plain(item[c]) for c in cols)],
-            )
-        for item in component_rows:
-            cols = _columns(item, COMPONENT_COLUMNS, "component")
-            con.execute(
-                f"INSERT INTO component (print_id, {', '.join(cols)}) "
-                f"VALUES (?, {', '.join('?' for _ in cols)})",
-                [print_id, *(_plain(item[c]) for c in cols)],
-            )
+        values = [row.get(col) for col in PRINT_COLUMNS]
+        values[PRINT_COLUMNS.index("degraded")] = 1 if row["degraded"] else 0
+        values[PRINT_COLUMNS.index("score")] = float(row["score"])
+        placeholders = ", ".join("?" for _ in PRINT_COLUMNS)
+        cur = conn.execute(
+            f"INSERT INTO print ({', '.join(PRINT_COLUMNS)}) VALUES ({placeholders})",
+            values,
+        )
+        print_id = int(cur.lastrowid)
+        conn.executemany(
+            "INSERT INTO print_series (print_id, series_id, n_rows, first_obs, last_obs, "
+            "max_known_at, max_obs_id, series_digest, source_keys) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    print_id,
+                    s["series_id"],
+                    s["n_rows"],
+                    s.get("first_obs"),
+                    s.get("last_obs"),
+                    s.get("max_known_at"),
+                    s.get("max_obs_id"),
+                    s["series_digest"],
+                    _source_keys_text(s["source_keys"]),
+                )
+                for s in series_rows
+            ],
+        )
     return print_id
-
-
-def start_run(con: sqlite3.Connection, trigger: str, *, started_at: str | None = None) -> int:
-    stamp = check_timestamp(started_at, "started_at") if started_at is not None else utc_now()
-    with transaction(con):
-        cur = con.execute('INSERT INTO run (started_at, "trigger") VALUES (?, ?)', (stamp, trigger))
-    run_id = cur.lastrowid
-    assert run_id is not None
-    return run_id
-
-
-def finish_run(
-    con: sqlite3.Connection,
-    run_id: int,
-    status: str,
-    detail: str | None = None,
-    *,
-    finished_at: str | None = None,
-) -> None:
-    """Finish an unfinished run once. A finished run cannot be changed (trigger)."""
-    refuse_secret(detail, "run detail")
-    stamp = check_timestamp(finished_at, "finished_at") if finished_at is not None else utc_now()
-    with transaction(con):
-        cur = con.execute(
-            "UPDATE run SET finished_at = ?, status = ?, detail = ? WHERE id = ? AND finished_at IS NULL",
-            (stamp, status, detail, run_id),
-        )
-        if cur.rowcount != 1:
-            raise StoreError(f"run {run_id} does not exist or is already finished")
-
-
-def record_run_connector(
-    con: sqlite3.Connection,
-    run_id: int,
-    *,
-    source: str,
-    status: str,
-    series_id: str | None = None,
-    reader: str | None = None,
-    detail_redacted: str | None = None,
-) -> int:
-    refuse_secret(detail_redacted, "detail_redacted")
-    with transaction(con):
-        cur = con.execute(
-            "INSERT INTO run_connector (run_id, source, series_id, status, reader, detail_redacted) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (run_id, source, series_id, status, reader, detail_redacted),
-        )
-    rowid = cur.lastrowid
-    assert rowid is not None
-    return rowid

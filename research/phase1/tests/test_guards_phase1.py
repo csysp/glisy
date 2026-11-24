@@ -1,6 +1,6 @@
 """Guards over the new Phase 2 trees (V-06, V-14, V-23, V-26; D-01, D-02, D-03, D8, K36).
 
-* K36: the formula lives in research code only; no ``src/gli`` and no module or
+* K36: the formula lives in research code only; no module or
   package named ``gli`` anywhere under ``research/``, ``tests/`` or ``methodology/``.
 * SC5 / D-02: no returns or price series id in the new trees.
 * D8: neither trademarked dollar-index name in any new text root (built from halves
@@ -112,6 +112,7 @@ def _rel(base: Path, path: Path) -> str:
 
 
 def find_gli_package(base: Path) -> list[str]:
+    # K36 lifted for src/gli by G2 and G3 approval; see docs/DECISIONS.md GSD Phase 4 rows.
     problems = []
     for name in K36_ROOTS:
         for path in _names(base / name):
@@ -213,8 +214,8 @@ def find_notebooks_without_sources(base: Path) -> list[str]:
 # -- the real tree ----------------------------------------------------------------
 
 
-def test_no_module_named_gli_in_the_research_roots(repo_root):
-    """V-06, D-01, K36, K95: no module or package named gli under the research roots (src/gli is the service package from Phase 4)."""
+def test_no_src_gli_and_no_module_named_gli(repo_root):
+    """V-06, D-01, K36: the formula lives in research code only until G2."""
     assert find_gli_package(repo_root) == []
 
 
@@ -258,9 +259,8 @@ def test_planted_gli_directory_or_file_fails_the_k36_guard(tmp_path):
     assert find_gli_package(tmp_path) == ["research/phase1/gli"]
     _touch(tmp_path, "tests/oracle/gli.py")
     assert "tests/oracle/gli.py" in find_gli_package(tmp_path)
-    # src/gli is the service package from Phase 4 (K95): a planted one is not reported.
     (tmp_path / "src" / "gli").mkdir(parents=True)
-    assert "src/gli" not in find_gli_package(tmp_path)
+    assert "src/gli" not in find_gli_package(tmp_path)  # K36 lifted for src/gli only
 
 
 def test_planted_equity_inputs_file_fails_the_no_returns_guard(tmp_path):

@@ -73,13 +73,22 @@ from build_prototype_doc import (
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = "research/phase2/validation_template.md"
 OUTPUT = "docs/VALIDATION.md"
-RESULTS_DIR = "research/phase2/results"
+# The document reports protocol version 2 (six targets; Bitcoin removed by the owner on 2026-11-23).
+RESULTS_DIR = "research/phase2/v2/results"
 NOTEBOOKS = ("01_panel", "02_primary", "03_secondary", "04_robustness", "05_diagnostics")
-PROTOCOL = "research/phase2/protocol.toml"
+PROTOCOL = "research/phase2/v2/protocol.toml"
 METHODOLOGY = "methodology/gli-v1.0.toml"
 DISCLAIMER = "research/phase2/disclaimer.toml"
-SOURCES_FILE = "research/phase2/sources_and_modifications.md"
-FREEZE = "research/phase2/inputs/returns_freeze.json"
+SOURCES_FILE = "research/phase2/v2/sources_and_modifications.md"
+FREEZE = "research/phase2/v2/inputs/returns_freeze.json"
+EVIDENCE_DIR = "research/phase2/evidence"
+# Version 1 (superseded) is read only for the "Version history" disclosure: its results files under the
+# prefix ``v1_`` (``{{v1_02_primary:...}}``, run references ``v1.P.<split>``), its protocol and its freeze.
+V1_PREFIX = "v1_"
+V1_RESULTS_DIR = "research/phase2/results"
+V1_NOTEBOOKS = tuple(V1_PREFIX + nb for nb in NOTEBOOKS)
+V1_PROTOCOL = "research/phase2/protocol.toml"
+V1_FREEZE = "research/phase2/inputs/returns_freeze.json"
 
 _BLOCK_LINE = re.compile(r"^\s*\{\{((?:table:|sources).*?)\}\}\s*$")
 _DISCLAIMER_KEYS = ("standing", "proposed", "in_force")
@@ -120,6 +129,8 @@ class _Doc:
         return self._json[rel]
 
     def results(self, nb: str) -> dict:
+        if nb in V1_NOTEBOOKS:
+            return self.read_json(f"{V1_RESULTS_DIR}/{nb[len(V1_PREFIX):]}.json")
         if nb not in NOTEBOOKS:
             raise ValueError(f"unknown notebook {nb!r}")
         return self.read_json(f"{RESULTS_DIR}/{nb}.json")
@@ -140,6 +151,29 @@ class _Doc:
         self.trace.append(("file", PROTOCOL, "", ""))
         return self._protocol
 
+    def protocol_v1(self) -> dict:
+        """The superseded version 1 protocol (version history only); traced as a file entry."""
+        if not hasattr(self, "_protocol_v1"):
+            self._protocol_v1 = tomllib.loads((self.root / V1_PROTOCOL).read_text(encoding="utf-8"))
+        self.trace.append(("file", V1_PROTOCOL, "", ""))
+        return self._protocol_v1
+
+    def evidence(self, family: str, name: str) -> dict:
+        """The recorded evidence fact ``name`` of ``research/phase2/evidence/<family>.jsonl`` (exactly one)."""
+        rel = f"{EVIDENCE_DIR}/{family}.jsonl"
+        path = self.root / rel
+        if not re.fullmatch(r"[a-z0-9_]+", family) or not path.is_file():
+            raise ValueError(f"unknown evidence file {family!r}")
+        found = [
+            record
+            for record in (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+            if record.get("kind") == "fact" and record.get("name") == name
+        ]
+        if len(found) != 1:
+            raise ValueError(f"{rel}: expected exactly one fact {name!r}, found {len(found)}")
+        self.trace.append(("file", rel, "", ""))
+        return found[0]
+
     def stored_hash(self, rel: str) -> str:
         """The digest stored beside ``rel``, checked against the bytes of ``rel``."""
         path = self.root / rel
@@ -151,14 +185,15 @@ class _Doc:
         self.trace.append(("file", stored_path.relative_to(self.root).as_posix(), "", ""))
         return stored
 
-    def freeze_hash(self) -> str:
+    def freeze_hash(self, v1: bool = False) -> str:
         """The digest of the freeze manifest: the one every results file carries, checked against the bytes."""
-        actual = hashlib.sha256((self.root / FREEZE).read_bytes()).hexdigest()
-        for nb in NOTEBOOKS:
+        freeze, notebooks = (V1_FREEZE, V1_NOTEBOOKS) if v1 else (FREEZE, NOTEBOOKS)
+        actual = hashlib.sha256((self.root / freeze).read_bytes()).hexdigest()
+        for nb in notebooks:
             stored = self.results(nb).get("freeze_sha256")
             if stored != actual:
                 raise ValueError(f"{nb}: the freeze digest {stored} differs from the file digest {actual}")
-        self.trace.append(("file", FREEZE, "", ""))
+        self.trace.append(("file", freeze, "", ""))
         return actual
 
 
@@ -248,10 +283,12 @@ def _yn(value) -> str:
     return "yes" if value else "no"
 
 
-def _target_names(doc: _Doc) -> dict[str, str]:
-    """Target id to the short name used in tables; French US is always marked as a stand-in (D-03)."""
+def _target_names(doc: _Doc, v1: bool = False) -> dict[str, str]:
+    """Target id to the short name used in tables; French US is always marked as a stand-in (D-03).
+
+    ``v1`` reads the superseded version 1 protocol (seven targets), for the version history only."""
     names = {}
-    for target in doc.protocol()["targets"]:
+    for target in (doc.protocol_v1() if v1 else doc.protocol())["targets"]:
         name = target["label"].split(" (")[0].removesuffix(" market return")
         names[target["id"]] = name + " (stand-in)" if target.get("stand_in") else name
     return names
@@ -349,13 +386,19 @@ def _cell_text(names: dict[str, str], cell: dict) -> str:
 
 def _run_ref(doc: _Doc, ref: str) -> dict:
     """One recorded family run: ``P.<split>``, ``S1.<split>``, ``S2.<split>``, ``sub.<name>``,
-    ``block.<length>.<split>`` or ``unpurged``."""
+    ``block.<length>.<split>`` or ``unpurged``; ``v1.P.<split>`` (and S1, S2) reads the superseded version 1
+    results, for the version history only."""
+    prefix = ""
+    if ref.startswith("v1."):
+        prefix, ref = V1_PREFIX, ref[len("v1.") :]
+        if ref.partition(".")[0] not in FAMILY_KEYS:
+            raise ValueError(f"unknown version 1 run {ref!r}")
     kind, _, name = ref.partition(".")
     if kind in FAMILY_KEYS:
         if name not in SPLIT_ORDER:
             raise ValueError(f"unknown split {name!r} in run {ref!r}")
         nb, template = FAMILY_KEYS[kind]
-        return doc.get(nb, template.format(split=name))
+        return doc.get(prefix + nb, template.format(split=name))
     if kind == "sub":
         runs = doc.get("04_robustness", "subsamples")
         if name not in runs:
@@ -409,10 +452,10 @@ def _run_stats(doc: _Doc, run: dict) -> dict:
     }
 
 
-def _smallest_cell_text(doc: _Doc, run: dict) -> str:
+def _smallest_cell_text(doc: _Doc, run: dict, v1: bool = False) -> str:
     """The cell with the smallest adjusted p, in words."""
     smallest = min(run["cells"], key=lambda c: c["adjusted_p"])
-    return _cell_text(_target_names(doc), smallest)
+    return _cell_text(_target_names(doc, v1), smallest)
 
 
 def _n_by_horizon(run: dict) -> str:
@@ -528,52 +571,6 @@ def _v_effective_n(doc: _Doc):
         "Effective number of independent observations",
         "Effective share of the prints",
     ], rows
-
-
-def _v_cross_check(doc: _Doc):
-    cc = doc.get("01_panel", "cbbtcusd_cross_check")
-    tol = cc["tolerance"]
-    alt = cc["alternative_convention"]
-    rows = [
-        [
-            "Correlation of month-end log returns",
-            format(cc["corr"], ".4f"),
-            f"at least {tol['corr_min']:.2f}",
-            _yn(cc["corr"] >= tol["corr_min"]),
-        ],
-        [
-            f"Largest absolute difference (month {cc['max_abs_diff_month']})",
-            format(cc["max_abs_diff"], ".4f"),
-            f"at most {tol['max_abs_diff_max']:.2f}",
-            _yn(cc["max_abs_diff"] <= tol["max_abs_diff_max"]),
-        ],
-        [
-            "Median absolute difference",
-            format(cc["median_abs_diff"], ".4f"),
-            f"at most {tol['median_abs_diff_max']:.2f}",
-            _yn(cc["median_abs_diff"] <= tol["median_abs_diff_max"]),
-        ],
-        ["Months compared", str(cc["n_months"]), "-", "-"],
-        [
-            f"Months with a difference over {tol['max_abs_diff_max']:.2f}",
-            str(cc["n_months_diff_over_0_05"]),
-            "-",
-            "-",
-        ],
-        [
-            f"Alternative convention ({alt['description']}): correlation",
-            format(alt["corr"], ".4f"),
-            f"at least {tol['corr_min']:.2f}",
-            _yn(alt["corr"] >= tol["corr_min"]),
-        ],
-        [
-            f"Alternative convention: largest absolute difference (month {alt['max_abs_diff_month']})",
-            format(alt["max_abs_diff"], ".4f"),
-            f"at most {tol['max_abs_diff_max']:.2f}",
-            _yn(alt["max_abs_diff"] <= tol["max_abs_diff_max"]),
-        ],
-    ]
-    return ["Statistic", "Value", "Pre-registered limit", "Within the limit"], rows
 
 
 def _p_table(doc: _Doc, ref: str):
@@ -825,41 +822,6 @@ def _v_sensitivities(doc: _Doc):
     return ["Sensitivity (family P)", *_RUN_HEADERS], rows
 
 
-def _v_bitcoin_shift(doc: _Doc):
-    split_names = _split_names(doc)
-    shift = doc.get("04_robustness", "bitcoin_shift")
-    reference = doc.get("04_robustness", "bitcoin_shift_reference")
-    rows = []
-    for split in ("full", "out_of_sample"):
-        for moved, frozen in zip(shift[split]["cells"], reference[split]["cells"], strict=True):
-            if moved["cell_id"] != frozen["cell_id"]:
-                raise ValueError("04_robustness: the shifted and unshifted Bitcoin cells differ in order")
-            rows.append(
-                [
-                    split_names[split],
-                    str(moved["h"]),
-                    str(moved["n"]),
-                    format(moved["r"], ".3f"),
-                    format(frozen["r"], ".3f"),
-                    format(moved["adjusted_p"], ".4f"),
-                    format(frozen["adjusted_p"], ".4f"),
-                    _label_text(moved),
-                    _label_text(frozen),
-                ]
-            )
-    return [
-        "Sample",
-        "Horizon (months)",
-        "Prints (N)",
-        "r, month-end one day earlier",
-        "r, frozen construction",
-        "Adjusted p, one day earlier",
-        "Adjusted p, frozen construction",
-        "Label, one day earlier",
-        "Label, frozen construction",
-    ], rows
-
-
 def _v_stambaugh(doc: _Doc):
     data = doc.get("05_diagnostics", "stambaugh")
     rows = []
@@ -968,7 +930,6 @@ def _appendix(doc: _Doc, fam: str):
     rows = []
     for c in runs["full"]["cells"]:
         i, o = by_split["in_sample_purged"][c["cell_id"]], by_split["out_of_sample"][c["cell_id"]]
-        spearman = c.get("spearman")
         rows.append(
             [
                 _Raw(c["cell_id"]),
@@ -987,7 +948,6 @@ def _appendix(doc: _Doc, fam: str):
                 format(o["r"], ".3f"),
                 format(o["adjusted_p"], ".4f"),
                 _label_text(o),
-                "-" if spearman is None else format(spearman, ".3f"),
             ]
         )
     headers = [
@@ -1007,7 +967,6 @@ def _appendix(doc: _Doc, fam: str):
         "r, out of sample",
         "Adjusted p, out of sample",
         "Label, out of sample",
-        "Spearman r, full (Bitcoin only)",
     ]
     return headers, rows
 
@@ -1058,7 +1017,6 @@ VIEWS = {
     ("01_panel", "cell_counts"): _v_cell_counts,
     ("01_panel", "return_summary"): _v_return_summary,
     ("01_panel", "effective_n"): _v_effective_n,
-    ("01_panel", "cross_check"): _v_cross_check,
     ("02_primary", "p_in_sample_purged"): _v_p_in_sample_purged,
     ("02_primary", "p_out_of_sample"): _v_p_out_of_sample,
     ("02_primary", "p_full"): _v_p_full,
@@ -1074,7 +1032,6 @@ VIEWS = {
     ("03_secondary", "appendix_s2"): _v_appendix_s2,
     ("04_robustness", "subsamples"): _v_subsamples,
     ("04_robustness", "sensitivities"): _v_sensitivities,
-    ("04_robustness", "bitcoin_shift"): _v_bitcoin_shift,
     ("05_diagnostics", "stambaugh"): _v_stambaugh,
     ("05_diagnostics", "design_sizes"): _v_design_sizes,
     ("05_diagnostics", "band_variant"): _v_band_variant,
@@ -1091,7 +1048,7 @@ def _d_fam(doc: _Doc, args: list[str], field: str):
         raise ValueError(f"template field {{{{{field}}}}}: derive:fam:<run>:<stat>")
     run = _run_ref(doc, args[0])
     if args[1] == "min_adjusted_cell":
-        return _smallest_cell_text(doc, run)
+        return _smallest_cell_text(doc, run, v1=args[0].startswith("v1."))
     stats = _run_stats(doc, run)
     if args[1] not in stats:
         raise ValueError(f"template field {{{{{field}}}}}: unknown statistic {args[1]!r}")
@@ -1099,8 +1056,9 @@ def _d_fam(doc: _Doc, args: list[str], field: str):
 
 
 def _d_famsum(doc: _Doc, args: list[str], field: str):
-    """A count of one family summed over the three decision samples: ``derive:famsum:<family>:<stat>``."""
-    if len(args) != 2 or args[0] not in FAMILY_KEYS:
+    """A count of one family summed over the three decision samples: ``derive:famsum:<family>:<stat>``
+    (``v1.<family>`` for the superseded version 1 results)."""
+    if len(args) != 2 or args[0].removeprefix("v1.") not in FAMILY_KEYS:
         raise ValueError(f"template field {{{{{field}}}}}: derive:famsum:<P|S1|S2>:<stat>")
     if args[1] not in ("cells", "survivors", "significant", "excluded", "not_determined"):
         raise ValueError(f"template field {{{{{field}}}}}: {args[1]!r} is not a count")
@@ -1114,8 +1072,12 @@ def _d_cells_total(doc: _Doc, args: list[str], field: str):
 
 
 def _d_survivors_all(doc: _Doc, args: list[str], field: str):
-    """Cells significant at their family level, over every family and decision sample."""
-    return sum(_d_famsum(doc, [fam, "survivors"], field) for fam in ("P", "S1", "S2"))
+    """Cells significant at their family level, over every family and decision sample (``v1`` as the only
+    argument: the superseded version 1 results)."""
+    if args not in ([], ["v1"]):
+        raise ValueError(f"template field {{{{{field}}}}}: derive:survivors_all[:v1]")
+    prefix = "v1." if args else ""
+    return sum(_d_famsum(doc, [prefix + fam, "survivors"], field) for fam in ("P", "S1", "S2"))
 
 
 DERIVED = {
@@ -1166,7 +1128,11 @@ def _field_text(doc: _Doc, field: str) -> str:
             return doc.stored_hash(METHODOLOGY)
         if rest == "freeze":
             return doc.freeze_hash()
-        raise ValueError(f"template field {{{{{field}}}}}: hash is protocol, methodology or freeze")
+        if rest == "protocol_v1":
+            return doc.stored_hash(V1_PROTOCOL)
+        if rest == "freeze_v1":
+            return doc.freeze_hash(v1=True)
+        raise ValueError(f"template field {{{{{field}}}}}: hash is protocol, methodology, freeze, protocol_v1 or freeze_v1")
     if head == "protocol":
         value = _dig(doc.protocol(), _split_path(rest), field)
         return _format(value, spec, field)
@@ -1176,16 +1142,26 @@ def _field_text(doc: _Doc, field: str) -> str:
         doc.trace.append(("file", DISCLAIMER, "", ""))
         return in_force_text(doc.root) if rest == "in_force" else read_disclaimer(doc.root)[rest]
     if head == "verdict":
-        if rest != "evidence_bar":
-            raise ValueError(f"template field {{{{{field}}}}}: the verdict is evidence_bar")
-        return "met" if doc.get("02_primary", "evidence_bar_met") else "not met"
+        if rest not in ("evidence_bar", "evidence_bar_v1"):
+            raise ValueError(f"template field {{{{{field}}}}}: the verdict is evidence_bar or evidence_bar_v1")
+        nb = "02_primary" if rest == "evidence_bar" else V1_PREFIX + "02_primary"
+        return "met" if doc.get(nb, "evidence_bar_met") else "not met"
+    if head == "evidence":
+        family, _, path = rest.partition(":")
+        name, _, keys = path.partition(".")
+        if not keys:
+            raise ValueError(f"template field {{{{{field}}}}}: evidence:<family>:<fact>.<key>")
+        return _format(_dig(doc.evidence(family, name), _split_path(keys), field), spec or "text", field)
+    if head == "protocol_v1":
+        value = _dig(doc.protocol_v1(), _split_path(rest), field)
+        return _format(value, spec, field)
     if head == "derive":
         name, _, argtext = rest.partition(":")
         if name not in DERIVED:
             raise ValueError(f"template field {{{{{field}}}}}: unknown derived value {name!r}")
         value = DERIVED[name](doc, argtext.split(":") if argtext else [], field)
         return _format(value, spec, field)
-    if head in NOTEBOOKS:
+    if head in NOTEBOOKS or head in V1_NOTEBOOKS:
         key, _, path = rest.partition(".")
         value = doc.get(head, key)
         return _format(_dig(value, _split_path(path), field), spec, field)

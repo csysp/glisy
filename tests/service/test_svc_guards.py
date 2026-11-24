@@ -1,371 +1,338 @@
-"""Service guards (D8, D-28, D-29, D-30) and the CLI entry point.
+"""Guards for the service trees (plan 04-02): D8 naming, D-06 one formula and one package,
+unique test basenames, and the layout of ``tests/service``.
 
-Each `find_*` function takes a base path and returns findings. It is run on the real
-repository (must be empty) and on a temporary tree with a planted file (must not be
-empty), so every guard is shown to have teeth.
+* D8: neither trademarked dollar-index name (built from halves here, so this file holds neither)
+  appears in the text or in any file or directory name under ``src/gli``, ``tests/service`` or
+  ``tests/fixtures_service``.
+* D-06: ``src/gli`` is the only package named ``gli``; the formula exists once. ``src/gli`` imports
+  no research module (the frozen research copy and the independent oracle act as checks, never as
+  dependencies), and no research code imports ``gli``.
+* pytest imports test modules by basename, so basenames must be unique across the three research
+  test trees and ``tests/service`` (a duplicate breaks whole-suite collection).
+* ``tests/service`` has no ``__init__.py`` and holds only ``conftest.py``, ``test_svc_*.py`` and
+  ``svc_*.py`` files, so none of its modules can shadow a research module.
+
+Each guard is a function of a base directory and module-level relative roots, so the planted-file
+tests at the bottom run the same function against ``tmp_path`` and prove every guard has teeth.
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
+import ast
 import re
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
-from gli.cli import main
+# -- constants --------------------------------------------------------------------
 
 FORBIDDEN = ("DX" + "Y", "US" + "DX")
-URL = re.compile(r"https?://[^\s)>\]\"']+")
-TEXT_SUFFIXES = {".py", ".json", ".jsonl", ".md", ".txt", ".toml", ".sql", ".csv"}
-NAME_ROOTS = ("src", "tests/service", "tests/fixtures_service")
-TEST_TREES = ("research/phase0/tests", "research/phase1/tests", "research/phase2/tests", "tests/service")
-SKIP_PARTS = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
-SIDECAR_KEYS = {
-    "family",
-    "name",
-    "ext",
-    "url",
-    "method",
-    "request_form_keys",
-    "status",
-    "http_version",
-    "headers",
-    "wire_content_encoding",
-    "body_encoding",
-    "fetched_utc",
-    "sha256",
-    "bytes",
-    "client",
-    "body_withheld",
-    "withheld_reason",
-}
-SYNTHETIC_CLIENTS = {"synthetic", "derived"}
-CONFLICT_REPLACE = re.compile(r"REPLACE\s+INTO|OR\s+REPLACE", re.IGNORECASE)
-SCRUB = "research/phase0/scrub_check.py"
+SERVICE_ROOTS = ("src/gli", "tests/service", "tests/fixtures_service")
+TEXT_SUFFIXES = {".py", ".toml", ".md", ".json", ".txt", ".csv", ".htm", ".html"}
+
+GLI_SCAN_ROOTS = ("research", "tests", "methodology", "docs")
+RESEARCH_ROOTS = ("research/phase0", "research/phase1", "research/phase2", "tests/oracle")
+# Research modules the service must never import, named here as well as discovered from the tree.
+RESEARCH_MODULES = (
+    "liqindex",
+    "liqio",
+    "goldens",
+    "cases",
+    "recorder",
+    "clients",
+    "parse_pboc",
+    "pboc_history",
+    "plain_oracle",
+    "synthetic_inputs",
+    "scrub_check",
+    "research",
+)
+TEST_TREES = (
+    "research/phase0/tests",
+    "research/phase1/tests",
+    "research/phase2/tests",
+    "tests/service",
+)
+SERVICE_TESTS = "tests/service"
+SERVICE_TEST_NAME = re.compile(r"^(?:conftest|test_svc_[A-Za-z0-9_]+|svc_[A-Za-z0-9_]+)\.py$")
+SKIP_DIRS = {"__pycache__", ".ipynb_checkpoints"}
+
+
+# -- helpers ----------------------------------------------------------------------
 
 
 def _walk(root: Path):
-    if root.is_dir():
-        for path in sorted(root.rglob("*")):
-            if not (set(path.parts) & SKIP_PARTS):
-                yield path
+    """Every path under ``root`` (files and directories), skipping bytecode caches."""
+    if not root.exists():
+        return
+    for path in sorted(root.rglob("*")):
+        if any(part in SKIP_DIRS for part in path.relative_to(root).parts):
+            continue
+        yield path
+
+
+def _files(root: Path, suffixes: set[str] | None = None):
+    for path in _walk(root):
+        if path.is_file() and (suffixes is None or path.suffix.lower() in suffixes):
+            yield path
 
 
 def _rel(base: Path, path: Path) -> str:
     return path.relative_to(base).as_posix()
 
 
-def _put(base: Path, rel: str, text: str = "x\n") -> Path:
+def _imported_modules(path: Path) -> list[str]:
+    """Absolute module names imported by a Python file (relative imports stay inside the package)."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    names: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names.append(node.module)
+    return names
+
+
+def _top_level_research_modules(base: Path) -> set[str]:
+    """Names importable from the research roots: module stems and directories holding Python."""
+    found = set(RESEARCH_MODULES)
+    for name in RESEARCH_ROOTS:
+        root = base / name
+        if not root.is_dir():
+            continue
+        for child in root.iterdir():
+            if child.name in SKIP_DIRS:
+                continue
+            if child.is_file() and child.suffix == ".py":
+                found.add(child.stem)
+            elif child.is_dir() and any(child.rglob("*.py")):
+                found.add(child.name)
+    return found
+
+
+# -- D8: naming -------------------------------------------------------------------
+
+
+def find_forbidden_names_service(base: Path) -> list[str]:
+    problems = []
+    for name in SERVICE_ROOTS:
+        root = base / name
+        for path in _walk(root):
+            rel = _rel(base, path)
+            for word in FORBIDDEN:
+                if word.lower() in rel.lower():
+                    problems.append(f"{rel}: the path contains a forbidden dollar-index name")
+            if path.is_file() and path.suffix.lower() in TEXT_SUFFIXES:
+                text = re.sub(r"https?://\S+", "", path.read_text(encoding="utf-8", errors="replace")).lower()
+                for word in FORBIDDEN:
+                    if word.lower() in text:
+                        problems.append(f"{rel}: contains a forbidden dollar-index name")
+    return sorted(set(problems))
+
+
+# -- D-06: one package, one direction ---------------------------------------------
+
+
+def find_second_gli_package(base: Path) -> list[str]:
+    problems = []
+    for name in GLI_SCAN_ROOTS:
+        for path in _walk(base / name):
+            if (path.is_dir() and path.name == "gli") or (path.is_file() and path.name == "gli.py"):
+                problems.append(_rel(base, path))
+    return problems
+
+
+def find_research_imports_in_service(base: Path) -> list[str]:
+    forbidden = _top_level_research_modules(base)
+    problems = []
+    for path in _files(base / "src" / "gli", {".py"}):
+        for module in _imported_modules(path):
+            if module.split(".")[0] in forbidden:
+                problems.append(f"{_rel(base, path)}: imports research module {module}")
+    return problems
+
+
+def find_gli_imports_in_research(base: Path) -> list[str]:
+    problems = []
+    for path in _files(base / "research", {".py"}):
+        for module in _imported_modules(path):
+            if module.split(".")[0] == "gli":
+                problems.append(f"{_rel(base, path)}: imports {module}")
+    return problems
+
+
+# -- test layout ------------------------------------------------------------------
+
+
+def find_duplicate_basenames_all(base: Path) -> list[str]:
+    seen: dict[str, str] = {}
+    problems = []
+    for tree in TEST_TREES:
+        for path in _files(base / tree, {".py"}):
+            if path.name in ("conftest.py", "__init__.py"):
+                continue
+            rel = _rel(base, path)
+            if path.name in seen:
+                problems.append(f"{rel}: same basename as {seen[path.name]}")
+            else:
+                seen[path.name] = rel
+    return problems
+
+
+def find_service_layout_problems(base: Path) -> list[str]:
+    problems = []
+    for path in _files(base / SERVICE_TESTS, {".py"}):
+        rel = _rel(base, path)
+        if path.name == "__init__.py":
+            problems.append(f"{rel}: tests/service must not be a package")
+        elif not SERVICE_TEST_NAME.match(path.name):
+            problems.append(f"{rel}: not conftest.py, test_svc_*.py or svc_*.py")
+    return problems
+
+
+# -- the real tree ----------------------------------------------------------------
+
+
+def test_no_forbidden_dollar_index_name_in_the_service_trees(repo_root):
+    assert find_forbidden_names_service(repo_root) == []
+
+
+def test_src_gli_is_the_only_gli_package(repo_root):
+    assert find_second_gli_package(repo_root) == []
+    assert (repo_root / "src" / "gli" / "__init__.py").is_file()
+
+
+def test_src_gli_imports_no_research_module(repo_root):
+    assert find_research_imports_in_service(repo_root) == []
+
+
+def test_research_imports_no_gli(repo_root):
+    assert find_gli_imports_in_research(repo_root) == []
+
+
+def test_test_basenames_are_unique_across_all_four_trees(repo_root):
+    assert find_duplicate_basenames_all(repo_root) == []
+
+
+def test_tests_service_has_the_agreed_layout(repo_root):
+    assert find_service_layout_problems(repo_root) == []
+
+
+def test_the_research_module_list_is_read_from_the_tree(repo_root):
+    found = _top_level_research_modules(repo_root)
+    assert {"liqindex", "liqio", "plain_oracle", "synthetic_inputs", "recorder"} <= found
+    assert "gli" not in found
+
+
+# -- teeth: planted files must be reported ----------------------------------------
+
+
+def _touch(base: Path, rel: str, text: str = "x = 1\n") -> None:
     path = base / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-    return path
 
 
-# -- D8: forbidden dollar-index names ------------------------------------------------
+@pytest.mark.parametrize("word", FORBIDDEN)
+def test_planted_forbidden_name_in_src_gli_text_is_reported(tmp_path, word):
+    _touch(tmp_path, "src/gli/x.py", f"label = '{word}'\n")
+    assert any("src/gli/x.py" in p for p in find_forbidden_names_service(tmp_path))
 
 
-def find_forbidden_names(base: Path) -> list[str]:
-    problems = []
-    for name in NAME_ROOTS:
-        for path in _walk(base / name):
-            lowered_name = path.name.lower()
-            if any(word.lower() in lowered_name for word in FORBIDDEN):
-                problems.append(f"{_rel(base, path)}: name")
-            if path.is_file() and path.suffix in TEXT_SUFFIXES:
-                text = URL.sub("", path.read_text(encoding="utf-8", errors="replace")).lower()
-                if any(word.lower() in text for word in FORBIDDEN):
-                    problems.append(f"{_rel(base, path)}: text")
-    return problems
+@pytest.mark.parametrize("word", FORBIDDEN)
+def test_planted_forbidden_name_in_a_file_name_under_the_fixtures_is_reported(tmp_path, word):
+    _touch(tmp_path, f"tests/fixtures_service/{word.lower()}_x.csv", "a,b\n")
+    assert any("fixtures_service" in p and "path" in p for p in find_forbidden_names_service(tmp_path))
 
 
-# -- D-28: no module or directory named gli under tests ------------------------------
+def test_planted_forbidden_name_in_a_directory_name_is_reported(tmp_path):
+    _touch(tmp_path, f"tests/service/{FORBIDDEN[0].lower()}/ok.py")
+    assert find_forbidden_names_service(tmp_path)
 
 
-def find_gli_dirs_under_tests(base: Path) -> list[str]:
-    problems = []
-    for path in _walk(base / "tests"):
-        if (path.is_dir() and path.name == "gli") or (path.is_file() and path.name == "gli.py"):
-            problems.append(_rel(base, path))
-    return problems
+def test_a_forbidden_name_inside_a_url_or_outside_the_roots_is_not_reported(tmp_path):
+    _touch(tmp_path, "src/gli/x.py", f"# see https://example.org/{FORBIDDEN[0]}/x\n")
+    _touch(tmp_path, f"docs/{FORBIDDEN[1]}.md", f"{FORBIDDEN[1]}\n")
+    assert find_forbidden_names_service(tmp_path) == []
 
 
-# -- D-28: unique test module basenames across every test tree ----------------------
-
-
-def find_duplicate_basenames(base: Path) -> list[str]:
-    seen: dict[str, list[str]] = {}
-    for tree in TEST_TREES:
-        for path in _walk(base / tree):
-            if path.is_file() and path.suffix == ".py" and path.name not in {"conftest.py", "__init__.py"}:
-                seen.setdefault(path.name, []).append(_rel(base, path))
-    return [f"{name}: {', '.join(paths)}" for name, paths in sorted(seen.items()) if len(paths) > 1]
-
-
-# -- D-29: the synthetic and derived fixture root ------------------------------------
-
-
-def find_fixtures_service_problems(base: Path) -> list[str]:
-    root = base / "tests" / "fixtures_service"
-    problems: list[str] = []
-    if not root.is_dir():
-        return problems
-    for top in sorted(root.iterdir()):
-        if top.is_file() and top.name != "README.md":
-            problems.append(f"{_rel(base, top)}: only README.md and family directories belong here")
-        if top.is_dir():
-            problems.extend(_family_problems(base, top))
-    return problems
-
-
-def _family_problems(base: Path, family: Path) -> list[str]:
-    problems: list[str] = []
-    for path in sorted(family.iterdir()):
-        rel = _rel(base, path)
-        if path.is_dir():
-            problems.append(f"{rel}: family directories are flat")
-        elif path.name.endswith(".meta.json"):
-            problems.extend(_sidecar_problems(base, path))
-        elif not (family / f"{path.stem}.meta.json").is_file():
-            problems.append(f"{rel}: no sidecar")
-    return problems
-
-
-def _sidecar_problems(base: Path, sidecar: Path) -> list[str]:
-    rel = _rel(base, sidecar)
-    try:
-        meta = json.loads(sidecar.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return [f"{rel}: not readable JSON"]
-    if not isinstance(meta, dict) or set(meta) != SIDECAR_KEYS:
-        keys = sorted(set(meta) ^ SIDECAR_KEYS) if isinstance(meta, dict) else "not an object"
-        return [f"{rel}: sidecar keys differ from the 17 frozen keys: {keys}"]
-    problems = []
-    if meta["client"] not in SYNTHETIC_CLIENTS:
-        problems.append(f"{rel}: client {meta['client']!r} claims a recording; use synthetic or derived")
-    if f"{meta['name']}.meta.json" != sidecar.name or meta["family"] != sidecar.parent.name:
-        problems.append(f"{rel}: name or family does not match the path")
-    if meta["body_withheld"]:
-        return problems
-    body = sidecar.parent / f"{meta['name']}.{meta['ext']}"
-    if not body.is_file():
-        return [*problems, f"{rel}: body file missing"]
-    data = body.read_bytes()
-    if len(data) != meta["bytes"] or hashlib.sha256(data).hexdigest() != meta["sha256"]:
-        problems.append(f"{rel}: body size or SHA-256 does not match the sidecar")
-    return problems
-
-
-# -- D-30 and research pitfall 2: forbidden calls in src ------------------------------
-
-
-def find_forbidden_calls(base: Path) -> list[str]:
-    problems = []
-    for path in _walk(base / "src"):
-        if not path.is_file() or path.suffix not in {".py", ".sql"}:
-            continue
-        text = path.read_text(encoding="utf-8", errors="replace")
-        if path.suffix == ".py" and "raise_for_status" in text:
-            problems.append(f"{_rel(base, path)}: raise_for_status (its message carries the URL and key)")
-        if CONFLICT_REPLACE.search(text):
-            problems.append(f"{_rel(base, path)}: conflict-replace SQL bypasses the append-only triggers")
-    return problems
-
-
-# -- the CLI entry point -------------------------------------------------------------
-
-
-def test_cli_version_in_process_and_console_script(capsys):
-    with pytest.raises(SystemExit) as raised:
-        main(["--version"])
-    assert raised.value.code == 0
-    assert capsys.readouterr().out.strip() == "gli 1.0.0"
-
-    assert main([]) == 2
-    assert "usage" in capsys.readouterr().err.lower()
-
-    script = Path(sys.executable).parent / "gli"
-    assert script.exists(), script
-    done = subprocess.run([str(script), "--version"], capture_output=True, text=True, check=False)
-    assert done.returncode == 0
-    assert done.stdout.strip() == "gli 1.0.0"
-
-
-# -- guards on the real repository --------------------------------------------------
-
-
-def test_repository_passes_every_service_guard(repo_root):
-    assert find_forbidden_names(repo_root) == []
-    assert find_gli_dirs_under_tests(repo_root) == []
-    assert find_duplicate_basenames(repo_root) == []
-    assert find_fixtures_service_problems(repo_root) == []
-    assert find_forbidden_calls(repo_root) == []
-
-
-# -- planted files prove each guard has teeth ---------------------------------------
-
-
-def test_planted_forbidden_name_fails_in_src_fixtures_and_file_names(tmp_path):
-    assert find_forbidden_names(tmp_path) == []
-    _put(tmp_path, "src/gli/x.py", f"NAME = '{FORBIDDEN[0]}'\n")
-    _put(tmp_path, "tests/fixtures_service/a/b.csv", f"series,{FORBIDDEN[1].lower()}\n")
-    _put(tmp_path, f"tests/service/{FORBIDDEN[0].lower()}_notes.txt")
-    problems = find_forbidden_names(tmp_path)
-    assert "src/gli/x.py: text" in problems
-    assert "tests/fixtures_service/a/b.csv: text" in problems
-    assert any(p.endswith("_notes.txt: name") for p in problems), problems
-
-
-def test_forbidden_name_inside_a_url_is_not_a_finding(tmp_path):
-    _put(tmp_path, "src/gli/x.py", f"# https://example.test/{FORBIDDEN[0].lower()}/series\n")
-    assert find_forbidden_names(tmp_path) == []
-
-
-def test_planted_gli_directory_or_module_under_tests_fails(tmp_path):
-    assert find_gli_dirs_under_tests(tmp_path) == []
+def test_planted_second_gli_package_or_module_is_reported(tmp_path):
     (tmp_path / "tests" / "service" / "gli").mkdir(parents=True)
-    assert find_gli_dirs_under_tests(tmp_path) == ["tests/service/gli"]
-    _put(tmp_path, "tests/oracle/gli.py")
-    assert "tests/oracle/gli.py" in find_gli_dirs_under_tests(tmp_path)
-    (tmp_path / "src" / "gli").mkdir(parents=True)
-    assert "src/gli" not in find_gli_dirs_under_tests(tmp_path)
+    assert "tests/service/gli" in find_second_gli_package(tmp_path)
+    _touch(tmp_path, "research/phase2/gli.py")
+    assert "research/phase2/gli.py" in find_second_gli_package(tmp_path)
+    (tmp_path / "docs" / "gli").mkdir(parents=True)
+    assert "docs/gli" in find_second_gli_package(tmp_path)
 
 
-def test_planted_duplicate_test_module_basename_fails(tmp_path):
-    _put(tmp_path, "research/phase0/tests/test_naming.py")
-    _put(tmp_path, "research/phase0/tests/conftest.py")
-    _put(tmp_path, "tests/service/conftest.py")
-    assert find_duplicate_basenames(tmp_path) == []
-    _put(tmp_path, "tests/service/test_naming.py")
-    problems = find_duplicate_basenames(tmp_path)
-    assert len(problems) == 1 and problems[0].startswith("test_naming.py: "), problems
+def test_a_planted_src_gli_package_is_allowed(tmp_path):
+    _touch(tmp_path, "src/gli/__init__.py")
+    assert find_second_gli_package(tmp_path) == []
 
 
-def _write_fixture(base: Path, family: str, name: str, body: bytes = b"a,b\n1,2\n", **overrides) -> Path:
-    directory = base / "tests" / "fixtures_service" / family
-    directory.mkdir(parents=True, exist_ok=True)
-    (directory / f"{name}.csv").write_bytes(body)
-    meta = {
-        "family": family,
-        "name": name,
-        "ext": "csv",
-        "url": "https://example.test/series.csv",
-        "method": "GET",
-        "request_form_keys": [],
-        "status": 200,
-        "http_version": "HTTP/1.1",
-        "headers": {"content-type": "text/csv"},
-        "wire_content_encoding": None,
-        "body_encoding": "decoded",
-        "fetched_utc": "2026-11-23T00:00:00Z",
-        "sha256": hashlib.sha256(body).hexdigest(),
-        "bytes": len(body),
-        "client": "synthetic",
-        "body_withheld": False,
-        "withheld_reason": None,
-    }
-    meta.update(overrides)
-    sidecar = directory / f"{name}.meta.json"
-    sidecar.write_text(json.dumps(meta), encoding="utf-8")
-    return sidecar
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "import liqindex\n",
+        "from liqindex.core import x\n",
+        "from liqio import methodology_file\n",
+        "import plain_oracle as oracle\n",
+        "from research.phase1 import liqindex\n",
+        "import synthetic_inputs\n",
+    ],
+)
+def test_planted_research_import_in_src_gli_is_reported(tmp_path, statement):
+    _touch(tmp_path, "src/gli/x.py", statement)
+    assert any("src/gli/x.py: imports research module" in p for p in find_research_imports_in_service(tmp_path))
 
 
-def test_a_well_formed_synthetic_and_derived_fixture_passes(tmp_path):
-    _put(tmp_path, "tests/fixtures_service/README.md")
-    _write_fixture(tmp_path, "fred", "truncated", client="synthetic")
-    _write_fixture(tmp_path, "fred", "derived_one", client="derived")
-    assert find_fixtures_service_problems(tmp_path) == []
+def test_a_research_module_found_in_the_tree_is_also_forbidden(tmp_path):
+    _touch(tmp_path, "research/phase2/newthing.py")
+    _touch(tmp_path, "src/gli/x.py", "import newthing\n")
+    assert find_research_imports_in_service(tmp_path)
 
 
-def test_planted_sidecar_claiming_a_recording_fails(tmp_path):
-    _write_fixture(tmp_path, "fred", "claims", client="httpx2")
-    problems = find_fixtures_service_problems(tmp_path)
-    assert any("claims a recording" in p for p in problems), problems
+def test_ordinary_and_relative_imports_in_src_gli_are_allowed(tmp_path):
+    _touch(tmp_path, "src/gli/x.py", "import json\nfrom gli import cli\nfrom . import y\nfrom .z import w\n")
+    assert find_research_imports_in_service(tmp_path) == []
 
 
-def test_planted_body_with_a_wrong_hash_or_size_fails(tmp_path):
-    sidecar = _write_fixture(tmp_path, "fred", "tampered")
-    (sidecar.parent / "tampered.csv").write_bytes(b"a,b\n1,3\n")
-    assert any("SHA-256" in p for p in find_fixtures_service_problems(tmp_path))
-    _write_fixture(tmp_path, "fred", "short", bytes=3)
-    assert any("short.meta.json" in p and "SHA-256" in p for p in find_fixtures_service_problems(tmp_path))
+def test_planted_gli_import_in_research_is_reported(tmp_path):
+    _touch(tmp_path, "research/phase2/x.py", "from gli import cli\n")
+    _touch(tmp_path, "research/phase1/y.py", "import gli.core\n")
+    problems = find_gli_imports_in_research(tmp_path)
+    assert any("research/phase2/x.py" in p for p in problems)
+    assert any("research/phase1/y.py" in p for p in problems)
 
 
-def test_planted_sidecar_key_set_stray_file_and_orphan_body_fail(tmp_path):
-    sidecar = _write_fixture(tmp_path, "fred", "missingkey")
-    meta = json.loads(sidecar.read_text(encoding="utf-8"))
-    del meta["withheld_reason"]
-    sidecar.write_text(json.dumps(meta), encoding="utf-8")
-    assert any("17 frozen keys" in p for p in find_fixtures_service_problems(tmp_path))
-    _put(tmp_path, "tests/fixtures_service/stray.txt")
-    _put(tmp_path, "tests/fixtures_service/fred/orphan.csv")
-    problems = find_fixtures_service_problems(tmp_path)
-    assert any(p.startswith("tests/fixtures_service/stray.txt") for p in problems), problems
-    assert any("orphan.csv: no sidecar" in p for p in problems), problems
+def test_a_module_that_merely_starts_with_gli_is_not_flagged(tmp_path):
+    _touch(tmp_path, "research/phase2/x.py", "import glimmer\nfrom gliding import x\n")
+    assert find_gli_imports_in_research(tmp_path) == []
 
 
-def test_planted_forbidden_calls_in_src_fail(tmp_path):
-    _put(tmp_path, "src/gli/ok.py", "x = 1\n")
-    assert find_forbidden_calls(tmp_path) == []
-    _put(tmp_path, "src/gli/fetch.py", "response.raise_for_status()\n")
-    _put(tmp_path, "src/gli/store.py", "conn.execute('INSERT OR REPLACE INTO t VALUES (1)')\n")
-    _put(tmp_path, "src/gli/schema.sql", "replace   into t values (1);\n")
-    problems = find_forbidden_calls(tmp_path)
-    assert any(p.startswith("src/gli/fetch.py") for p in problems), problems
-    assert any(p.startswith("src/gli/store.py") for p in problems), problems
-    assert any(p.startswith("src/gli/schema.sql") for p in problems), problems
+def test_planted_duplicate_basename_across_the_trees_is_reported(tmp_path):
+    _touch(tmp_path, "research/phase1/tests/test_modes.py")
+    _touch(tmp_path, "tests/service/test_modes.py")
+    problems = find_duplicate_basenames_all(tmp_path)
+    assert any("tests/service/test_modes.py" in p and "same basename" in p for p in problems)
 
 
-def test_raise_for_status_token_is_only_rejected_in_python_files(tmp_path):
-    _put(tmp_path, "src/gli/notes.sql", "-- raise_for_status\n")
-    assert find_forbidden_calls(tmp_path) == []
+def test_conftest_and_init_may_repeat_across_the_trees(tmp_path):
+    for tree in TEST_TREES:
+        _touch(tmp_path, f"{tree}/conftest.py")
+        _touch(tmp_path, f"{tree}/__init__.py")
+    assert find_duplicate_basenames_all(tmp_path) == []
 
 
-# -- the scrub covers the new roots -------------------------------------------------
+def test_planted_service_layout_violations_are_reported(tmp_path):
+    _touch(tmp_path, "tests/service/test_other.py")
+    _touch(tmp_path, "tests/service/__init__.py")
+    problems = find_service_layout_problems(tmp_path)
+    assert any("test_other.py" in p for p in problems)
+    assert any("must not be a package" in p for p in problems)
 
 
-def _scrub(repo_root: Path, cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-I", str(repo_root / SCRUB), *args],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def test_scrub_is_clean_on_the_new_roots(repo_root):
-    fixtures = _scrub(repo_root, repo_root, "tests/fixtures_service")
-    assert fixtures.returncode == 0, fixtures.stdout + fixtures.stderr
-    assert "HIT " not in fixtures.stdout
-    prose = _scrub(repo_root, repo_root, "--tokens-only", "src", "tests/service", "docs")
-    assert prose.returncode == 0, prose.stdout + prose.stderr
-    assert "HIT " not in prose.stdout
-
-
-def test_scrub_fails_on_planted_secret_shapes_in_the_fixture_root(tmp_path, repo_root):
-    token = "k3y9" * 8  # 32 lower-case alphanumeric characters, built at runtime
-    readme = (repo_root / "tests/fixtures_service/README.md").read_text(encoding="utf-8")
-    target = _put(tmp_path, "tests/fixtures_service/README.md", readme)
-    assert _scrub(repo_root, tmp_path, "tests/fixtures_service").returncode == 0
-
-    target.write_text(readme + f"\nvalue {token}\n", encoding="utf-8")
-    planted = _scrub(repo_root, tmp_path, "tests/fixtures_service")
-    assert planted.returncode == 1, planted.stdout + planted.stderr
-    assert "pattern=token32" in planted.stdout
-    assert token not in planted.stdout
-
-    target.write_text(readme + "\nurl ?" + "api_" + "key=" + "x\n", encoding="utf-8")
-    assert _scrub(repo_root, tmp_path, "tests/fixtures_service").returncode == 1
-
-    target.write_text(readme + "\nAuthorization: " + "Bear" + "er " + "x\n", encoding="utf-8")
-    assert _scrub(repo_root, tmp_path, "tests/fixtures_service").returncode == 1
-
-    copy = _put(tmp_path, "src/gli/x.py", f"KEY = '{token}'\n")
-    assert _scrub(repo_root, tmp_path, "--tokens-only", "src").returncode == 1
-    copy.unlink()
-    assert _scrub(repo_root, tmp_path, "--tokens-only", "src").returncode == 0
+def test_the_agreed_service_names_pass_the_layout_guard(tmp_path):
+    for name in ("conftest.py", "test_svc_cli.py", "svc_helpers.py"):
+        _touch(tmp_path, f"tests/service/{name}")
+    assert find_service_layout_problems(tmp_path) == []

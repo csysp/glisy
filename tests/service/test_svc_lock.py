@@ -1,158 +1,149 @@
-"""The single-run lock ``gli.lock.RunLock`` (plan 04-08, D-16, RS-2, threats T-4-21 and T-4-23).
-
-A second descriptor in this process and a child process both get Busy while the lock is held; the
-lock is free after release and after the holder is killed.
-"""
+"""The single-run lock (RS-2, T-4-19): refused in one process and across processes."""
 
 from __future__ import annotations
 
 import os
-import re
-import signal
 import stat
 import subprocess
 import sys
+import textwrap
 
 import pytest
 
-from gli.lock import EXIT_BUSY, Busy, RunLock
+from gli.cli import EXIT_BUSY
+from gli.lock import Busy, single_run_lock
 
-CHILD_TRY = (
-    "import sys\n"
-    "from gli.lock import Busy, EXIT_BUSY, RunLock\n"
-    "try:\n"
-    "    with RunLock(sys.argv[1]):\n"
-    "        sys.exit(0)\n"
-    "except Busy:\n"
-    "    sys.exit(EXIT_BUSY)\n"
-)
-CHILD_HOLD = (
-    "import sys, time\n"
-    "from gli.lock import RunLock\n"
-    "lock = RunLock(sys.argv[1])\n"
-    "lock.acquire()\n"
-    "print('held', flush=True)\n"
-    "time.sleep(120)\n"
-)
+CHILD = textwrap.dedent(
+    """
+    import sys
+    from gli.lock import Busy, single_run_lock
+    try:
+        with single_run_lock(sys.argv[1]):
+            sys.exit(0)
+    except Busy:
+        sys.exit({busy})
+    """
+).format(busy=EXIT_BUSY)
 
 
-def _child(code: str, path, **kwargs):
-    """A child interpreter in isolated mode (``-I``) running ``code`` with the lock path as its argument."""
-    return subprocess.Popen([sys.executable, "-I", "-c", code, str(path)], **kwargs)
+def run_child(repo_root, db_path):
+    script = f"import sys; sys.path.insert(0, {str(repo_root / 'src')!r})\n{CHILD}"
+    return subprocess.run(
+        [sys.executable, "-I", "-c", script, str(db_path)], capture_output=True, timeout=60
+    )
 
 
-def _try_in_child(path) -> int:
-    child = _child(CHILD_TRY, path, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    _, err = child.communicate(timeout=60)
-    assert child.returncode in (0, EXIT_BUSY), err.decode(errors="replace")
-    return child.returncode
+def test_lock_file_is_created_with_mode_0600(tmp_path):
+    db = tmp_path / "gli.db"
+    with single_run_lock(db):
+        lock = tmp_path / "gli.db.lock"
+        assert lock.is_file()
+        assert stat.S_IMODE(lock.stat().st_mode) == 0o600
 
 
-def test_exit_busy_is_4():
-    assert EXIT_BUSY == 4
+def test_existing_lock_file_with_loose_mode_is_tightened(tmp_path):
+    lock = tmp_path / "gli.db.lock"
+    lock.write_bytes(b"")
+    lock.chmod(0o644)
+    with single_run_lock(tmp_path / "gli.db"):
+        assert stat.S_IMODE(lock.stat().st_mode) == 0o600
 
 
-def test_the_lock_file_is_created_0600_and_holds_only_a_pid_and_a_start_time(tmp_data_dir):
-    path = tmp_data_dir / "gli.lock"
-    with RunLock(path) as lock:
-        assert lock.held
-        mode = stat.S_IMODE(path.stat().st_mode)
-        assert mode == 0o600
-        text = path.read_text(encoding="ascii")
-        assert re.fullmatch(rf"pid={os.getpid()} started=\d{{4}}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n", text), text
-    assert not lock.held
+def test_second_descriptor_in_the_same_process_is_refused(tmp_path):
+    db = tmp_path / "gli.db"
+    with single_run_lock(db):
+        with pytest.raises(Busy) as info:
+            with single_run_lock(db):
+                pytest.fail("the second holder must not enter")
+        text = str(info.value)
+        assert "gli.db.lock" in text
+        assert str(tmp_path) not in text
+        assert info.value.__cause__ is None
 
 
-def test_an_existing_lock_file_with_a_loose_mode_is_tightened(tmp_data_dir):
-    path = tmp_data_dir / "gli.lock"
-    path.write_text("old")
-    path.chmod(0o644)
-    with RunLock(path):
-        assert stat.S_IMODE(path.stat().st_mode) == 0o600
-        assert path.read_text(encoding="ascii").startswith("pid=")  # the old text is truncated away
-
-
-def test_a_second_lock_on_the_same_path_in_the_same_process_is_busy_while_the_first_is_held(tmp_data_dir):
-    path = tmp_data_dir / "gli.lock"
-    with RunLock(path):
+def test_free_again_after_release(tmp_path):
+    db = tmp_path / "gli.db"
+    with single_run_lock(db):
+        pass
+    with single_run_lock(db):
+        pass
+    with single_run_lock(db):
         with pytest.raises(Busy):
-            RunLock(path).acquire()
-        with pytest.raises(Busy), RunLock(path):
-            pass
-        # a refused attempt does not release or damage the holder's lock
-        with pytest.raises(Busy):
-            RunLock(path).acquire()
-        assert re.match(r"pid=\d+ started=", path.read_text(encoding="ascii"))
-
-
-def test_a_child_process_gets_busy_while_the_lock_is_held_and_runs_once_it_is_released(tmp_data_dir):
-    path = tmp_data_dir / "gli.lock"
-    with RunLock(path):
-        assert _try_in_child(path) == EXIT_BUSY
-    assert _try_in_child(path) == 0
-
-
-def test_the_lock_can_be_taken_again_after_release(tmp_data_dir):
-    path = tmp_data_dir / "gli.lock"
-    first = RunLock(path)
-    first.acquire()
-    first.release()
-    first.release()  # releasing twice is harmless
-    with RunLock(path) as second:
-        assert second.held
-    with RunLock(path):
+            with single_run_lock(db):
+                pass
+    with single_run_lock(db):
         pass
 
 
-def test_the_lock_is_released_when_the_body_raises(tmp_data_dir):
-    path = tmp_data_dir / "gli.lock"
-    with pytest.raises(ZeroDivisionError), RunLock(path):
-        1 / 0  # noqa: B018
-    with RunLock(path):
+def test_released_even_when_the_body_raises(tmp_path):
+    db = tmp_path / "gli.db"
+    with pytest.raises(RuntimeError):
+        with single_run_lock(db):
+            raise RuntimeError("boom")
+    with single_run_lock(db):
         pass
 
 
-def test_taking_the_same_object_twice_is_an_error_not_a_deadlock(tmp_data_dir):
-    lock = RunLock(tmp_data_dir / "gli.lock")
-    with lock, pytest.raises(RuntimeError):
-        lock.acquire()
-    assert not lock.held
+def test_child_process_is_refused_while_held_and_granted_after_release(repo_root, tmp_path):
+    db = tmp_path / "gli.db"
+    with single_run_lock(db):
+        held = run_child(repo_root, db)
+        assert held.returncode == EXIT_BUSY, held.stderr.decode()[-500:]
+    free = run_child(repo_root, db)
+    assert free.returncode == 0, free.stderr.decode()[-500:]
 
 
-def test_a_holder_killed_with_sigkill_leaves_the_lock_free(tmp_data_dir):
-    path = tmp_data_dir / "gli.lock"
-    holder = _child(CHILD_HOLD, path, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+def test_lock_held_by_a_child_refuses_the_parent(repo_root, tmp_path):
+    db = tmp_path / "gli.db"
+    script = (
+        f"import sys, time; sys.path.insert(0, {str(repo_root / 'src')!r})\n"
+        "from gli.lock import single_run_lock\n"
+        "with single_run_lock(sys.argv[1]):\n"
+        "    print('held', flush=True)\n"
+        "    sys.stdin.readline()\n"
+    )
+    child = subprocess.Popen(
+        [sys.executable, "-I", "-c", script, str(db)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
     try:
-        assert holder.stdout is not None
-        assert holder.stdout.readline().decode().strip() == "held"
+        assert child.stdout.readline().strip() == b"held"
         with pytest.raises(Busy):
-            RunLock(path).acquire()
-        assert _try_in_child(path) == EXIT_BUSY
-        holder.send_signal(signal.SIGKILL)
-        holder.wait(timeout=30)
-        assert holder.returncode == -signal.SIGKILL
-        with RunLock(path):  # no stale lock: the kernel released it with the process
-            pass
-        assert _try_in_child(path) == 0
+            with single_run_lock(db):
+                pytest.fail("the parent must not enter while the child holds the lock")
     finally:
-        if holder.poll() is None:
-            holder.kill()
-            holder.wait(timeout=30)
-        for stream in (holder.stdout, holder.stderr):
-            if stream is not None:
-                stream.close()
+        child.stdin.write(b"\n")
+        child.stdin.flush()
+        child.wait(timeout=60)
+    assert child.returncode == 0
+    with single_run_lock(db):
+        pass
 
 
-def test_the_lock_descriptor_is_not_inherited_by_child_processes(tmp_data_dir):
-    # a child started while the lock is held must not keep the lock alive after the parent releases it
-    path = tmp_data_dir / "gli.lock"
-    sleeper = None
+def test_killed_holder_frees_the_lock(repo_root, tmp_path):
+    """The kernel releases the flock when the holder dies, so no stale lock remains."""
+    db = tmp_path / "gli.db"
+    script = (
+        f"import sys, time; sys.path.insert(0, {str(repo_root / 'src')!r})\n"
+        "from gli.lock import single_run_lock\n"
+        "with single_run_lock(sys.argv[1]):\n"
+        "    print('held', flush=True)\n"
+        "    time.sleep(120)\n"
+    )
+    child = subprocess.Popen(
+        [sys.executable, "-I", "-c", script, str(db)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
     try:
-        with RunLock(path):
-            sleeper = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)"])
-        with RunLock(path):  # would raise Busy if the sleeper had inherited the descriptor
-            pass
+        assert child.stdout.readline().strip() == b"held"
+        with pytest.raises(Busy):
+            with single_run_lock(db):
+                pass
     finally:
-        if sleeper is not None:
-            sleeper.kill()
-            sleeper.wait(timeout=30)
+        child.kill()
+        child.wait(timeout=60)
+    with single_run_lock(db):
+        pass

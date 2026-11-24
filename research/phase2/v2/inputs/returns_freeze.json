@@ -1,0 +1,209 @@
+{
+  "construction": {
+    "end_month_rule": "E = the last month present in all six target series at download; no later month is used",
+    "first_month": "2013-12",
+    "forward_return": "sum of monthly log returns over the window",
+    "french": "R = (Mkt-RF + RF) / 100 from the same file's two columns; monthly log return ln(1 + R); a missing-value sentinel or a gap raises",
+    "rf_check": "RF of each regional file compared with the US file's RF, descriptive only; each file's own RF is used"
+  },
+  "download_date": "2026-11-19",
+  "downloaded_utc_first": "2026-11-19T01:28:06Z",
+  "downloaded_utc_last": "2026-11-19T01:32:29Z",
+  "end_month": "2026-09",
+  "end_month_rule": "E = the last month present in all six target series at download; no later month is used",
+  "files": [
+    {
+      "bytes": 13078,
+      "fetched_utc": "2026-11-19T01:28:06Z",
+      "first_month": "1926-07",
+      "fixture": "french/f-f_research_data_factors_csv.zip",
+      "last_month": "2026-09",
+      "member": "F-F_Research_Data_Factors.csv",
+      "return_months": 1203,
+      "rows": 1203,
+      "sha256": "b03d39e4bb253dda0f14893db3b78e64b40b8d6549a0fc0fd4111dae84c98618",
+      "target": "french_us",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/F-F_Research_Data_Factors_CSV.zip"
+    },
+    {
+      "bytes": 4975,
+      "fetched_utc": "2026-11-19T01:32:21Z",
+      "first_month": "1990-07",
+      "fixture": "french/developed_3_factors_csv.zip",
+      "last_month": "2026-09",
+      "member": "Developed_3_Factors.csv",
+      "return_months": 435,
+      "rows": 435,
+      "sha256": "3f99cfdeddd1914e3d8f84ce51d775aeed3e98ed0c290957e88f4df9912f8a23",
+      "target": "french_developed",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Developed_3_Factors_CSV.zip"
+    },
+    {
+      "bytes": 4993,
+      "fetched_utc": "2026-11-19T01:32:23Z",
+      "first_month": "1990-07",
+      "fixture": "french/europe_3_factors_csv.zip",
+      "last_month": "2026-09",
+      "member": "Europe_3_Factors.csv",
+      "return_months": 435,
+      "rows": 435,
+      "sha256": "842332540d9c86681cbda628c6acc9d75d0c1563e364a2bf6a535072f651471e",
+      "target": "french_europe",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Europe_3_Factors_CSV.zip"
+    },
+    {
+      "bytes": 5084,
+      "fetched_utc": "2026-11-19T01:32:25Z",
+      "first_month": "1990-07",
+      "fixture": "french/japan_3_factors_csv.zip",
+      "last_month": "2026-09",
+      "member": "Japan_3_Factors.csv",
+      "return_months": 435,
+      "rows": 435,
+      "sha256": "525605ffa42317b6a66389fb5911d5b2a7f34359b5cecdfa1c3aa52f63a6a15d",
+      "target": "french_japan",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Japan_3_Factors_CSV.zip"
+    },
+    {
+      "bytes": 5091,
+      "fetched_utc": "2026-11-19T01:32:27Z",
+      "first_month": "1990-07",
+      "fixture": "french/asia_pacific_ex_japan_3_factors_csv.zip",
+      "last_month": "2026-09",
+      "member": "Asia_Pacific_ex_Japan_3_Factors.csv",
+      "return_months": 435,
+      "rows": 435,
+      "sha256": "d4496131f1e6b372c1969ee8966681a924155be076fd2346efcab70247404096",
+      "target": "french_asia_pacific_ex_japan",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/Asia_Pacific_ex_Japan_3_Factors_CSV.zip"
+    },
+    {
+      "bytes": 5052,
+      "fetched_utc": "2026-11-19T01:32:29Z",
+      "first_month": "1990-07",
+      "fixture": "french/north_america_3_factors_csv.zip",
+      "last_month": "2026-09",
+      "member": "North_America_3_Factors.csv",
+      "return_months": 435,
+      "rows": 435,
+      "sha256": "90932f0935812fc03e5dffb05ea23136c81e6d8d718558de875bae64daec8c26",
+      "target": "french_north_america",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/North_America_3_Factors_CSV.zip"
+    }
+  ],
+  "first_month": "2013-12",
+  "monthly_csv": "returns_monthly.csv",
+  "monthly_csv_sha256": "ca4100f2522aa4922e8ff2b799f736aa159b5ba06b12bfc8a6ca94f02198ecce",
+  "months": 154,
+  "protocol_sha256": "6d874e9f76320898c116080927d4e7e375105609b8fc77ebe04d9fe15872b2e4",
+  "protocol_version": 2,
+  "rf_differences": [
+    {
+      "against": "french_us",
+      "differing": [
+        {
+          "month": "1995-04",
+          "rf": 0.45,
+          "rf_us": 0.44
+        },
+        {
+          "month": "2025-07",
+          "rf": 0.35,
+          "rf_us": 0.34
+        }
+      ],
+      "largest_abs_difference": 0.010000000000000009,
+      "overlapping_months": 435,
+      "target": "french_developed"
+    },
+    {
+      "against": "french_us",
+      "differing": [
+        {
+          "month": "1995-04",
+          "rf": 0.45,
+          "rf_us": 0.44
+        },
+        {
+          "month": "2025-07",
+          "rf": 0.35,
+          "rf_us": 0.34
+        }
+      ],
+      "largest_abs_difference": 0.010000000000000009,
+      "overlapping_months": 435,
+      "target": "french_europe"
+    },
+    {
+      "against": "french_us",
+      "differing": [
+        {
+          "month": "1995-04",
+          "rf": 0.45,
+          "rf_us": 0.44
+        },
+        {
+          "month": "2025-07",
+          "rf": 0.35,
+          "rf_us": 0.34
+        }
+      ],
+      "largest_abs_difference": 0.010000000000000009,
+      "overlapping_months": 435,
+      "target": "french_japan"
+    },
+    {
+      "against": "french_us",
+      "differing": [
+        {
+          "month": "1995-04",
+          "rf": 0.45,
+          "rf_us": 0.44
+        },
+        {
+          "month": "2025-07",
+          "rf": 0.35,
+          "rf_us": 0.34
+        }
+      ],
+      "largest_abs_difference": 0.010000000000000009,
+      "overlapping_months": 435,
+      "target": "french_asia_pacific_ex_japan"
+    },
+    {
+      "against": "french_us",
+      "differing": [
+        {
+          "month": "1995-04",
+          "rf": 0.45,
+          "rf_us": 0.44
+        },
+        {
+          "month": "2025-07",
+          "rf": 0.35,
+          "rf_us": 0.34
+        }
+      ],
+      "largest_abs_difference": 0.010000000000000009,
+      "overlapping_months": 435,
+      "target": "french_north_america"
+    }
+  ],
+  "supporting_files": [
+    {
+      "bytes": 245761,
+      "fetched_utc": "2026-11-19T01:28:04Z",
+      "fixture": "french/data_library.html",
+      "sha256": "dd48316327898aea2e3ad3dd070b34c3325ce3b25ced7f719245efd5ad36146a",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html"
+    },
+    {
+      "bytes": 70152,
+      "fetched_utc": "2026-11-19T01:32:20Z",
+      "fixture": "french/french_developed_details.html",
+      "sha256": "ccea806e62e9fdf1fc03679e2cfc9ade55593c479bc8acb1aef7941367d12df4",
+      "url": "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/Data_Library/f-f_3developed.html"
+    }
+  ],
+  "vintage": "current vintage"
+}

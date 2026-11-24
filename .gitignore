@@ -5,10 +5,3 @@ __pycache__/
 
 # GSD executor worktrees (scratch, removed after each wave)
 .claude/worktrees/
-
-# Local store and lock files (RO-3: never committed)
-data/
-*.sqlite3
-*.sqlite3-wal
-*.sqlite3-shm
-gli.lock
