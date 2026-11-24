@@ -16,7 +16,7 @@ Requirement mapping follows the phase where each requirement is delivered and ve
 
 - [x] **Phase 1: Source smoke tests (brief phase 0)** - Exercise every source in the report's series table from the build container, close the report's unverified list, and record fixtures (gate G1) (completed 2026-11-17)
 - [x] **Phase 2: Notebook prototype (brief phase 1)** - Run GLI v1.0 on real history from 2014, measure how it behaves, and freeze the methodology file and golden files (gate G2) (completed 2026-11-18)
-- [ ] **Phase 3: Validation (brief phase 2)** - Run the pre-registered protocol on the frozen formula, publish every lag and every null, and fix the disclaimer wording (gate G3)
+- [x] **Phase 3: Validation (brief phase 2)** - Run the pre-registered protocol on the frozen formula, publish every lag and every null, and fix the disclaimer wording (gate G3) (completed 2026-11-24)
 - [ ] **Phase 4: Core service (brief phase 3)** - Connectors, append-only store, `gli run`, ALFRED backfill, `gli verify` and the CLI, proven by goldens and replay (no gate)
 - [ ] **Phase 5: Interfaces and packaging (brief phase 4)** - REST, MCP on both transports, chart page, webhook, scheduler, alerts and a pinned multi-arch image (gate G4 before deployment)
 - [ ] **Phase 6: Parallel run (brief phase 5)** - Publish all four statuses for three months beside the legacy agent with a weekly canary and finalised docs (gate G5 before retiring the legacy agent)
@@ -126,34 +126,34 @@ Plans:
   2. The protocol was pre-registered before any result was computed: fixed targets and horizons, lags 0 to 6, the nulls, the test family and multiple-testing correction, and the information set (returns begin after each print's Preliminary date). It is committed as a hashed config file ahead of the results.
   3. All lags 0 to 6 and all nulls are published, including those that show nothing, with HAC or block-bootstrap intervals, out-of-sample results from 2019, sub-samples, and a power statement. No "no relationship" claim is made from an underpowered null.
   4. Validation runs on the frozen methodology file and touches no store, adapter or server code; its tools (`statsmodels`, `scipy`) live only in the research extra that never enters the image.
-**Plans**: 1/12 plans executed in 7 waves
+**Plans**: 13/12 plans complete in 7 waves
 
 Plans:
 **Wave 1**
 - [x] 03-01-PLAN.md — Scaffold: scipy and statsmodels in the research group with lock-diff, Phase 3 test tree, scrub over the returns roots, -text attributes, guard change D-12 (closed roots gain CBBTCUSD and the new markers) (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 03-02-PLAN.md — Phase 3 notebook runner (protocol and freeze digests), DECISIONS lints scoped per section, Phase 3 heading and K70 guard-change row (wave 2)
-- [ ] 03-03-PLAN.md — Information set: Preliminary date from the frozen publication rules, windows at M+2+lag, purged split (wave 2)
-- [ ] 03-04-PLAN.md — Returns data: French six regions and Coin Metrics PriceUSD recorded with licence wording, CBBTCUSD sidecar-only cross-check, guarded loader, descriptive checks only (wave 2)
-- [ ] 03-05-PLAN.md — Statistics engine (block resampling, step-down max-T, Hodrick 1B, Newey-West), power and labelling rules, pre-hash design simulations and null calibration (wave 2)
+- [x] 03-02-PLAN.md — Phase 3 notebook runner (protocol and freeze digests), DECISIONS lints scoped per section, Phase 3 heading and K70 guard-change row (wave 2)
+- [x] 03-03-PLAN.md — Information set: Preliminary date from the frozen publication rules, windows at M+2+lag, purged split (wave 2)
+- [x] 03-04-PLAN.md — Returns data: French six regions and Coin Metrics PriceUSD recorded with licence wording, CBBTCUSD sidecar-only cross-check, guarded loader, descriptive checks only (wave 2)
+- [x] 03-05-PLAN.md — Statistics engine (block resampling, step-down max-T, Hodrick 1B, Newey-West), power and labelling rules, pre-hash design simulations and null calibration (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 03-06-PLAN.md — Protocol pre-registered and hashed, git-ancestry order test, then the data freeze under its rules (wave 3)
+- [x] 03-06-PLAN.md — Protocol pre-registered and hashed, git-ancestry order test, then the data freeze under its rules (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 03-07-PLAN.md — Frozen panel and family runner, notebook 01_panel, re-execution test for every Phase 3 notebook (wave 4)
+- [x] 03-07-PLAN.md — Frozen panel and family runner, notebook 01_panel, re-execution test for every Phase 3 notebook (wave 4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 03-08-PLAN.md — Primary family P on three splits and the evidence-bar verdict (wave 5)
-- [ ] 03-09-PLAN.md — Secondary families S1 and S2, every lag 1 to 6, on three splits (wave 5)
-- [ ] 03-10-PLAN.md — Sub-samples, sensitivities, Stambaugh diagnostic and the v1.1 band variant as description (wave 5)
+- [x] 03-08-PLAN.md — Primary family P on three splits and the evidence-bar verdict (wave 5)
+- [x] 03-09-PLAN.md — Secondary families S1 and S2, every lag 1 to 6, on three splits (wave 5)
+- [x] 03-10-PLAN.md — Sub-samples, sensitivities, Stambaugh diagnostic and the v1.1 band variant as description (wave 5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 03-11-PLAN.md — docs/VALIDATION.md generated from the results, and the single disclaimer constant with its rule-computed proposal (wave 6)
+- [x] 03-11-PLAN.md — docs/VALIDATION.md generated from the results, and the single disclaimer constant with its rule-computed proposal (wave 6)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 03-12-PLAN.md — DECISIONS rows, full phase gate, and the G3 owner stop (wave 7)
+- [x] 03-12-PLAN.md — DECISIONS rows, full phase gate, and the G3 owner stop (wave 7)
 **UI hint**: no
 **Notes**:
 - Research phase; no server code. Deeper research is expected when planning (research flag: yes): overlapping-horizon HAC bandwidth, block bootstrap, small-sample power, and the publication-lag-aware information set.
@@ -231,7 +231,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 (brief phases 0
 |-------|----------------|--------|-----------|
 | 1. Source smoke tests (brief phase 0) | 11/10 | Complete    | 2026-11-17 |
 | 2. Notebook prototype (brief phase 1) | 17/15 | Complete    | 2026-11-18 |
-| 3. Validation (brief phase 2) | 1/12 | In Progress | - |
+| 3. Validation (brief phase 2) | 13/12 | Complete    | 2026-11-24 |
 | 4. Core service (brief phase 3) | 0/TBD | Not started | - |
 | 5. Interfaces and packaging (brief phase 4) | 0/TBD | Not started | - |
 | 6. Parallel run (brief phase 5) | 0/TBD | Not started | - |
