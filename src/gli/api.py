@@ -13,7 +13,7 @@ allow-list (421), a body cap on REST paths (413), a refusal of tokens in the que
 security headers on every response.
 
 The sections of ``build_app`` run in a fixed order so later plans extend them in place: operation
-routes, asset routes (health now, the chart page and the stored SVG later), the ``/v1`` fallback, the
+routes, asset routes (health and the chart page ``GET /``; the per-print SVG follows), the ``/v1`` fallback, the
 error handlers and the MCP mount.
 """
 
@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import inspect
+import secrets
 from collections import deque
 from collections.abc import Iterable, Sequence
 from typing import Annotated, Any
@@ -29,13 +30,13 @@ from urllib.parse import parse_qsl
 
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import HTTPBearer
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from gli import __version__, auth, disclaimer, mcp_server
+from gli import __version__, auth, chart, disclaimer, mcp_server
 from gli.errors import HTTP_STATUS, ErrorBody, GliError
 from gli.operations import Operation, Ops
 from gli.redact import SECRET_PARAMS
@@ -119,7 +120,15 @@ def _add_operation_routes(app: FastAPI, ops: Ops, run_token: Any) -> None:
         )
 
 
-def _add_asset_routes(app: FastAPI, scheduler: Any) -> None:
+def _try_call(ops: Ops, name: str) -> Any:
+    """The result of an operation with no arguments, or ``None`` when it fails (the page degrades)."""
+    try:
+        return ops.call(name, {})
+    except GliError:
+        return None
+
+
+def _add_asset_routes(app: FastAPI, ops: Ops, scheduler: Any) -> None:
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, Any]:
         return {
@@ -127,6 +136,30 @@ def _add_asset_routes(app: FastAPI, scheduler: Any) -> None:
             "scheduler": {"enabled": scheduler is not None},
             "disclaimer": disclaimer.STANDING_LINE,
         }
+
+    @app.get("/", include_in_schema=False, response_class=HTMLResponse)
+    def chart_page() -> HTMLResponse:
+        history = _try_call(ops, "history")
+        status = _try_call(ops, "status")
+        methodology = _try_call(ops, "methodology")
+        nonce = secrets.token_urlsafe(16)
+        body = chart.page_html(
+            history=history,
+            status=status,
+            edges=None if methodology is None else methodology.band_edges,
+            names=None if methodology is None else methodology.band_names,
+            standing_line=disclaimer.STANDING_LINE,
+            nonce=nonce,
+        )
+        return HTMLResponse(
+            body,
+            headers={
+                "Content-Security-Policy": chart.page_csp(nonce),
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+                "Cache-Control": "no-store",
+            },
+        )
 
 
 def _add_fallback_routes(app: FastAPI, ops: Ops) -> None:
@@ -341,7 +374,7 @@ def build_app(
         separate_input_output_schemas=False,  # one schema per model, equal to the MCP tool schemas
     )
     _add_operation_routes(app, ops, token)
-    _add_asset_routes(app, scheduler)
+    _add_asset_routes(app, ops, scheduler)
     _add_fallback_routes(app, ops)
     _add_error_handlers(app)
     _document_the_error_taxonomy(app)
