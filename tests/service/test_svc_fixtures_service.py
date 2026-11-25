@@ -8,6 +8,9 @@ generator and its recorded sources, the hash matches the body, no sidecar URL ho
 temporary regeneration equals the committed bytes, the files are ``-text`` and the secret scan is
 clean. ``problems`` is a function of a root directory so the planted-file tests at the bottom run
 the same checks against a copy and prove each check has teeth.
+
+Golden SVG renders of synthetic points live under ``svg/``, are listed in the README and are checked by
+``svg_problems`` (plan 05-03); the sidecar rules above apply to the ``fred_v1`` document family only.
 """
 
 from __future__ import annotations
@@ -26,12 +29,35 @@ import svc_synthetic
 from gli.redact import SECRET_PARAMS
 
 ROOT = "tests/fixtures_service"
+DOCUMENT_FAMILY = "fred_v1"
+GOLDEN_RENDERS = "svg"
 RECORDED_ROOTS = ("tests/fixtures", "tests/fixtures_history")
 SENTINEL_TIME = "1970-01-01T00:00:00Z"
 
 
 def _files(root: Path) -> list[Path]:
     return sorted(p for p in root.rglob("*") if p.is_file() and p.name != "README.md")
+
+
+def svg_problems(root: Path) -> list[str]:
+    """Problems with the golden renders under ``root / svg`` and with unexpected top-level entries."""
+    found: list[str] = []
+    readme = root / "README.md"
+    readme_text = readme.read_text(encoding="utf-8") if readme.is_file() else ""
+    for entry in sorted(root.iterdir()):
+        if entry.name == "README.md":
+            continue
+        if not entry.is_dir() or entry.name not in (DOCUMENT_FAMILY, GOLDEN_RENDERS):
+            found.append(
+                f"{entry.name}: unexpected entry at the top level (only {DOCUMENT_FAMILY}/ and {GOLDEN_RENDERS}/)"
+            )
+    for path in _files(root / GOLDEN_RENDERS):
+        rel = path.relative_to(root).as_posix()
+        if path.suffix != ".svg":
+            found.append(f"{rel} is not an .svg file")
+        if rel not in readme_text:
+            found.append(f"{rel} is not listed in the README")
+    return found
 
 
 def problems(root: Path, repo_root: Path) -> list[str]:
@@ -43,7 +69,8 @@ def problems(root: Path, repo_root: Path) -> list[str]:
     readme_text = readme.read_text(encoding="utf-8")
     if "synthetic" not in readme_text.lower() or "A1" not in readme_text:
         found.append("README does not say synthetic and cite assumption A1")
-    for path in _files(root):
+    found.extend(svg_problems(root))
+    for path in _files(root / DOCUMENT_FAMILY):
         rel = path.relative_to(root).as_posix()
         if rel not in readme_text:
             found.append(f"{rel} is not listed in the README")
@@ -97,8 +124,19 @@ def _sidecar_problems(path: Path, rel: str, repo_root: Path) -> list[str]:
 
 def test_the_committed_fixture_root_is_sound_and_not_empty(repo_root):
     root = repo_root / ROOT
-    assert len(_files(root)) == 6  # three documents and their sidecars
+    assert len(_files(root / DOCUMENT_FAMILY)) == 6  # three documents and their sidecars
     assert problems(root, repo_root) == []
+
+
+def test_the_golden_renders_are_the_three_listed_svg_files(repo_root):
+    root = repo_root / ROOT
+    names = sorted(p.relative_to(root).as_posix() for p in _files(root / GOLDEN_RENDERS))
+    assert names == [
+        "svg/empty.svg",
+        "svg/official_backfill_and_live.svg",
+        "svg/single_point.svg",
+    ]
+    assert svg_problems(root) == []
 
 
 def test_regeneration_reproduces_every_committed_file_byte_for_byte(repo_root, tmp_path):
@@ -194,3 +232,40 @@ def test_a_body_that_does_not_say_synthetic_is_reported(copy, repo_root):
     info.update(sha256=hashlib.sha256(data).hexdigest(), bytes=len(data))
     sidecar.write_text(json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     assert any("body does not say synthetic" in p for p in problems(copy, repo_root))
+
+
+# -- planted files: the svg rule has teeth (plan 05-03) ----------------------------------------------
+
+
+def test_an_unlisted_svg_file_is_reported(copy, repo_root):
+    (copy / "svg/extra.svg").write_text("<svg/>\n", encoding="utf-8")
+    assert any("svg/extra.svg is not listed" in p for p in problems(copy, repo_root))
+
+
+def test_a_directory_other_than_the_two_families_is_reported(copy, repo_root):
+    (copy / "other").mkdir()
+    (copy / "other/x.json").write_text("{}", encoding="utf-8")
+    assert any(p.startswith("other:") and "unexpected" in p for p in problems(copy, repo_root))
+
+
+def test_a_file_at_the_top_level_is_reported(copy, repo_root):
+    (copy / "stray.json").write_text("{}", encoding="utf-8")
+    assert any(p.startswith("stray.json:") for p in problems(copy, repo_root))
+
+
+def test_a_non_svg_file_under_svg_is_reported_even_when_listed(copy, repo_root):
+    (copy / "svg/notes.txt").write_text("notes\n", encoding="utf-8")
+    readme = copy / "README.md"
+    readme.write_text(readme.read_text(encoding="utf-8") + "\n`svg/notes.txt`\n", encoding="utf-8")
+    found = problems(copy, repo_root)
+    assert any("svg/notes.txt is not an .svg file" in p for p in found)
+    assert not any("svg/notes.txt is not listed" in p for p in found)
+
+
+def test_the_fred_v1_rules_still_apply_next_to_the_svg_rule(copy, repo_root):
+    (copy / "svg/extra.svg").write_text("<svg/>\n", encoding="utf-8")
+    (copy / "fred_v1/extra.json").write_text('{"synthetic":true}', encoding="utf-8")
+    found = problems(copy, repo_root)
+    assert any("svg/extra.svg is not listed" in p for p in found)
+    assert any("fred_v1/extra.json is not listed" in p for p in found)
+    assert any("fred_v1/extra.json has no sidecar" in p for p in found)
