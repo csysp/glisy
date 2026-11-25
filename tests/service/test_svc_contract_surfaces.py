@@ -237,11 +237,12 @@ def test_an_unknown_path_under_v1_is_not_found_with_the_standing_line(db, repo_r
     assert doc == error_body("not_found")
 
 
-def test_a_wrong_method_on_a_known_path_is_not_found_not_a_server_error(db, repo_root):
+def test_a_wrong_method_on_a_known_path_is_a_405_bad_request_not_a_server_error(db, repo_root):
     with rest_client(make_app(db, repo_root)) as client:
-        status, doc, _headers = rest_call(client, "POST", "/v1/latest", body={})
-    assert status == 404
-    assert doc == error_body("not_found")
+        status, doc, headers = rest_call(client, "POST", "/v1/latest", body={})
+    assert status == 405
+    assert doc == error_body("bad_request")
+    assert headers["allow"] == "GET"
 
 
 def replaced_latest(handler):
@@ -316,17 +317,20 @@ def test_the_registry_keeps_the_interface_table_order_and_only_run_is_privileged
             assert (op.method, op.path) == TABLE_ROUTES[op.name], op.name
 
 
-def test_no_unauthenticated_run_path_exists_on_the_http_surfaces(db, repo_root):
+def test_run_is_projected_only_behind_the_bearer_token_on_both_http_surfaces(db, repo_root):
     with rest_client(make_app(db, repo_root)) as client:
-        status, doc, _headers = rest_call(client, "POST", "/v1/runs", body={})
+        status, doc, headers = rest_call(client, "POST", "/v1/runs", body={})
         _s, openapi, _h = rest_call(client, "GET", "/openapi.json")
-    assert status == 404
-    assert doc == error_body("not_found")
-    assert "/v1/runs" not in openapi["paths"]
+    assert status == 401
+    assert doc == error_body("unauthorized")
+    assert headers["www-authenticate"] == "Bearer"
+    assert "/v1/runs" in openapi["paths"]
     tools, _instructions = mcp_http_tools(make_app(db, repo_root))
-    assert set(tools) == {tool_name(op) for op in OPERATIONS if not op.privileged}
-    assert {"gli_latest", "gli_status", "gli_methodology"} <= set(tools)
-    assert "gli_run" not in tools
+    assert set(tools) == {tool_name(op) for op in OPERATIONS}
+    assert {"gli_latest", "gli_status", "gli_methodology", "gli_run"} <= set(tools)
+    outcome = mcp_call(db, repo_root, "gli_run", {"fetch": False})
+    assert outcome.is_error is True
+    assert same_json(outcome.structured, error_body("unauthorized"))
 
 
 def test_the_run_handler_maps_a_held_lock_to_busy(db, repo_root):

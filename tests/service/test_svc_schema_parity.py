@@ -151,7 +151,7 @@ def parity_problems(
 ) -> list[str]:
     """One line per difference between the model, the MCP tool and the OpenAPI document, by operation."""
     problems: list[str] = []
-    projected = [op for op in operations if not op.privileged]
+    projected = list(operations)  # run is projected too, behind the bearer token (plan 05-09)
     expected_tools = {tool_name(op) for op in projected}
     for extra in sorted(set(tools) - expected_tools):
         problems.append(f"MCP: tool {extra} is not a projected operation")
@@ -225,16 +225,15 @@ def test_both_protocol_eras_list_the_same_tool_schemas(tmp_path, repo_root, docu
 
 def test_tool_names_are_gli_plus_each_projected_operation_name(documents):
     _openapi, tools = documents
-    assert set(tools) == {"gli_" + op.name for op in OPERATIONS if not op.privileged}
+    assert set(tools) == {"gli_" + op.name for op in OPERATIONS}
 
 
 def test_each_operation_has_the_method_and_path_of_the_interface_table(documents):
     openapi, _tools = documents
     for op in OPERATIONS:
         assert (op.method, op.path) == INTERFACE_TABLE[op.name], op.name
-        if not op.privileged:
-            assert op.method.lower() in openapi["paths"][op.path], op.name
-    assert set(openapi["paths"]) == {op.path for op in OPERATIONS if not op.privileged}
+        assert op.method.lower() in openapi["paths"][op.path], op.name
+    assert set(openapi["paths"]) == {op.path for op in OPERATIONS}
 
 
 def test_the_openapi_document_exposes_error_body_and_documents_no_validation_422(documents):
@@ -324,11 +323,11 @@ def test_a_planted_response_drift_on_either_side_is_reported_by_operation(docume
 def test_a_planted_extra_tool_or_path_and_a_missing_tool_are_reported(documents):
     openapi, tools = documents
     planted_tools = copy.deepcopy(tools)
-    planted_tools["gli_run"] = planted_tools["gli_status"]
+    planted_tools["gli_extra"] = planted_tools["gli_status"]
     del planted_tools["gli_methodology"]
     problems = parity_problems(openapi, planted_tools, OPERATIONS)
-    assert any("gli_run" in p for p in problems), problems
+    assert any("gli_extra" in p for p in problems), problems
     assert any(p.startswith("methodology:") and "missing" in p for p in problems), problems
     planted_openapi = copy.deepcopy(openapi)
-    planted_openapi["paths"]["/v1/runs"] = planted_openapi["paths"]["/v1/freshness"]
-    assert any("/v1/runs" in p for p in parity_problems(planted_openapi, tools, OPERATIONS))
+    planted_openapi["paths"]["/v1/extra"] = planted_openapi["paths"]["/v1/freshness"]
+    assert any("/v1/extra" in p for p in parity_problems(planted_openapi, tools, OPERATIONS))

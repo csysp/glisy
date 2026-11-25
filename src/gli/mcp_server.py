@@ -1,9 +1,10 @@
 """The MCP projection of the operations layer (D10): the only module that imports ``mcp``.
 
-``build_server`` adds one tool ``gli_<name>`` per non-privileged operation. Each tool function gets a
+``build_server`` adds one tool ``gli_<name>`` per operation. Each tool function gets a
 signature generated from the operation's request model, so the tool's input schema comes from the same
 pydantic model as the OpenAPI document (RA-2); the return annotation is the response model, so the
-output schema does too. The body only calls ``Ops.call``; a failure comes back as a tool result with
+output schema does too. The body only calls ``Ops.call``; a privileged tool (``gli_run``) first checks the
+bearer token when its server was built with ``require_token`` (D-07); a failure comes back as a tool result with
 ``isError`` and the same ``ErrorBody`` JSON REST returns, with field names and fixed messages only
 (T-5-04, the rejected values are never echoed).
 
@@ -19,12 +20,13 @@ from collections.abc import Iterable, Mapping
 from typing import Annotated, Any
 
 from mcp.server import MCPServer
+from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import ValidationError
 
-from gli import disclaimer
+from gli import auth, disclaimer
 from gli.errors import GliError
 from gli.operations import Operation, Ops, tool_name, validation_fields
 
@@ -91,8 +93,19 @@ class _GliServer(MCPServer):
             raise
 
 
-def _tool_function(ops: Ops, op: Operation):
-    """A function whose signature is generated from the request model of ``op`` (research Pattern 1)."""
+def _bearer_header(ctx: Any) -> str | None:
+    """The ``Authorization`` header of the request behind ``ctx``; None on stdio, in process or if absent."""
+    headers = getattr(ctx, "headers", None) if ctx is not None else None
+    return headers.get("authorization") if headers is not None else None
+
+
+def _tool_function(ops: Ops, op: Operation, *, require_token: bool, token: Any):
+    """A function whose signature is generated from the request model of ``op`` (research Pattern 1).
+
+    A privileged operation gets one more parameter, ``ctx``, which the SDK injects and leaves out of the
+    input schema. With ``require_token`` the token check runs before the operation and before any argument
+    is validated; the token is read from the header only, never from an argument.
+    """
     params = []
     for field_name, info in op.request.model_fields.items():
         default = inspect.Parameter.empty if info.is_required() else info.default
@@ -104,8 +117,14 @@ def _tool_function(ops: Ops, op: Operation):
                 default=default,
             )
         )
+    guarded = op.privileged and require_token
+    if op.privileged:
+        params.append(inspect.Parameter("ctx", inspect.Parameter.KEYWORD_ONLY, annotation=Context, default=None))
 
     def tool(**kwargs: Any):
+        ctx = kwargs.pop("ctx", None)
+        if guarded and not auth.token_ok(_bearer_header(ctx), token):
+            return _error_result(GliError("unauthorized"))
         try:
             return ops.call(op.name, kwargs)
         except GliError as exc:
@@ -119,16 +138,17 @@ def _tool_function(ops: Ops, op: Operation):
 
 
 def build_server(ops: Ops, *, require_token: bool, token: Any = None) -> MCPServer:
-    """One MCP server with a tool per non-privileged operation of ``ops.operations``.
+    """One MCP server with a tool per operation of ``ops.operations``, ``gli_run`` included.
 
-    ``require_token`` and ``token`` are for the privileged ``gli_run`` tool, added with the bearer
-    check by plan 05-09; nothing privileged is projected here, so no unauthenticated run path exists.
+    ``require_token`` is true for the Streamable HTTP instance: ``gli_run`` then needs a bearer token
+    equal to ``token`` (a ``Secret``) and fails closed when none is configured. The stdio instance of
+    ``gli mcp`` is a separate server built with ``require_token=False``; the decision is made here, at
+    build time, never from the presence of a header, so a missing header over HTTP can never fail open.
     """
-    projected = [op for op in ops.operations if not op.privileged]  # privileged: bearer check, plan 05-09
     known = {
         tool_name(op): frozenset(info.alias or name for name, info in op.request.model_fields.items())
         | frozenset(op.request.model_fields)
-        for op in projected
+        for op in ops.operations
     }
     server = _GliServer(
         SERVER_NAME,
@@ -136,12 +156,16 @@ def build_server(ops: Ops, *, require_token: bool, token: Any = None) -> MCPServ
         log_level="WARNING",
         known_arguments=known,
     )
-    for op in projected:
+    read_only = ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False)
+    run_like = ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=True
+    )
+    for op in ops.operations:
         server.add_tool(
-            _tool_function(ops, op),
+            _tool_function(ops, op, require_token=require_token, token=token),
             name=tool_name(op),
             description=op.description,
-            annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False),
+            annotations=run_like if op.privileged else read_only,
         )
     return server
 
