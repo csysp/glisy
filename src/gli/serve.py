@@ -15,8 +15,11 @@ through ``gli.mcp_server`` (D10).
 from __future__ import annotations
 
 import argparse
+import dataclasses
+import datetime as dt
 import logging
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -169,6 +172,64 @@ def _run_server(config: Any) -> None:
     uvicorn.Server(config).run()
 
 
+class _Notices:
+    """The notification hooks of one ``gli serve`` process (D-03, D-04, RO-2).
+
+    ``after_run`` sends the events of a finished run (Monday update, failure, heartbeat) and is shared by
+    the scheduler and ``POST /v1/runs``. A scheduler run that raised sends one ``failure`` notice carrying
+    the exception type only, at most once per exception type per refetch interval: a persistent fault
+    would otherwise notify on every tick (plan 05-05 left the cadence to this plan). A run that finishes
+    clears that memory, so the next fault after a recovery is announced at once. The send itself never
+    raises (see ``gli.webhook``).
+    """
+
+    def __init__(self, settings: Settings, ctx: Context) -> None:
+        self._settings = settings
+        self._ctx = ctx
+        self._last_fault: dict[str, dt.datetime] = {}
+
+    def after_run(self, report: Any) -> None:
+        from gli import webhook
+
+        self._last_fault.clear()
+        webhook.notify_after_run(report, self._settings, self._ctx)
+
+    def scheduler_fault(self, code: str) -> None:
+        now = self._ctx.now()
+        window = dt.timedelta(hours=self._settings.min_refetch_hours)
+        last = self._last_fault.get(code)
+        if last is not None and now - last < window:
+            return
+        self._last_fault[code] = now
+        self.run_fault(code)
+
+    def run_fault(self, code: str) -> None:
+        from gli import webhook
+
+        webhook.notify_run_fault(code, self._settings, self._ctx)
+
+    def operations(self, registry: Any) -> tuple[Any, ...]:
+        """``registry`` with the run operation also announcing a run that raised (as ``gli run`` does)."""
+
+        def announcing(handler: Callable[..., Any]) -> Callable[..., Any]:
+            def run(ops: Any, request: Any) -> Any:
+                from gli.errors import GliError
+
+                try:
+                    return handler(ops, request)
+                except GliError:
+                    raise  # busy and the like: nothing ran, nothing to announce
+                except Exception as exc:
+                    self.run_fault(type(exc).__name__)  # the type name only (D-04)
+                    raise
+
+            return run
+
+        return tuple(
+            dataclasses.replace(op, handler=announcing(op.handler)) if op.privileged else op for op in registry
+        )
+
+
 def serve_main(args, ctx: Context) -> int:
     _configure_logging(ctx)
     settings = _load_settings(args, ctx)
@@ -180,13 +241,16 @@ def serve_main(args, ctx: Context) -> int:
 
     import uvicorn
 
-    from gli import api, webhook
+    from gli import api, operations
     from gli.operations import Ops
 
-    def after_run(report: Any) -> None:
-        webhook.notify_after_run(report, settings, ctx)
-
-    ops = Ops(settings, ctx, after_run=after_run)
+    notices = _Notices(settings, ctx)
+    ops = Ops(
+        settings,
+        ctx,
+        after_run=notices.after_run,
+        operations=notices.operations(operations.OPERATIONS),
+    )
     scheduler = None
     if not args.no_scheduler:
         minutes = settings.tick_minutes if args.tick_minutes is None else args.tick_minutes
@@ -194,8 +258,8 @@ def serve_main(args, ctx: Context) -> int:
             settings=settings,
             ctx=ctx,
             tick_seconds=minutes * 60,
-            notify=after_run,
-            notify_fault=lambda code: webhook.notify_run_fault(code, settings, ctx),
+            notify=notices.after_run,
+            notify_fault=notices.scheduler_fault,
         )
     app = api.build_app(ops, scheduler=scheduler)
     config = uvicorn.Config(
@@ -215,4 +279,35 @@ def serve_main(args, ctx: Context) -> int:
     return 0
 
 
-__all__ = ["serve_arguments", "serve_main"]
+# ---------------------------------------------------------------------------
+# gli mcp
+# ---------------------------------------------------------------------------
+
+
+def mcp_arguments(parser) -> None:
+    """``gli mcp`` takes no options of its own (``--db`` and ``--methodology`` come with every verb)."""
+
+
+def mcp_main(args, ctx: Context) -> int:
+    """MCP over stdio: the same eight tools and JSON as REST, no token (stdio is local, D-07).
+
+    Nothing is written to ``ctx.stdout`` and the root logger writes to stderr, configured before the MCP
+    module is imported: anything else on stdout would corrupt the protocol (research Pitfall 6). Reads
+    open the store read-only per call; ``gli_run`` runs ``run_once`` like ``gli run`` does.
+    """
+    _configure_logging(ctx)
+    settings = _load_settings(args, ctx)
+    if settings is None:
+        return EXIT_FAULT
+    if not Path(settings.db_path).is_file():
+        ctx.stderr.write(f"gli: no store at {args.db}\n")
+        return EXIT_FAULT
+
+    from gli import mcp_server
+    from gli.operations import Ops
+
+    mcp_server.run_stdio(Ops(settings, ctx))
+    return 0
+
+
+__all__ = ["mcp_arguments", "mcp_main", "serve_arguments", "serve_main"]

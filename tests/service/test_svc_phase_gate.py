@@ -57,6 +57,7 @@ def test_the_phase5_verbs_are_the_agreed_ones():
         "explain",
         "history",
         "latest",
+        "mcp",
         "methodology",
         "override",
         "recompute",

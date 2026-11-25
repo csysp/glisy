@@ -98,7 +98,7 @@ def test_history_flags_are_derived_from_the_request_model(db, repo_root):
 def test_help_lists_every_verb(capsys):
     assert cli.main(["--help"]) == 0
     out = capsys.readouterr().out
-    assert len(cli.VERBS) == 13
+    assert len(cli.VERBS) == 14
     for verb in cli.VERBS:
         assert verb in out, verb
     for verb in ("history", "components", "explain", "recompute", "methodology"):

@@ -36,6 +36,7 @@ VERB_NAMES = (
     "recompute",
     "methodology",
     "serve",
+    "mcp",
 )
 
 
