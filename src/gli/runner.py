@@ -34,7 +34,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from gli import __version__, connectors, disclaimer, methodology_io, planner, prints
+from gli import __version__, connectors, disclaimer, methodology_io, planner, prints, svg
 from gli.cli import EXIT_BUSY, EXIT_FAULT, EXIT_OK, EXIT_PARTIAL, Context
 from gli.config import ConfigError, Settings, load_settings
 from gli.connectors import base
@@ -448,6 +448,19 @@ def _compute_due(
             extra: dict[str, Any] = {"planner_reason": item.reason}
             if item.late:
                 extra["late"] = True
+            if svg.wants_chart(item.kind, "live"):  # a live preliminary or final carries its chart (RA-3, K155)
+                extra["chart_svg"] = svg.chart_for_new_print(
+                    conn,
+                    kind=item.kind,
+                    ref_period=item.ref_period,
+                    origin="live",
+                    revision=0,
+                    score=result.score,
+                    edges=params["bands"]["edges"],
+                    names=params["bands"]["names"],
+                    standing_line=disclaimer.STANDING_LINE,
+                )
+                extra["chart_svg_sha256"] = svg.chart_digest(extra["chart_svg"])
             print_id = prints.store(
                 conn,
                 result,
