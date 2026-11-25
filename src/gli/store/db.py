@@ -42,6 +42,15 @@ def _check_sqlite_version(allow_below_floor: bool) -> None:
         )
 
 
+def assert_sqlite_floor(*, allow_below_floor: bool = False) -> tuple[int, ...]:
+    """Raise ``SqliteTooOld`` when the linked SQLite is below the floor; return the version found.
+
+    ``gli serve`` calls this first, before it touches the store (D-01, RO-4, T-5-49).
+    """
+    _check_sqlite_version(allow_below_floor)
+    return tuple(sqlite3.sqlite_version_info)
+
+
 def _create_private_file(path: Path) -> None:
     """Create an empty database file with mode 0600 if it does not exist yet."""
     fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)

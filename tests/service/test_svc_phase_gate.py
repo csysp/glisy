@@ -47,8 +47,9 @@ METHODOLOGY = "methodology/gli-v1.0.toml"
 # -- verbs ------------------------------------------------------------------------
 
 
-def test_the_twelve_verbs_are_the_agreed_ones():
-    """Plan 05-13 added history, components, explain, recompute and methodology (generated from the registry)."""
+def test_the_phase5_verbs_are_the_agreed_ones():
+    """Plan 05-13 added history, components, explain, recompute and methodology (generated from the registry);
+    plan 05-14 added the process entry points serve and mcp (D-06, D-08)."""
     assert sorted(cli.VERBS) == [
         "backfill",
         "canary",
@@ -56,10 +57,12 @@ def test_the_twelve_verbs_are_the_agreed_ones():
         "explain",
         "history",
         "latest",
+        "mcp",
         "methodology",
         "override",
         "recompute",
         "run",
+        "serve",
         "status",
         "verify",
     ]

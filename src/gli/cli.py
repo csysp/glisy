@@ -47,6 +47,9 @@ VERBS: dict[str, tuple[str, str]] = {
     "explain": ("gli.opscli", "explain"),
     "recompute": ("gli.opscli", "recompute"),
     "methodology": ("gli.opscli", "methodology"),
+    # the process entry points (plan 05-14)
+    "serve": ("gli.serve", "serve"),
+    "mcp": ("gli.serve", "mcp"),
 }
 
 

@@ -10,7 +10,7 @@ bearer token when its server was built with ``require_token`` (D-07); a failure 
 
 ``http_app`` is the Streamable HTTP app (stateless, plain JSON replies, a request size cap and an
 explicit Host allow-list). A mounted sub-app's own lifespan never runs, so the caller enters
-``session_lifespan(server)`` in its lifespan. stdio entry points are added by a later plan.
+``session_lifespan(server)`` in its lifespan. ``run_stdio`` is the stdio entry point of ``gli mcp``.
 """
 
 from __future__ import annotations
@@ -190,4 +190,14 @@ def session_lifespan(server: MCPServer):
     return server.session_manager.run()
 
 
-__all__ = ["INSTRUCTIONS", "build_server", "http_app", "session_lifespan"]
+def run_stdio(ops: Ops) -> None:
+    """Serve ``ops`` over stdio until the client closes it (blocking).
+
+    stdio is local to the host or container, so this instance is built with ``require_token=False``
+    (D-07); the HTTP instance always requires the token. The caller has configured logging to stderr:
+    nothing but the protocol may reach stdout.
+    """
+    build_server(ops, require_token=False).run("stdio")
+
+
+__all__ = ["INSTRUCTIONS", "build_server", "http_app", "run_stdio", "session_lifespan"]
