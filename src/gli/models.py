@@ -8,9 +8,10 @@ the standing line (D12); requests refuse unknown fields.
 from __future__ import annotations
 
 import datetime
+import math
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from gli import disclaimer
 from gli.readops import LatestView, PillarView, PrintView, StatusView
@@ -26,6 +27,16 @@ HISTORY_RULE = (
     "With asof, only prints whose asof_date is on or before asof are kept, so the answer is what had "
     "been published by that date. A backfill print is a back-test, not a live official print."
 )
+VS_PATTERN = r"^(\d{4}-(0[1-9]|1[0-2])|[1-9][0-9]{0,8})$"  # a reference month or a print id
+RECOMPUTE_NOTE = "what-if on the stored snapshot; never stored"
+EXPLAIN_METHOD = (
+    "The move from the comparison print to this print is split in two. The data effect is this print "
+    "minus the comparison print recomputed on this print's snapshot (what the newest data changed). The "
+    "revision effect is that recomputation minus the comparison print as stored (what revisions to older "
+    "data changed). The two add up to the total change, in score, in Z and, per pillar, in z and in "
+    "weight-times-z contribution."
+)
+EXPLAIN_NOT_COMPUTABLE = "the comparison print is not computable on this snapshot"
 
 
 class Request(BaseModel):
@@ -122,6 +133,88 @@ class ComponentsView(BaseModel):
     disclaimer: str = disclaimer.STANDING_LINE
 
 
+class ExplainRequest(Request):
+    period: str = Field(pattern=PERIOD_PATTERN, description="reference month to explain, YYYY-MM")
+    vs: str | None = Field(
+        default=None,
+        pattern=VS_PATTERN,
+        description="compare with this reference month (YYYY-MM) or print id; default the previous month",
+    )
+    kind: KIND | None = Field(default=None, description="explain this kind of print for the period")
+
+
+class PillarEffect(BaseModel):
+    id: str
+    z_change: float | None = None
+    contribution_change: float | None = None
+
+
+class Effect(BaseModel):
+    score_change: float
+    Z_change: float
+    pillars: list[PillarEffect] = Field(default_factory=list)
+
+
+class ExplainView(BaseModel):
+    period: str
+    kind: str
+    print_id: int
+    vs_period: str
+    vs_kind: str
+    vs_print_id: int
+    score: float
+    vs_score: float
+    score_change: float
+    data_effect: Effect | None = None
+    revision_effect: Effect | None = None
+    decomposition_note: str | None = None
+    methodology_changed: bool
+    method: str = EXPLAIN_METHOD
+    disclaimer: str = disclaimer.STANDING_LINE
+
+
+class RecomputeRequest(Request):
+    period: str | None = Field(
+        default=None,
+        pattern=PERIOD_PATTERN,
+        description="reference month, YYYY-MM; default the newest official print",
+    )
+    kind: KIND | None = Field(default=None, description="use this kind of print")
+    weights: list[float] = Field(
+        min_length=3,
+        max_length=3,
+        description="the three pillar weights, non-negative and not all zero; normalised to sum 1",
+    )
+
+    @field_validator("weights")
+    @classmethod
+    def _weights_usable(cls, value: list[float]) -> list[float]:
+        if any(not math.isfinite(w) or w < 0 for w in value) or sum(value) <= 0:
+            raise ValueError("weights")  # the message never reaches a caller: only the field name does
+        return value
+
+
+class RecomputeOutcome(BaseModel):
+    score: float
+    display: str | None = None
+    band: str | None = None
+    Z: float | None = None
+
+
+class RecomputeView(BaseModel):
+    print_id: int
+    period: str
+    kind: str
+    origin: str
+    weights: list[float]
+    base_weights: list[float]
+    stored: RecomputeOutcome
+    recomputed: RecomputeOutcome
+    stored_in_store: Literal[False] = False
+    note: str = RECOMPUTE_NOTE
+    disclaimer: str = disclaimer.STANDING_LINE
+
+
 class PillarTerm(BaseModel):
     aggregate: str
     weight: float
@@ -156,13 +249,20 @@ class MethodologyView(BaseModel):
 
 
 __all__ = [
+    "EXPLAIN_METHOD",
+    "EXPLAIN_NOT_COMPUTABLE",
     "HISTORY_KIND",
     "HISTORY_LIMIT",
     "HISTORY_RULE",
     "KIND",
     "PERIOD_PATTERN",
+    "RECOMPUTE_NOTE",
+    "VS_PATTERN",
     "ComponentsRequest",
     "ComponentsView",
+    "Effect",
+    "ExplainRequest",
+    "ExplainView",
     "HistoryPoint",
     "HistoryRequest",
     "HistoryView",
@@ -171,9 +271,13 @@ __all__ = [
     "MethodologyRequest",
     "MethodologyView",
     "PillarDefinition",
+    "PillarEffect",
     "PillarTerm",
     "PillarView",
     "PrintView",
+    "RecomputeOutcome",
+    "RecomputeRequest",
+    "RecomputeView",
     "Request",
     "RunReport",
     "RunRequest",

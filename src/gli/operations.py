@@ -20,7 +20,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from gli import methodology_io, opsread, prints, readops, runner
+from gli import methodology_io, opsanalysis, opsread, prints, readops, runner
 from gli.cli import Context
 from gli.config import ConfigError, Settings
 from gli.errors import GliError
@@ -28,6 +28,8 @@ from gli.lock import Busy
 from gli.models import (
     ComponentsRequest,
     ComponentsView,
+    ExplainRequest,
+    ExplainView,
     HistoryRequest,
     HistoryView,
     LatestRequest,
@@ -36,6 +38,8 @@ from gli.models import (
     MethodologyView,
     PillarDefinition,
     PillarTerm,
+    RecomputeRequest,
+    RecomputeView,
     RunReport,
     RunRequest,
     StatusRequest,
@@ -256,6 +260,32 @@ OPERATIONS: tuple[Operation, ...] = (
             "One print with its pillar sub-scores and z-space contributions, series digests, input "
             "ages, carry detail and base weights."
         ),
+    ),
+    Operation(
+        name="explain",
+        request=ExplainRequest,
+        response=ExplainView,
+        handler=opsanalysis.explain,
+        method="GET",
+        path="/v1/explain",
+        description=(
+            "Why a print moved: the change from the comparison print (default the previous month) split "
+            "into a data effect and a revision effect, per pillar, in z and in contribution."
+        ),
+        heavy=True,
+    ),
+    Operation(
+        name="recompute",
+        request=RecomputeRequest,
+        response=RecomputeView,
+        handler=opsanalysis.recompute,
+        method="POST",
+        path="/v1/recompute",
+        description=(
+            "What-if weights, never stored: the three pillar weights are applied to a stored print's own "
+            "snapshot through the one formula; with the base weights the stored print is reproduced."
+        ),
+        heavy=True,
     ),
     Operation(
         name="status",
