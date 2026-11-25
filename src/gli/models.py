@@ -8,9 +8,10 @@ the standing line (D12); requests refuse unknown fields.
 from __future__ import annotations
 
 import datetime
+import math
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from gli import disclaimer
 from gli.readops import LatestView, PillarView, PrintView, StatusView
@@ -26,6 +27,7 @@ HISTORY_RULE = (
     "With asof, only prints whose asof_date is on or before asof are kept, so the answer is what had "
     "been published by that date. A backfill print is a back-test, not a live official print."
 )
+RECOMPUTE_NOTE = "what-if on the stored snapshot; never stored"
 
 
 class Request(BaseModel):
@@ -122,6 +124,48 @@ class ComponentsView(BaseModel):
     disclaimer: str = disclaimer.STANDING_LINE
 
 
+class RecomputeRequest(Request):
+    period: str | None = Field(
+        default=None,
+        pattern=PERIOD_PATTERN,
+        description="reference month, YYYY-MM; default the newest official print",
+    )
+    kind: KIND | None = Field(default=None, description="use this kind of print")
+    weights: list[float] = Field(
+        min_length=3,
+        max_length=3,
+        description="the three pillar weights, non-negative and not all zero; normalised to sum 1",
+    )
+
+    @field_validator("weights")
+    @classmethod
+    def _weights_usable(cls, value: list[float]) -> list[float]:
+        if any(not math.isfinite(w) or w < 0 for w in value) or sum(value) <= 0:
+            raise ValueError("weights")  # the message never reaches a caller: only the field name does
+        return value
+
+
+class RecomputeOutcome(BaseModel):
+    score: float
+    display: str | None = None
+    band: str | None = None
+    Z: float | None = None
+
+
+class RecomputeView(BaseModel):
+    print_id: int
+    period: str
+    kind: str
+    origin: str
+    weights: list[float]
+    base_weights: list[float]
+    stored: RecomputeOutcome
+    recomputed: RecomputeOutcome
+    stored_in_store: Literal[False] = False
+    note: str = RECOMPUTE_NOTE
+    disclaimer: str = disclaimer.STANDING_LINE
+
+
 class PillarTerm(BaseModel):
     aggregate: str
     weight: float
@@ -161,6 +205,7 @@ __all__ = [
     "HISTORY_RULE",
     "KIND",
     "PERIOD_PATTERN",
+    "RECOMPUTE_NOTE",
     "ComponentsRequest",
     "ComponentsView",
     "HistoryPoint",
@@ -174,6 +219,9 @@ __all__ = [
     "PillarTerm",
     "PillarView",
     "PrintView",
+    "RecomputeOutcome",
+    "RecomputeRequest",
+    "RecomputeView",
     "Request",
     "RunReport",
     "RunRequest",
