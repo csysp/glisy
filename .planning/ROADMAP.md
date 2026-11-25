@@ -230,11 +230,11 @@ Plans:
 - [x] 05-01-PLAN.md — Scaffold: fastapi, uvicorn, mcp pinned and locked (exactly 13 packages), guard amendments, DECISIONS K140 to K155 with the Phase 5 lint, svc_worlds and svc_surfaces helpers (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 05-02-PLAN.md — Tracer: one operations layer projected onto REST and MCP Streamable HTTP; latest, status, methodology; error taxonomy; schema parity (wave 2)
-- [ ] 05-03-PLAN.md — Deterministic string-built SVG renderer with golden files; fixture guard scoped for svg renders (wave 2)
-- [ ] 05-04-PLAN.md — Phase 5 settings (token, webhook, hosts, tick, dead-man days) and the webhook sender proven against a fake receiver (wave 2)
-- [ ] 05-05-PLAN.md — In-process asyncio scheduler: read-side decision, hot-loop guard, no second lock, fake-clock tests (wave 2)
-- [ ] 05-06-PLAN.md — Dockerfile pinned by digest, compose loopback publish, G4 build-and-check script, static image and wheel-matrix tests (wave 2)
+- [x] 05-02-PLAN.md — Tracer: one operations layer projected onto REST and MCP Streamable HTTP; latest, status, methodology; error taxonomy; schema parity (wave 2)
+- [x] 05-03-PLAN.md — Deterministic string-built SVG renderer with golden files; fixture guard scoped for svg renders (wave 2)
+- [x] 05-04-PLAN.md — Phase 5 settings (token, webhook, hosts, tick, dead-man days) and the webhook sender proven against a fake receiver (wave 2)
+- [x] 05-05-PLAN.md — In-process asyncio scheduler: read-side decision, hot-loop guard, no second lock, fake-clock tests (wave 2)
+- [x] 05-06-PLAN.md — Dockerfile pinned by digest, compose loopback publish, G4 build-and-check script, static image and wheel-matrix tests (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 05-07-PLAN.md — history (point-in-time asof) and components operations; pillars on every print view (wave 3)
