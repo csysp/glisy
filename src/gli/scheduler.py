@@ -163,7 +163,7 @@ class Scheduler:
             return
         try:
             hook(value)
-        except Exception as exc:  # a notice hook must never stop the loop
+        except Exception as exc:  # noqa: BLE001 - a notice hook must never stop the loop; named by type only
             LOG.warning("scheduler hook failed: %s", type(exc).__name__)
 
     async def _fault(self, now: dt.datetime, reason: str, exc: BaseException) -> TickOutcome:
@@ -181,7 +181,7 @@ class Scheduler:
         try:
             try:
                 view = await asyncio.to_thread(self._read_status, now)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - any read fault is recorded by type and the loop goes on
                 return await self._fault(now, "read", exc)
             decision = decide(
                 view, now=now, attempted=self.attempted, min_refetch_hours=self._min_refetch_hours
@@ -195,7 +195,7 @@ class Scheduler:
                 report = await asyncio.to_thread(self._run)
             except Busy:
                 return self._record(now, decision.reason, "busy")
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - any run fault is recorded by type and the loop goes on
                 return await self._fault(now, decision.reason, exc)
             self.attempted |= set(decision.due)
             outcome = self._record(now, decision.reason, f"ran:{getattr(report, 'status', 'ok')}")
