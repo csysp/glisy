@@ -43,18 +43,22 @@ def _error_response(error: GliError) -> JSONResponse:
 
 def _endpoint(ops: Ops, op: Operation):
     """A synchronous endpoint whose signature is generated from the request model of ``op``."""
-    annotation: Any = Annotated[op.request, Query()] if op.method == "GET" else op.request
-    has_fields = bool(op.request.model_fields)
+    if op.request.model_fields:
+        annotation: Any = Annotated[op.request, Query()] if op.method == "GET" else op.request
 
-    def endpoint(req: Any = None):
-        return ops.run_op(op, req if req is not None else op.request())
+        def endpoint(req: Any):
+            return ops.run_op(op, req)
 
-    parameters = (
-        [inspect.Parameter("req", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=annotation)]
-        if has_fields
-        else []
-    )
-    endpoint.__signature__ = inspect.Signature(parameters)  # type: ignore[attr-defined]
+        parameter = inspect.Parameter("req", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=annotation)
+    else:
+
+        def endpoint(req: Any):  # an operation without arguments still refuses any it is given
+            if req.query_params:
+                raise GliError("bad_request", fields=list(req.query_params.keys()))
+            return ops.run_op(op, op.request())
+
+        parameter = inspect.Parameter("req", inspect.Parameter.POSITIONAL_OR_KEYWORD, annotation=Request)
+    endpoint.__signature__ = inspect.Signature([parameter])  # type: ignore[attr-defined]
     endpoint.__name__ = op.name
     return endpoint
 

@@ -20,11 +20,23 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from gli import readops
+from gli import methodology_io, prints, readops, runner
 from gli.cli import Context
-from gli.config import Settings
+from gli.config import ConfigError, Settings
 from gli.errors import GliError
-from gli.models import LatestRequest, LatestView
+from gli.lock import Busy
+from gli.models import (
+    LatestRequest,
+    LatestView,
+    MethodologyRequest,
+    MethodologyView,
+    PillarDefinition,
+    PillarTerm,
+    RunReport,
+    RunRequest,
+    StatusRequest,
+    StatusView,
+)
 from gli.store import open_reader
 
 logger = logging.getLogger("gli.operations")
@@ -131,6 +143,75 @@ def _latest(ops: Ops, req: LatestRequest) -> LatestView:
         return readops.latest(conn, kind=req.kind)
 
 
+def _status(ops: Ops, req: StatusRequest) -> StatusView:
+    with ops.reader() as conn:
+        params = readops._params_for(conn, ops.settings.methodology_path)
+        return readops.status(conn, params, now=ops.ctx.now())
+
+
+def _methodology_in_force(conn: Any, path: Any) -> tuple[dict[str, Any], str, str]:
+    """``(parameters, sha256, source)`` the way ``readops._params_for`` resolves them, keeping the hash."""
+    row = conn.execute("SELECT methodology_hash FROM print ORDER BY print_id DESC LIMIT 1").fetchone()
+    if row is None:
+        row = conn.execute("SELECT sha256 FROM methodology ORDER BY stored_at DESC, rowid DESC LIMIT 1").fetchone()
+    if row is not None:
+        return prints.load_params(conn, row[0]), row[0], "store"
+    params, sha, _body = methodology_io.load_methodology(path)
+    return params, sha, "file"
+
+
+def _numbers(values: Any) -> list[float]:
+    return [float(v) for v in values]
+
+
+def _methodology(ops: Ops, req: MethodologyRequest) -> MethodologyView:
+    with ops.reader() as conn:
+        params, sha, source = _methodology_in_force(conn, ops.settings.methodology_path)
+    weights = params["weights"]
+    variants = {
+        name: _numbers(value)
+        for name, value in weights.get("variants", {}).items()
+        if isinstance(value, list)  # the section also holds a prose ``rule`` entry
+    }
+    pillars = [
+        PillarDefinition(
+            id=pid,
+            terms=[PillarTerm(aggregate=t["aggregate"], weight=float(t["weight"])) for t in params["pillars"][pid]["terms"]],
+        )
+        for pid in params["pillars"]["order"]
+    ]
+    return MethodologyView(
+        version=str(params["meta"]["version"]),
+        sha256=sha,
+        source=source,  # type: ignore[arg-type]
+        weights_base=_numbers(weights["base"]),
+        weight_variants=variants,
+        band_edges=_numbers(params["bands"]["edges"]),
+        band_names=[str(n) for n in params["bands"]["names"]],
+        window_months=int(params["normalisation"]["window"]),
+        clip=float(params["normalisation"]["clip"]),
+        pillars=pillars,
+        inputs=list(params["inputs"]),
+        headline=str(params["headline"]["score"]),
+        params=params if req.include_params else None,
+    )
+
+
+def _run(ops: Ops, req: RunRequest) -> RunReport:
+    try:
+        report = runner.run_once(ops.settings, ctx=ops.ctx, force=req.force, fetch=req.fetch)
+    except Busy:
+        raise GliError("busy") from None
+    except ConfigError:
+        raise GliError("fault") from None
+    if ops.after_run is not None:
+        try:
+            ops.after_run(report)
+        except Exception as exc:  # a notification problem never fails a run that finished
+            logger.error("after_run hook failed (%s)", type(exc).__name__)
+    return report
+
+
 # ---------------------------------------------------------------------------
 # the registry, in the order of the report's interface table
 # ---------------------------------------------------------------------------
@@ -147,6 +228,40 @@ OPERATIONS: tuple[Operation, ...] = (
             "The newest print of each kind (nowcast, flash, preliminary, final), or of one kind, "
             "with the regime derived from the stored official prints."
         ),
+    ),
+    Operation(
+        name="status",
+        request=StatusRequest,
+        response=StatusView,
+        handler=_status,
+        method="GET",
+        path="/v1/freshness",
+        description=(
+            "Freshness of every consumed series, the last run, the live marker and the prints "
+            "the planner would store now."
+        ),
+    ),
+    Operation(
+        name="methodology",
+        request=MethodologyRequest,
+        response=MethodologyView,
+        handler=_methodology,
+        method="GET",
+        path="/v1/methodology",
+        description=(
+            "The methodology in force: version, SHA-256, weights and variants, band edges and "
+            "names, pillar definitions; the full parameters on request."
+        ),
+    ),
+    Operation(
+        name="run",
+        request=RunRequest,
+        response=RunReport,
+        handler=_run,
+        method="POST",
+        path="/v1/runs",
+        description="Fetch the sources and store the prints now due (privileged: needs the bearer token).",
+        privileged=True,
     ),
 )
 
