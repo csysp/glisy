@@ -40,6 +40,12 @@ LIVE_FROM_KEY = "live_from_period"
 CONFIRM_MONTHS = 2
 NO_PRINT_TEXT = "no print yet"
 
+PILLAR_NAMES = {
+    "x1": "central bank liquidity (US net liquidity and foreign central bank assets)",
+    "x2": "broad money",
+    "x3": "synthetic dollar index, inverted",
+}
+
 REGIME_RULE = (
     "The regime is derived on read from stored official prints (preliminary or final, one per month, "
     "the final preferred). It changes only when two consecutive official months fall in the new band, "
@@ -50,6 +56,22 @@ REGIME_RULE = (
 # ---------------------------------------------------------------------------
 # views
 # ---------------------------------------------------------------------------
+
+
+class PillarView(BaseModel):
+    """One pillar of a print: its signal ``x``, normalised ``z``, sub-score and share of the composite.
+
+    ``contribution`` is the weight times ``z``, so the contributions of the three pillars add up to the
+    composite in z space (DECISIONS K146). A value that is missing from the stored print is ``None``.
+    """
+
+    id: str
+    name: str
+    x: float | None = None
+    z: float | None = None
+    sub: float | None = None
+    weight: float | None = None
+    contribution: float | None = None
 
 
 class PrintView(BaseModel):
@@ -79,6 +101,7 @@ class PrintView(BaseModel):
     late: bool = False
     created_at: str
     backtest_note: str | None = None
+    pillars: list[PillarView] = Field(default_factory=list)
     disclaimer: str = disclaimer.STANDING_LINE
 
 
@@ -153,6 +176,59 @@ def _names(doc: Mapping[str, Any], key: str) -> list[str]:
     return [str(v) for v in value] if isinstance(value, list) else []
 
 
+_METHODOLOGY_WEIGHTS: dict[str, tuple[list[str], list[float]]] = {}
+
+
+def methodology_weights(conn: sqlite3.Connection, methodology_hash: str) -> tuple[list[str], list[float]] | None:
+    """``(pillar order, base weights)`` of a stored methodology, cached by hash (the hash fixes the content).
+
+    ``None`` when the methodology cannot be read; a caller shows the pillars without weights then.
+    """
+    cached = _METHODOLOGY_WEIGHTS.get(methodology_hash)
+    if cached is not None:
+        return cached
+    try:
+        params = prints.load_params(conn, methodology_hash)
+        order = [str(p) for p in params["pillars"]["order"]]
+        weights = [float(w) for w in params["weights"]["base"]]
+    except Exception:  # noqa: BLE001 - any unreadable methodology means pillars without weights
+        return None
+    _METHODOLOGY_WEIGHTS[methodology_hash] = (order, weights)
+    return order, weights
+
+
+def _number(values: Any, index: int) -> float | None:
+    """``values[index]`` as a float, or ``None`` when the stored list is missing, short or not numeric."""
+    if not isinstance(values, list) or index >= len(values):
+        return None
+    value = values[index]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _pillars(conn: sqlite3.Connection, row: Mapping[str, Any], doc: Mapping[str, Any]) -> list[PillarView]:
+    """The pillars of a print: x, z and sub from its stored result, weights from its stored methodology."""
+    known = methodology_weights(conn, row["methodology_hash"])
+    order, weights = known if known is not None else (list(PILLAR_NAMES), [])
+    out: list[PillarView] = []
+    for index, pillar in enumerate(order):
+        z = _number(doc.get("z"), index)
+        weight = weights[index] if index < len(weights) else None
+        out.append(
+            PillarView(
+                id=pillar,
+                name=PILLAR_NAMES.get(pillar, pillar),
+                x=_number(doc.get("x"), index),
+                z=z,
+                sub=_number(doc.get("sub"), index),
+                weight=weight,
+                contribution=None if z is None or weight is None else weight * z,
+            )
+        )
+    return out
+
+
 def _view(conn: sqlite3.Connection, row: Mapping[str, Any]) -> PrintView:
     doc = _result(row)
     version = conn.execute("SELECT version FROM methodology WHERE sha256 = ?", (row["methodology_hash"],)).fetchone()
@@ -182,6 +258,7 @@ def _view(conn: sqlite3.Connection, row: Mapping[str, Any]) -> PrintView:
         late=bool(doc.get("late", False)),
         created_at=row["created_at"],
         backtest_note=disclaimer.BACKFILL_NOTE if row["origin"] == "backfill" else None,
+        pillars=_pillars(conn, row, doc),
     )
 
 
@@ -505,8 +582,10 @@ def status_main(args, ctx) -> int:
 
 
 __all__ = [
+    "PILLAR_NAMES",
     "DueView",
     "LatestView",
+    "PillarView",
     "PrintView",
     "RegimeView",
     "RunStatus",
@@ -515,6 +594,7 @@ __all__ = [
     "latest",
     "latest_arguments",
     "latest_main",
+    "methodology_weights",
     "regime",
     "regime_of",
     "status",

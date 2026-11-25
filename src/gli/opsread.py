@@ -16,6 +16,8 @@ one print with its pillars, series digests, input ages and carry detail.
 
 from __future__ import annotations
 
+import json
+import sqlite3
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
@@ -23,9 +25,12 @@ from gli import readops
 from gli.core import stages
 from gli.errors import GliError
 from gli.models import (
+    ComponentsRequest,
+    ComponentsView,
     HistoryPoint,
     HistoryRequest,
     HistoryView,
+    SeriesDigestView,
 )
 from gli.store import reader
 
@@ -33,6 +38,8 @@ if TYPE_CHECKING:  # operations imports this module for its handlers
     from gli.operations import Ops
 
 OFFICIAL = "official"
+# Preference among the kinds of one reference month when ``components`` is given a period and no kind.
+KIND_PREFERENCE = ("final", "preliminary", "flash", "nowcast")
 
 
 def _rank(row: Mapping[str, Any]) -> tuple[int, int, int, int]:
@@ -111,4 +118,89 @@ def history(ops: Ops, req: HistoryRequest) -> HistoryView:
     )
 
 
-__all__ = ["history"]
+# ---------------------------------------------------------------------------
+# components
+# ---------------------------------------------------------------------------
+
+
+def _newest(conn: sqlite3.Connection, kinds: tuple[str, ...], period: str | None) -> dict[str, Any] | None:
+    """The preferred row among ``kinds`` (optionally of one period): newest month, then live, then revision."""
+    where = [f"kind IN ({', '.join('?' for _ in kinds)})"]
+    params: list[Any] = list(kinds)
+    if period is not None:
+        where.append("ref_period = ?")
+        params.append(period)
+    rows = reader._dicts(
+        conn.execute(
+            "SELECT * FROM print WHERE " + " AND ".join(where) + " ORDER BY ref_period DESC, "
+            "CASE kind WHEN 'final' THEN 1 ELSE 0 END DESC, "
+            "CASE origin WHEN 'live' THEN 1 ELSE 0 END DESC, revision DESC, print_id DESC LIMIT 1",
+            params,
+        )
+    )
+    return rows[0] if rows else None
+
+
+def _select(conn: sqlite3.Connection, req: ComponentsRequest) -> dict[str, Any] | None:
+    if req.kind is not None:
+        return _newest(conn, (req.kind,), req.period)
+    if req.period is None:
+        return _newest(conn, readops.OFFICIAL_KINDS, None)
+    for kind in KIND_PREFERENCE:
+        row = _newest(conn, (kind,), req.period)
+        if row is not None:
+            return row
+    return None
+
+
+def _keys(text: Any) -> list[str]:
+    try:
+        value = json.loads(text)
+    except (TypeError, ValueError):
+        return []
+    return [str(v) for v in value] if isinstance(value, list) else []
+
+
+def _digest(row: Mapping[str, Any]) -> SeriesDigestView:
+    return SeriesDigestView(
+        series_id=row["series_id"],
+        n_rows=int(row["n_rows"]),
+        first_obs=row["first_obs"],
+        last_obs=row["last_obs"],
+        max_known_at=row["max_known_at"],
+        series_digest=row["series_digest"],
+        source_keys=_keys(row["source_keys"]),
+    )
+
+
+def _ages(doc: Mapping[str, Any]) -> dict[str, int | None]:
+    value = doc.get("ages")
+    if not isinstance(value, dict):
+        return {}
+    return {str(k): (None if v is None or isinstance(v, bool) else int(v)) for k, v in value.items()}
+
+
+def components(ops: Ops, req: ComponentsRequest) -> ComponentsView:
+    """One print with its pillars, series digests, input ages, carry detail and base weights (D-06)."""
+    with ops.reader() as conn:
+        row = _select(conn, req)
+        if row is None:
+            raise GliError("no_print_yet")
+        view = readops._view(conn, row)
+        digests = [_digest(item) for item in reader.print_series_rows(conn, int(row["print_id"]))]
+        known = readops.methodology_weights(conn, row["methodology_hash"])
+    doc = readops._result(row)
+    carry = doc.get("carry_detail")
+    yardstick = doc.get("yardstick_month")
+    return ComponentsView(
+        print=view,
+        weights_base=[] if known is None else known[1],
+        yardstick_month=None if yardstick is None else str(yardstick),
+        ages=_ages(doc),
+        carry_detail=carry if isinstance(carry, dict) else {},
+        fresh_units=doc.get("fresh_units"),
+        series=digests,
+    )
+
+
+__all__ = ["components", "history"]

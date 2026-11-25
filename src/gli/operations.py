@@ -26,6 +26,8 @@ from gli.config import ConfigError, Settings
 from gli.errors import GliError
 from gli.lock import Busy
 from gli.models import (
+    ComponentsRequest,
+    ComponentsView,
     HistoryRequest,
     HistoryView,
     LatestRequest,
@@ -241,6 +243,18 @@ OPERATIONS: tuple[Operation, ...] = (
         description=(
             "One official point per reference month, oldest first (final over preliminary, live over "
             "backfill); asof keeps only prints whose asof_date is on or before it (point in time)."
+        ),
+    ),
+    Operation(
+        name="components",
+        request=ComponentsRequest,
+        response=ComponentsView,
+        handler=opsread.components,
+        method="GET",
+        path="/v1/components",
+        description=(
+            "One print with its pillar sub-scores and z-space contributions, series digests, input "
+            "ages, carry detail and base weights."
         ),
     ),
     Operation(

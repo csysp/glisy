@@ -13,7 +13,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from gli import disclaimer
-from gli.readops import LatestView, StatusView
+from gli.readops import LatestView, PillarView, PrintView, StatusView
 from gli.runner import RunReport
 
 PERIOD_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
@@ -94,6 +94,34 @@ class HistoryView(BaseModel):
     disclaimer: str = disclaimer.STANDING_LINE
 
 
+class ComponentsRequest(Request):
+    period: str | None = Field(
+        default=None, pattern=PERIOD_PATTERN, description="reference month, YYYY-MM; default the newest official print"
+    )
+    kind: KIND | None = Field(default=None, description="show this kind of print")
+
+
+class SeriesDigestView(BaseModel):
+    series_id: str
+    n_rows: int
+    first_obs: str | None = None
+    last_obs: str | None = None
+    max_known_at: str | None = None
+    series_digest: str
+    source_keys: list[str] = Field(default_factory=list)
+
+
+class ComponentsView(BaseModel):
+    print: PrintView
+    weights_base: list[float] = Field(default_factory=list)
+    yardstick_month: str | None = None
+    ages: dict[str, int | None] = Field(default_factory=dict)
+    carry_detail: dict[str, Any] = Field(default_factory=dict)
+    fresh_units: Any = None
+    series: list[SeriesDigestView] = Field(default_factory=list)
+    disclaimer: str = disclaimer.STANDING_LINE
+
+
 class PillarTerm(BaseModel):
     aggregate: str
     weight: float
@@ -133,6 +161,8 @@ __all__ = [
     "HISTORY_RULE",
     "KIND",
     "PERIOD_PATTERN",
+    "ComponentsRequest",
+    "ComponentsView",
     "HistoryPoint",
     "HistoryRequest",
     "HistoryView",
@@ -142,9 +172,12 @@ __all__ = [
     "MethodologyView",
     "PillarDefinition",
     "PillarTerm",
+    "PillarView",
+    "PrintView",
     "Request",
     "RunReport",
     "RunRequest",
+    "SeriesDigestView",
     "StatusRequest",
     "StatusView",
 ]
