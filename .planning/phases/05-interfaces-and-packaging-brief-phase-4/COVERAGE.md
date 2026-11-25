@@ -1,0 +1,1 @@
+No external API integration: this phase exposes the service's own REST and MCP interfaces and sends one generic JSON webhook to a receiver the owner supplies, while the mcp SDK is a library and no third-party API service is integrated.

@@ -223,7 +223,40 @@ Plans:
   3. One embedded HTML chart page shows the history and freshness table from `/v1/history`, a stored SVG exists for every official print, and one outbound webhook delivers the Monday update and failure alerts.
   4. `gli serve` runs the in-process scheduler, and `gli run` works from host cron or an OpenClaw automation. A failed run sends a failure notice, and a dead-man alert fires when no run has succeeded for several days, shown by a test in which runs stop.
   5. Dependencies are locked, the base image is pinned by digest, and system SQLite at least 3.51.3 is asserted at image build and at startup and confirmed by running inside the real image. The image builds for x86-64 and ARM64, and the service binds to localhost.
-**Plans**: TBD
+**Plans**: 16 plans in 8 waves
+
+Plans:
+**Wave 1**
+- [ ] 05-01-PLAN.md — Scaffold: fastapi, uvicorn, mcp pinned and locked (exactly 13 packages), guard amendments, DECISIONS K140 to K155 with the Phase 5 lint, svc_worlds and svc_surfaces helpers (wave 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 05-02-PLAN.md — Tracer: one operations layer projected onto REST and MCP Streamable HTTP; latest, status, methodology; error taxonomy; schema parity (wave 2)
+- [ ] 05-03-PLAN.md — Deterministic string-built SVG renderer with golden files; fixture guard scoped for svg renders (wave 2)
+- [ ] 05-04-PLAN.md — Phase 5 settings (token, webhook, hosts, tick, dead-man days) and the webhook sender proven against a fake receiver (wave 2)
+- [ ] 05-05-PLAN.md — In-process asyncio scheduler: read-side decision, hot-loop guard, no second lock, fake-clock tests (wave 2)
+- [ ] 05-06-PLAN.md — Dockerfile pinned by digest, compose loopback publish, G4 build-and-check script, static image and wheel-matrix tests (wave 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 05-07-PLAN.md — history (point-in-time asof) and components operations; pillars on every print view (wave 3)
+- [ ] 05-08-PLAN.md — Chart SVG stored with live official prints; gli verify re-renders and flags tampering (wave 3)
+- [ ] 05-09-PLAN.md — Bearer token on POST /v1/runs and gli_run, Host allow-list, body caps, leak-free bounds errors (wave 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 05-10-PLAN.md — explain (data versus revision) and recompute (what-if weights, never stored) operations (wave 4)
+- [ ] 05-11-PLAN.md — Chart page with nonce CSP and the per-print SVG route (wave 4)
+- [ ] 05-12-PLAN.md — Dead-man state on /v1/freshness and notifications from gli run, proven with a fake clock in which runs stop (wave 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 05-13-PLAN.md — CLI verbs history, components, explain, recompute, methodology; exit codes; eight-operation three-surface contract test (wave 5)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 05-14-PLAN.md — gli serve (uvicorn, scheduler, startup checks) and gli mcp (stdio); MCP smoke on both transports and the smoke script (wave 6)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 05-15-PLAN.md — README, runbook and skill-file drafts with only real commands; G4 steps marked not run (wave 7)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 05-16-PLAN.md — Exit test first half from the command line, full gate, DECISIONS K156 onward, validation map; STOP at gate G4 (wave 8, not autonomous)
 **UI hint**: no
 **Notes**:
 - The chart page is a single server-rendered page, not a frontend app, so no UI design contract is needed.
