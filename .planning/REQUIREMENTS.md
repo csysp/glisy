@@ -11,22 +11,22 @@
 
 ### Data
 
-- [ ] **RD-1** (brief R-D1): Connectors exist for FRED, the ECB Data Portal, the BOJ API and the PBOC tables, using plain HTTP, and each has the fallback named in the design report.
-- [ ] **RD-2** (brief R-D2): Each connector asserts units and a plausibility band, retries with backoff, and fails without blocking the others.
-- [ ] **RD-3** (brief R-D3): The PBOC connector finds links from the index page, parses by row label, and has a manual-override command.
-- [ ] **RD-4** (brief R-D4): US history is backfilled from ALFRED vintages; other sources start vintages at first fetch, and every back-test output says so.
+- [x] **RD-1** (brief R-D1): Connectors exist for FRED, the ECB Data Portal, the BOJ API and the PBOC tables, using plain HTTP, and each has the fallback named in the design report.
+- [x] **RD-2** (brief R-D2): Each connector asserts units and a plausibility band, retries with backoff, and fails without blocking the others.
+- [x] **RD-3** (brief R-D3): The PBOC connector finds links from the index page, parses by row label, and has a manual-override command.
+- [x] **RD-4** (brief R-D4): US history is backfilled from ALFRED vintages; other sources start vintages at first fetch, and every back-test output says so.
 
 ### Index
 
 - [x] **RI-1** (brief R-I1): GLI v1.0 is implemented once, driven by a versioned methodology file stored with its hash.
 - [x] **RI-2** (brief R-I2): Golden input and output files pin the formula, in a language-neutral format (CSV or JSON).
-- [ ] **RI-3** (brief R-I3): Nowcast rules follow the report: stale inputs carry their last growth rate, the yardstick is frozen at the last official month, and the share of weight on fresh data is reported.
-- [ ] **RI-4** (brief R-I4): A print is flagged degraded when an input is carried or stale, and names which.
+- [x] **RI-3** (brief R-I3): Nowcast rules follow the report: stale inputs carry their last growth rate, the yardstick is frozen at the last official month, and the share of weight on fresh data is reported.
+- [x] **RI-4** (brief R-I4): A print is flagged degraded when an input is carried or stale, and names which.
 
 ### Store
 
-- [ ] **RS-1** (brief R-S1): The schema follows the report; `gli verify` recomputes every stored print and fails loudly on any mismatch.
-- [ ] **RS-2** (brief R-S2): `gli run` is idempotent, holds a single-run lock, and catches up on boot.
+- [x] **RS-1** (brief R-S1): The schema follows the report; `gli verify` recomputes every stored print and fails loudly on any mismatch.
+- [x] **RS-2** (brief R-S2): `gli run` is idempotent, holds a single-run lock, and catches up on boot.
 
 ### Interfaces
 
@@ -38,12 +38,12 @@
 
 - [ ] **RO-1** (brief R-O1): An in-process scheduler runs the service, and `gli run` can be triggered by host cron or an OpenClaw automation.
 - [ ] **RO-2** (brief R-O2): A failure notice is sent on a failed run, and a dead-man alert fires when no run succeeds for several days.
-- [ ] **RO-3** (brief R-O3): Secrets come from environment or a mounted file; nothing secret is in the repo, the image, logs or `.planning/`.
+- [x] **RO-3** (brief R-O3): Secrets come from environment or a mounted file; nothing secret is in the repo, the image, logs or `.planning/`.
 - [ ] **RO-4** (brief R-O4): Dependencies are locked, the base image is pinned by digest, and system SQLite is at least 3.51.3.
 
 ### Quality
 
-- [ ] **RQ-1** (brief R-Q1): Tests run offline from recorded HTTP fixtures; a separate, opt-in canary hits live sources.
+- [x] **RQ-1** (brief R-Q1): Tests run offline from recorded HTTP fixtures; a separate, opt-in canary hits live sources.
 - [ ] **RQ-2** (brief R-Q2): A README and a runbook contain only commands that exist in the code.
 
 ## v2 Requirements
@@ -78,24 +78,24 @@ Filled in by roadmap creation (2026-11-16). Each requirement maps to exactly one
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| RD-1 | Phase 4 | Pending |
-| RD-2 | Phase 4 | Pending |
-| RD-3 | Phase 4 | Pending |
-| RD-4 | Phase 4 | Pending |
+| RD-1 | Phase 4 | Complete |
+| RD-2 | Phase 4 | Complete |
+| RD-3 | Phase 4 | Complete |
+| RD-4 | Phase 4 | Complete |
 | RI-1 | Phase 2 | Complete |
 | RI-2 | Phase 2 | Complete |
-| RI-3 | Phase 4 | Pending |
-| RI-4 | Phase 4 | Pending |
-| RS-1 | Phase 4 | Pending |
-| RS-2 | Phase 4 | Pending |
+| RI-3 | Phase 4 | Complete |
+| RI-4 | Phase 4 | Complete |
+| RS-1 | Phase 4 | Complete |
+| RS-2 | Phase 4 | Complete |
 | RA-1 | Phase 5 | Pending |
 | RA-2 | Phase 5 | Pending |
 | RA-3 | Phase 5 | Pending |
 | RO-1 | Phase 5 | Pending |
 | RO-2 | Phase 5 | Pending |
-| RO-3 | Phase 4 | Pending |
+| RO-3 | Phase 4 | Complete |
 | RO-4 | Phase 5 | Pending |
-| RQ-1 | Phase 4 | Pending |
+| RQ-1 | Phase 4 | Complete |
 | RQ-2 | Phase 6 | Pending |
 
 **Coverage:**

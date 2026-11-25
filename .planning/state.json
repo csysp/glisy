@@ -21,7 +21,7 @@
     {
       "number": "4",
       "name": "Core service (brief phase 3)",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "5",
@@ -36,8 +36,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 4 of 6 · executing"
+    "label": "Advance to the next step (plan phase 5)",
+    "reason": "Phase 5 of 6 — needs a plan"
   },
-  "updated_at": "2026-11-24T15:30:00.464Z"
+  "updated_at": "2026-11-25T02:14:02.692Z"
 }

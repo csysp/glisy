@@ -17,7 +17,7 @@ Requirement mapping follows the phase where each requirement is delivered and ve
 - [x] **Phase 1: Source smoke tests (brief phase 0)** - Exercise every source in the report's series table from the build container, close the report's unverified list, and record fixtures (gate G1) (completed 2026-11-17)
 - [x] **Phase 2: Notebook prototype (brief phase 1)** - Run GLI v1.0 on real history from 2014, measure how it behaves, and freeze the methodology file and golden files (gate G2) (completed 2026-11-18)
 - [x] **Phase 3: Validation (brief phase 2)** - Run the pre-registered protocol on the frozen formula, publish every lag and every null, and fix the disclaimer wording (gate G3) (completed 2026-11-24)
-- [ ] **Phase 4: Core service (brief phase 3)** - Connectors, append-only store, `gli run`, ALFRED backfill, `gli verify` and the CLI, proven by goldens and replay (no gate)
+- [x] **Phase 4: Core service (brief phase 3)** - Connectors, append-only store, `gli run`, ALFRED backfill, `gli verify` and the CLI, proven by goldens and replay (no gate) (completed 2026-11-25)
 - [ ] **Phase 5: Interfaces and packaging (brief phase 4)** - REST, MCP on both transports, chart page, webhook, scheduler, alerts and a pinned multi-arch image (gate G4 before deployment)
 - [ ] **Phase 6: Parallel run (brief phase 5)** - Publish all four statuses for three months beside the legacy agent with a weekly canary and finalised docs (gate G5 before retiring the legacy agent)
 
@@ -171,25 +171,25 @@ Plans:
   3. `gli run` is idempotent (a second run with unchanged inputs adds no observations and no print), holds a single-run lock (a concurrent run does not proceed), and catches up on boot after missed runs. `gli verify` recomputes every stored print and fails loudly, with a non-zero exit naming the print, on any mismatch, including a deliberately corrupted one.
   4. Nowcast prints follow the report's rules: a stale input carries its last growth rate, the yardstick is frozen at the last official month, and the share of weight on fresh data is reported. A print is flagged degraded when an input is carried or stale, and names which input.
   5. US history is backfilled from ALFRED vintages, other sources start vintages at first fetch, and every back-test output says so.
-**Plans**: 16 plans in 6 waves
+**Plans**: 16/16 plans complete in 6 waves
 
 Plans:
 **Wave 1**
-- [ ] 04-01-PLAN.md — Scaffold: gli package (uv_build, console script), D-05 runtime dependencies and lock, CLI dispatcher, offline test infrastructure, six frozen guard amendments (wave 1)
+- [x] 04-01-PLAN.md — Scaffold: gli package (uv_build, console script), D-05 runtime dependencies and lock, CLI dispatcher, offline test infrastructure, six frozen guard amendments (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 04-02-PLAN.md — DECISIONS rows K113 to K121, Phase 3 lint scoped, Phase 4 lint, service-tree guards (wave 2)
-- [ ] 04-03-PLAN.md — Formula ported once into src/gli/core with the availability switch; goldens, cases, oracle agreement, import boundary (wave 2)
-- [ ] 04-04-PLAN.md — Append-only SQLite store: schema, guard triggers, snapshot query, integrity checks (wave 2)
-- [ ] 04-05-PLAN.md — Polite redacting httpx2 client, Secret and settings, single-run lock, fixture transport and fake clock (wave 2)
-- [ ] 04-06-PLAN.md — Connector contract, series catalog with data-derived bands, three-part plausibility, ported parsers (wave 2)
+- [x] 04-02-PLAN.md — DECISIONS rows K113 to K121, Phase 3 lint scoped, Phase 4 lint, service-tree guards (wave 2)
+- [x] 04-03-PLAN.md — Formula ported once into src/gli/core with the availability switch; goldens, cases, oracle agreement, import boundary (wave 2)
+- [x] 04-04-PLAN.md — Append-only SQLite store: schema, guard triggers, snapshot query, integrity checks (wave 2)
+- [x] 04-05-PLAN.md — Polite redacting httpx2 client, Secret and settings, single-run lock, fixture transport and fake clock (wave 2)
+- [x] 04-06-PLAN.md — Connector contract, series catalog with data-derived bands, three-part plausibility, ported parsers (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 04-07-PLAN.md — FRED and ALFRED connector (v1, realtime range, v2 fallback, keyless route, mirror) and labelled synthetic fixtures (wave 3)
-- [ ] 04-08-PLAN.md — ECB, BOJ, NY Fed and BIS connectors proven equal to the golden inputs (wave 3)
-- [ ] 04-09-PLAN.md — PBOC connector: links from the index page, parse by row label, missing never zero (wave 3)
-- [ ] 04-10-PLAN.md — Fallback connectors: DBnomics, Treasury, Board H.6 and H.10 packages (wave 3)
-- [ ] 04-11-PLAN.md — Ingest with quarantine, prints from store snapshots with digest links, mode cases through the store (wave 3)
+- [x] 04-07-PLAN.md — FRED and ALFRED connector (v1, realtime range, v2 fallback, keyless route, mirror) and labelled synthetic fixtures (wave 3)
+- [x] 04-08-PLAN.md — ECB, BOJ, NY Fed and BIS connectors proven equal to the golden inputs (wave 3)
+- [x] 04-09-PLAN.md — PBOC connector: links from the index page, parse by row label, missing never zero (wave 3)
+- [x] 04-10-PLAN.md — Fallback connectors: DBnomics, Treasury, Board H.6 and H.10 packages (wave 3)
+- [x] 04-11-PLAN.md — Ingest with quarantine, prints from store snapshots with digest links, mode cases through the store (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 04-12-PLAN.md — Recorded history seed, gli backfill (latest and us_pit), golden files reproduced through the store (wave 4)
@@ -261,6 +261,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 (brief phases 0
 | 1. Source smoke tests (brief phase 0) | 11/10 | Complete    | 2026-11-17 |
 | 2. Notebook prototype (brief phase 1) | 17/15 | Complete    | 2026-11-18 |
 | 3. Validation (brief phase 2) | 13/12 | Complete    | 2026-11-24 |
-| 4. Core service (brief phase 3) | 0/16 | Planned | - |
+| 4. Core service (brief phase 3) | 16/16 | Complete    | 2026-11-25 |
 | 5. Interfaces and packaging (brief phase 4) | 0/TBD | Not started | - |
 | 6. Parallel run (brief phase 5) | 0/TBD | Not started | - |
