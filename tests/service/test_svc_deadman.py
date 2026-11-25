@@ -18,7 +18,7 @@ import pytest
 from svc_stores import METHODOLOGY, context, damage
 from svc_support import FakeClock
 from svc_surfaces import cli_call, cli_json, rest_call, rest_client
-from svc_worlds import combined_world, world_copy
+from svc_worlds import combined_world, empty_store, world_copy
 
 from gli.api import build_app
 from gli.config import load_settings
@@ -135,3 +135,122 @@ def test_runs_that_stop_turn_the_freshness_view_overdue_while_the_heartbeats_sto
     assert cleared["overdue"] is False
     assert cleared["days_since_success"] == 0.0
     assert freshness(db, repo_root, 6)["overdue"] is False
+
+
+# -- edge cases (D-04, DECISIONS K149) ----------------------------------------------------------
+
+
+def test_an_empty_store_is_not_overdue_and_says_no_run_yet(tmp_path, repo_root):
+    store = empty_store(tmp_path / "gli.db", repo_root)
+    view = deadman(store, repo_root, 30)
+    assert view["overdue"] is False
+    assert view["reason"] == "no run yet"
+    assert view["last_success_run_id"] is None
+    assert view["last_success_at"] is None
+    assert view["days_since_success"] is None
+
+
+def test_runs_that_never_succeeded_are_measured_from_the_first_run(tmp_path, repo_root):
+    store = empty_store(tmp_path / "gli.db", repo_root)
+    insert_runs(
+        store,
+        [
+            ("run", "2026-12-01T12:00:00Z", "failed"),
+            ("run", "2026-12-03T12:00:00Z", "failed"),
+            ("run", "2026-12-05T12:00:00Z", None),  # unfinished
+        ],
+    )
+    soon = deadman(store, repo_root, -5)  # 2026-12-04: three days after the first run
+    assert soon["overdue"] is False
+    assert soon["reason"] == "no successful run yet"
+    assert soon["days_since_success"] == 3.0
+    assert soon["last_success_at"] is None
+    later = deadman(store, repo_root, 0)  # 2026-12-09: eight days after the first run
+    assert later["overdue"] is True
+    assert later["days_since_success"] == 8.0
+    assert later["reason"] == "no successful run yet"
+
+
+def test_a_partial_run_counts_as_alive(tmp_path, repo_root):
+    store = empty_store(tmp_path / "gli.db", repo_root)
+    insert_runs(store, [("run", "2026-12-08T12:00:00Z", "partial")])
+    view = deadman(store, repo_root, 0)
+    assert view["overdue"] is False
+    assert view["days_since_success"] == 1.0
+    assert view["last_success_at"] == "2026-12-08T12:00:00Z"
+    assert view["reason"] is None
+
+
+def test_backfill_and_override_runs_do_not_count_as_alive(tmp_path, repo_root):
+    store = empty_store(tmp_path / "gli.db", repo_root)
+    insert_runs(
+        store,
+        [
+            ("run", "2026-11-20T12:00:00Z", "ok"),
+            ("backfill", "2026-12-08T12:00:00Z", "ok"),
+            ("override", "2026-12-08T13:00:00Z", "ok"),
+        ],
+    )
+    view = deadman(store, repo_root, 0)
+    assert view["last_success_at"] == "2026-11-20T12:00:00Z"
+    assert view["days_since_success"] == 19.0
+    assert view["overdue"] is True
+
+
+def test_an_alive_run_older_than_a_failed_newer_one_still_counts(tmp_path, repo_root):
+    store = empty_store(tmp_path / "gli.db", repo_root)
+    insert_runs(store, [("run", "2026-12-07T12:00:00Z", "ok"), ("run", "2026-12-08T12:00:00Z", "failed")])
+    view = deadman(store, repo_root, 0)
+    assert view["last_success_at"] == "2026-12-07T12:00:00Z"
+    assert view["overdue"] is False
+
+
+def test_the_world_store_reads_its_newest_run_trigger_ok_run(db, repo_root):
+    view = deadman(db, repo_root, 0)  # world runs: 2026-11-24T15:00Z and 2026-12-08T14:00Z, both ok
+    assert view["last_success_at"] == "2026-12-08T14:00:00Z"
+    assert view["days_since_success"] == 0.92
+    assert view["overdue"] is False
+    assert "K149" in view["rule"]
+
+
+# -- the configurable threshold (GLI_DEADMAN_DAYS) ------------------------------------------------
+
+
+def test_gli_deadman_days_moves_the_threshold(tmp_path, repo_root):
+    store = empty_store(tmp_path / "gli.db", repo_root)
+    insert_runs(store, [("run", "2026-12-03T12:00:00Z", "ok")])  # 2026-12-09T12:00 is day 6
+    env = {"GLI_DEADMAN_DAYS": "7"}
+    inside = deadman(store, repo_root, 0, env)
+    assert inside["overdue"] is False and inside["threshold_days"] == 7.0
+    assert deadman(store, repo_root, 2, env)["overdue"] is True  # day 8
+    assert deadman(store, repo_root, 0)["overdue"] is True  # the default five days
+
+
+@pytest.mark.parametrize("value", ["0", "x", "-1", "nan"])
+def test_a_bad_gli_deadman_days_exits_one_naming_the_variable(db, repo_root, value):
+    code, out, err = cli_call(["status", "--json"], db, repo_root, clock=at(0), env={"GLI_DEADMAN_DAYS": value})
+    assert code == 1
+    assert out == ""
+    assert "GLI_DEADMAN_DAYS" in err
+
+
+# -- the text form ---------------------------------------------------------------------------------
+
+
+def test_the_text_form_shows_the_deadman_line_and_the_standing_line(db, repo_root):
+    from gli import disclaimer
+
+    code, out, err = cli_call(["status"], db, repo_root, clock=at(0))
+    assert code == 0, err
+    assert "dead-man: ok, last successful run 2026-12-08T14:00:00Z (0.92 days ago" in out
+    assert out.rstrip().endswith(disclaimer.STANDING_LINE)
+    code, out, err = cli_call(["status"], db, repo_root, clock=at(20))
+    assert code == 0, err
+    assert "dead-man: OVERDUE, last successful run 2026-12-08T14:00:00Z" in out
+
+
+def test_the_text_form_names_the_no_run_reason(tmp_path, repo_root):
+    store = empty_store(tmp_path / "gli.db", repo_root)
+    code, out, err = cli_call(["status"], store, repo_root, clock=at(0))
+    assert code == 0, err
+    assert "dead-man: ok, no run yet" in out
