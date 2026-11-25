@@ -343,3 +343,249 @@ def test_parsers_see_planted_defects():
     assert not IMAGE_REF.fullmatch(stages(pairs)[1][0][1].split()[0])
     lines = ["services:", "  x:", "    ports:", '      - "0.0.0.0:80:80"', "    other: 1"]
     assert compose_blocks(lines, "ports") == [['      - "0.0.0.0:80:80"']]
+
+
+# =====================================================================================
+# Task 2: the G4 script and the uv.lock wheel matrix for both architectures
+# =====================================================================================
+
+ARCHES = ("x86_64", "aarch64")
+LOCK_PYTHON = "3.14"
+REQUIRED_IN_CLOSURE = {
+    "fastapi", "uvicorn", "mcp", "pandas", "numpy", "pydantic", "httpx2", "tzdata",
+}
+FORBIDDEN_IN_CLOSURE = {
+    "scipy", "statsmodels", "matplotlib", "pytest", "ipykernel", "httpx", "nbclient", "pywin32",
+}
+SCRIPT = ROOT / "scripts" / "build-and-check.sh"
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _marker_applies(marker: str | None) -> bool:
+    """True when a lock edge applies on Linux with the image's Python, on either architecture."""
+    if not marker:
+        return True
+    from packaging.markers import Marker
+
+    for machine in ARCHES:
+        environment = {
+            "implementation_name": "cpython",
+            "implementation_version": f"{LOCK_PYTHON}.10",
+            "os_name": "posix",
+            "platform_machine": machine,
+            "platform_python_implementation": "CPython",
+            "platform_release": "",
+            "platform_system": "Linux",
+            "platform_version": "",
+            "python_full_version": f"{LOCK_PYTHON}.10",
+            "python_version": LOCK_PYTHON,
+            "sys_platform": "linux",
+            "extra": "",
+        }
+        if Marker(marker).evaluate(environment):
+            return True
+    return False
+
+
+def _packages(lock: dict) -> dict[str, dict]:
+    return {_norm(pkg["name"]): pkg for pkg in lock.get("package", [])}
+
+
+def runtime_closure(lock: dict, root: str = "gli") -> set[str]:
+    """Names reachable from the root package's runtime dependencies through the lock edges.
+
+    Dependency groups (the research group) are not walked. An edge whose marker does not apply on
+    Linux with Python 3.14 (for example ``sys_platform == 'win32'``) is skipped. An edge that names
+    extras also pulls that package's optional dependencies for those extras.
+    """
+    packages = _packages(lock)
+    seen: set[str] = set()
+    stack = [_norm(root)]
+    while stack:
+        name = stack.pop()
+        if name in seen or name not in packages:
+            continue
+        seen.add(name)
+        pkg = packages[name]
+        edges = list(pkg.get("dependencies", []))
+        for edge in list(edges):
+            for extra in edge.get("extra", []):
+                target = packages.get(_norm(edge["name"]), {})
+                edges.extend(target.get("optional-dependencies", {}).get(extra, []))
+        for edge in edges:
+            if _marker_applies(edge.get("marker")):
+                stack.append(_norm(edge["name"]))
+    return seen
+
+
+def _wheel_ok(filename: str, arch: str) -> bool:
+    from packaging.utils import parse_wheel_filename
+
+    _, _, _, tags = parse_wheel_filename(filename)
+    for tag in tags:
+        if tag.platform == "any" and tag.abi == "none" and re.fullmatch(r"py3\d*", tag.interpreter):
+            return True
+        if tag.platform.startswith("musllinux_") and tag.platform.endswith(f"_{arch}"):
+            if tag.interpreter == "cp314" and tag.abi == "cp314":
+                return True
+            match = re.fullmatch(r"cp3(\d+)", tag.interpreter)
+            if tag.abi == "abi3" and match and int(match.group(1)) <= 14:
+                return True
+    return False
+
+
+def wheel_problems(lock: dict, names) -> list[str]:
+    """Problems that would force a source build (and so a compiler) for the image on any arch."""
+    packages = _packages(lock)
+    problems: list[str] = []
+    for name in sorted(_norm(item) for item in names):
+        pkg = packages.get(name)
+        if pkg is None:
+            problems.append(f"{name}: not in the lock")
+            continue
+        source = pkg.get("source", {})
+        if "editable" in source or "virtual" in source:
+            continue
+        files = [wheel["url"].rsplit("/", 1)[-1] for wheel in pkg.get("wheels", [])]
+        if not files:
+            problems.append(f"{name}: sdist only, no wheel for the image")
+            continue
+        for arch in ARCHES:
+            if not any(_wheel_ok(file, arch) for file in files):
+                problems.append(f"{name}: no pure or musllinux cp314/abi3 wheel for {arch}")
+    return problems
+
+
+@pytest.fixture(scope="module")
+def lock() -> dict:
+    import tomllib
+
+    return tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+
+
+def test_runtime_closure_holds_the_service_and_not_the_research_group(lock):
+    closure = runtime_closure(lock)
+    assert REQUIRED_IN_CLOSURE <= closure, REQUIRED_IN_CLOSURE - closure
+    assert not (FORBIDDEN_IN_CLOSURE & closure), FORBIDDEN_IN_CLOSURE & closure
+    assert "gli" in closure
+    assert len(closure) >= 30
+
+
+def test_every_runtime_package_has_a_pure_or_musl_wheel_for_both_architectures(lock):
+    closure = runtime_closure(lock)
+    assert wheel_problems(lock, closure) == []
+
+
+def _planted_lock() -> dict:
+    base = "https://files.example/p/"
+
+    def wheel(file: str) -> dict:
+        return {"url": base + file}
+
+    return {
+        "package": [
+            {
+                "name": "gli",
+                "source": {"editable": "."},
+                "dependencies": [
+                    {"name": "pure"},
+                    {"name": "native"},
+                    {"name": "sdist-only"},
+                    {"name": "glibc-only"},
+                    {"name": "one-arch"},
+                    {"name": "winonly", "marker": "sys_platform == 'win32'"},
+                    {"name": "withextra", "extra": ["fast"]},
+                ],
+                "dev-dependencies": {"research": [{"name": "scipy"}]},
+            },
+            {"name": "pure", "wheels": [wheel("pure-1-py3-none-any.whl")]},
+            {
+                "name": "native",
+                "wheels": [
+                    wheel("native-1-cp314-cp314-musllinux_1_2_x86_64.whl"),
+                    wheel("native-1-cp314-cp314-musllinux_1_2_aarch64.whl"),
+                    wheel("native-1-cp314-cp314-manylinux_2_28_x86_64.whl"),
+                ],
+            },
+            {"name": "sdist-only", "sdist": {"url": base + "s.tar.gz"}},
+            {
+                "name": "glibc-only",
+                "wheels": [
+                    wheel("g-1-cp314-cp314-manylinux_2_28_x86_64.manylinux_2_28_aarch64.whl")
+                ],
+            },
+            {
+                "name": "one-arch",
+                "wheels": [
+                    wheel("o-1-cp311-abi3-musllinux_1_2_x86_64.whl"),
+                    wheel("o-1-cp313-cp313-musllinux_1_2_aarch64.whl"),
+                ],
+            },
+            {"name": "winonly", "wheels": [wheel("w-1-py3-none-win_amd64.whl")]},
+            {
+                "name": "withextra",
+                "wheels": [wheel("x-1-py3-none-any.whl")],
+                "optional-dependencies": {"fast": [{"name": "fast-dep"}]},
+            },
+            {"name": "fast-dep", "wheels": [wheel("f-1-py3-none-any.whl")]},
+            {"name": "scipy", "sdist": {"url": base + "scipy.tar.gz"}},
+        ]
+    }
+
+
+def test_closure_walk_skips_win32_edges_groups_and_follows_extras():
+    closure = runtime_closure(_planted_lock())
+    assert "winonly" not in closure and "scipy" not in closure
+    assert "fast-dep" in closure and "withextra" in closure
+
+
+def test_wheel_problems_flags_sdist_glibc_and_single_architecture_packages():
+    lock = _planted_lock()
+    problems = wheel_problems(lock, runtime_closure(lock))
+    assert {line.split(":")[0] for line in problems} == {"sdist-only", "glibc-only", "one-arch"}
+    assert any(line.startswith("sdist-only") and "sdist only" in line for line in problems)
+    glibc = [line for line in problems if line.startswith("glibc-only")]
+    assert len(glibc) == 2, "manylinux wheels do not satisfy either architecture"
+    one_arch = [line for line in problems if line.startswith("one-arch")]
+    assert len(one_arch) == 1 and "aarch64" in one_arch[0]
+
+
+# -- the G4 build-and-check script --------------------------------------------------
+
+
+def test_build_script_is_valid_bash_and_guarded():
+    import subprocess
+
+    assert SCRIPT.is_file()
+    subprocess.run(["bash", "-n", str(SCRIPT)], check=True)
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert "set -euo pipefail" in text
+    assert text.count("GLI_G4_APPROVED") >= 2
+    assert "docker push" not in text
+    assert "mcp_smoke.py" in text
+
+
+@pytest.mark.parametrize("value", [None, "0", ""])
+def test_build_script_refuses_before_g4_with_exit_2(value, tmp_path):
+    import os
+    import subprocess
+
+    env = {key: val for key, val in os.environ.items() if key != "GLI_G4_APPROVED"}
+    if value is not None:
+        env["GLI_G4_APPROVED"] = value
+    done = subprocess.run(
+        ["bash", str(SCRIPT)], env=env, capture_output=True, text=True, timeout=30, cwd=tmp_path
+    )
+    assert done.returncode == 2, (done.returncode, done.stdout, done.stderr)
+    assert "G4" in done.stderr
+
+
+def test_build_script_holds_no_secret_value():
+    text = SCRIPT.read_text(encoding="utf-8")
+    assert not re.search(r"(?<![A-Za-z0-9])[A-Za-z0-9]{32,}(?![A-Za-z0-9])", text)
+    for name in ("GLI_RUN_TOKEN", "GLI_FRED_API_KEY", "GLI_WEBHOOK_URL", "GLI_WEBHOOK_SECRET"):
+        assert not re.search(rf"\b{name}(_FILE)?=", text), name
+    assert "GLI_ALLOW_OLD_SQLITE" not in text
