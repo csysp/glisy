@@ -6,6 +6,7 @@ nowcast and the live preliminary 2026-10). Everything runs offline through Starl
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 from pathlib import Path
@@ -13,13 +14,13 @@ from pathlib import Path
 import pytest
 from svc_stores import METHODOLOGY, context
 from svc_support import FakeClock
-from svc_surfaces import rest_client
+from svc_surfaces import rest_call, rest_client
 from svc_worlds import combined_world, world_copy
 
-from gli import disclaimer
+from gli import disclaimer, prints, svg
 from gli.api import build_app
 from gli.config import load_settings
-from gli.operations import Ops
+from gli.operations import OPERATIONS, Operation, Ops
 from gli.store import open_reader
 
 HOSTS = ("127.0.0.1:*",)
@@ -150,3 +151,130 @@ def test_an_operation_failure_renders_a_not_available_section_and_keeps_the_stan
     assert "<svg" not in text
     header_nonce, script_nonces, style_nonces = nonces(response)
     assert script_nonces == [header_nonce] and style_nonces == [header_nonce]
+
+
+# -- the per-print SVG route ---------------------------------------------------------------------
+
+
+def result_chart(db, print_id) -> str:
+    row = next(r for r in stored_prints(db) if r["print_id"] == print_id)
+    return json.loads(row["result_json"])["chart_svg"]
+
+
+def test_a_live_preliminary_serves_its_stored_chart_byte_for_byte(db, repo_root):
+    pid = print_id_of(db, kind="preliminary", origin="live")
+    response = get(db, repo_root, f"/v1/prints/{pid}/chart.svg")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/svg+xml"
+    assert response.headers["x-gli-chart-source"] == "stored"
+    assert response.content == result_chart(db, pid).encode("utf-8")
+    assert response.headers["content-security-policy"] == "default-src 'none'; style-src 'unsafe-inline'"
+    assert response.headers["x-content-type-options"] == "nosniff"
+
+
+def test_a_backfill_final_is_rendered_on_demand_by_the_same_function(db, repo_root):
+    pid = print_id_of(db, kind="final", origin="backfill")
+    response = get(db, repo_root, f"/v1/prints/{pid}/chart.svg")
+    assert response.status_code == 200
+    assert response.headers["x-gli-chart-source"] == "rendered"
+    row = next(r for r in stored_prints(db) if r["print_id"] == pid)
+    conn = open_reader(db)
+    try:
+        bands = prints.load_params(conn, row["methodology_hash"])["bands"]
+        expected = svg.chart_for_stored_print(
+            conn,
+            row,
+            edges=list(bands["edges"]),
+            names=list(bands["names"]),
+            standing_line=disclaimer.STANDING_LINE,
+        )
+    finally:
+        conn.close()
+    assert response.text == expected
+    assert response.text.startswith("<svg ")
+
+
+@pytest.mark.parametrize("kind", ["flash", "nowcast"])
+def test_flash_and_nowcast_prints_have_no_chart(db, repo_root, kind):
+    pid = print_id_of(db, kind=kind, origin="live")
+    response = get(db, repo_root, f"/v1/prints/{pid}/chart.svg")
+    assert response.status_code == 404
+    assert response.json()["code"] == "not_found"
+
+
+def test_an_unknown_id_is_not_found_and_a_bad_id_is_a_bad_request(db, repo_root):
+    with rest_client(make_app(db, repo_root)) as client:
+        status, doc, _headers = rest_call(client, "GET", "/v1/prints/987654/chart.svg")
+        assert (status, doc["code"]) == (404, "not_found")
+        status, doc, _headers = rest_call(client, "GET", "/v1/prints/abc/chart.svg")
+        assert (status, doc["code"]) == (400, "bad_request")
+        status, doc, _headers = rest_call(client, "GET", f"/v1/prints/{2**70}/chart.svg")
+        assert (status, doc["code"]) == (400, "bad_request")
+
+
+def test_the_asset_routes_are_not_operations_and_stay_out_of_the_openapi_document(db, repo_root):
+    with rest_client(make_app(db, repo_root)) as client:
+        status, openapi, _headers = rest_call(client, "GET", "/openapi.json")
+    assert status == 200
+    paths = set(openapi["paths"])
+    assert paths == {op.path for op in OPERATIONS}
+    for hidden in ("/", "/healthz", "/v1/prints/{print_id}/chart.svg"):
+        assert hidden not in paths
+
+
+# -- escaping and no external resource -------------------------------------------------------------
+
+HOSTILE_ID = '<img src=x onerror=alert(1)>"&\''
+HOSTILE_CONNECTOR = '"><script>alert(2)</script>&amp;'
+
+
+def hostile_operations() -> tuple[Operation, ...]:
+    """The registry with ``status`` returning hostile series id and connector name."""
+    ops_list = []
+    for op in OPERATIONS:
+        if op.name != "status":
+            ops_list.append(op)
+            continue
+
+        def handler(ops, req, _real=op.handler):
+            view = _real(ops, req)
+            series = [
+                s.model_copy(update={"series_id": HOSTILE_ID, "primary_connector": HOSTILE_CONNECTOR})
+                for s in view.series
+            ]
+            return view.model_copy(update={"series": series})
+
+        ops_list.append(Operation(**{**op.__dict__, "handler": handler}))
+    return tuple(ops_list)
+
+
+def test_hostile_store_strings_appear_only_in_escaped_form(db, repo_root):
+    response = get(db, repo_root, "/", operations=hostile_operations())
+    assert response.status_code == 200
+    text = response.text
+    assert HOSTILE_ID not in text and HOSTILE_CONNECTOR not in text
+    assert "&lt;img src=x onerror=alert(1)&gt;&quot;&amp;&#x27;" in text
+    assert "&quot;&gt;&lt;script&gt;alert(2)&lt;/script&gt;&amp;amp;" in text
+    assert "<img" not in text
+    assert text.count("<script") == 1  # only the page's own script
+    assert text.count("</script>") == 1
+
+
+def test_the_page_loads_nothing_external_and_has_no_inline_handlers(db, repo_root):
+    text = get(db, repo_root, "/").text
+    assert "http://" not in text.replace(SVG_NAMESPACE, "")
+    assert "https://" not in text
+    assert "//" not in text.replace(SVG_NAMESPACE, "")  # no scheme-relative URL either
+    assert "<script src" not in text and "src=" not in text and "<link" not in text and "@import" not in text
+    assert not re.search(r"<[^>]*\son[a-z]+\s*=", text)
+    assert not re.search(r"\son[a-z]+\s*=", text)
+    assert "style=" not in text
+    for word in FORBIDDEN:
+        assert word.lower() not in text.lower()
+
+
+def test_the_svg_asset_has_no_script_and_no_external_reference(db, repo_root):
+    pid = print_id_of(db, kind="preliminary", origin="live")
+    text = get(db, repo_root, f"/v1/prints/{pid}/chart.svg").text
+    assert "<script" not in text and "http://" not in text.replace(SVG_NAMESPACE, "") and "https://" not in text
+    assert not re.search(r"\son[a-z]+\s*=", text)
