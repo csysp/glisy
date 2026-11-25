@@ -64,6 +64,17 @@ class _GliServer(MCPServer):
         super().__init__(*args, **kwargs)
         self._known_arguments = dict(known_arguments)
 
+    async def list_tools(self) -> list[Any]:
+        """The tools with ``additionalProperties: false`` on each input schema, as the request models say.
+
+        The server refuses unknown arguments (see ``call_tool``), so the schema it advertises says so too.
+        """
+        tools = await super().list_tools()
+        for tool in tools:
+            if tool.name in self._known_arguments:
+                tool.input_schema = {**tool.input_schema, "additionalProperties": False}
+        return tools
+
     async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
         known = self._known_arguments.get(name)
         if known is not None:

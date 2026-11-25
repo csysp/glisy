@@ -127,6 +127,23 @@ def _add_error_handlers(app: FastAPI) -> None:
         return _error_response(GliError("fault"))
 
 
+def _document_the_error_taxonomy(app: FastAPI) -> None:
+    """Drop FastAPI's default 422 entries: a bad request answers 400 with ``ErrorBody`` here."""
+    original = app.openapi
+
+    def openapi() -> dict[str, Any]:
+        if app.openapi_schema is None:
+            schema = original()
+            for item in schema.get("paths", {}).values():
+                for operation in item.values():
+                    operation.get("responses", {}).pop("422", None)
+            for name in ("HTTPValidationError", "ValidationError"):
+                schema.get("components", {}).get("schemas", {}).pop(name, None)
+        return app.openapi_schema or {}
+
+    app.openapi = openapi  # type: ignore[method-assign]
+
+
 def build_app(ops: Ops, *, allowed_hosts: Iterable[str], scheduler: Any = None) -> FastAPI:
     """The FastAPI app over ``ops``; ``scheduler`` is duck-typed (``loop()`` coroutine, ``stop()``)."""
     server = mcp_server.build_server(ops, require_token=True)
@@ -159,6 +176,7 @@ def build_app(ops: Ops, *, allowed_hosts: Iterable[str], scheduler: Any = None) 
     _add_asset_routes(app, scheduler)
     _add_fallback_routes(app)
     _add_error_handlers(app)
+    _document_the_error_taxonomy(app)
     app.mount("/", mcp_app)  # last: only paths no route above matched reach the MCP app
     return app
 
