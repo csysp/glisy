@@ -166,7 +166,7 @@ def test_a_live_preliminary_serves_its_stored_chart_byte_for_byte(db, repo_root)
     response = get(db, repo_root, f"/v1/prints/{pid}/chart.svg")
     assert response.status_code == 200
     assert response.headers["content-type"] == "image/svg+xml"
-    assert response.headers["x-gli-chart-source"] == "stored"
+    assert response.headers["X-GLI-Chart-Source"] == "stored"
     assert response.content == result_chart(db, pid).encode("utf-8")
     assert response.headers["content-security-policy"] == "default-src 'none'; style-src 'unsafe-inline'"
     assert response.headers["x-content-type-options"] == "nosniff"
@@ -176,7 +176,7 @@ def test_a_backfill_final_is_rendered_on_demand_by_the_same_function(db, repo_ro
     pid = print_id_of(db, kind="final", origin="backfill")
     response = get(db, repo_root, f"/v1/prints/{pid}/chart.svg")
     assert response.status_code == 200
-    assert response.headers["x-gli-chart-source"] == "rendered"
+    assert response.headers["X-GLI-Chart-Source"] == "rendered"
     row = next(r for r in stored_prints(db) if r["print_id"] == pid)
     conn = open_reader(db)
     try:
