@@ -30,6 +30,10 @@ KEY_SHAPE = re.compile(r"[a-z0-9]{32}")
 KEY_FILE_MAX_BYTES = 256
 TOKEN_SHAPE = re.compile(r"[A-Za-z0-9._~+/=-]{24,256}")
 URL_FILE_MAX_BYTES = 2048
+DEFAULT_ALLOWED_HOSTS = ("127.0.0.1:*", "localhost:*", "[::1]:*")
+HOST_ENTRY = re.compile(r"^(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(:(\*|[0-9]{1,5}))?$")
+DEFAULT_TICK_MINUTES = 15.0
+DEFAULT_DEADMAN_DAYS = 5.0
 WEBHOOK_AUTH_MODES = ("none", "bearer", "hmac")
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -55,8 +59,12 @@ class Settings(BaseModel):
     webhook_secret: Secret | None = None
     webhook_auth: str = "none"
     webhook_allow_http_loopback: bool = False
+    run_token: Secret | None = None
+    allowed_hosts: tuple[str, ...] = DEFAULT_ALLOWED_HOSTS
+    tick_minutes: float = DEFAULT_TICK_MINUTES
+    deadman_days: float = DEFAULT_DEADMAN_DAYS
 
-    @field_serializer("fred_key", "webhook_url", "webhook_secret")
+    @field_serializer("fred_key", "webhook_url", "webhook_secret", "run_token")
     def _mask_secret(self, value: Secret | None) -> str | None:
         return None if value is None else MASK
 
@@ -203,6 +211,32 @@ def _hours(env: Mapping[str, str]) -> float:
     return value
 
 
+def _allowed_hosts(env: Mapping[str, str]) -> tuple[str, ...]:
+    raw = env.get("GLI_ALLOWED_HOSTS", "")
+    entries = tuple(part.strip() for part in raw.split(",") if part.strip())
+    if not entries:
+        return DEFAULT_ALLOWED_HOSTS
+    for entry in entries:
+        if not HOST_ENTRY.fullmatch(entry):
+            raise ConfigError("GLI_ALLOWED_HOSTS entries must be host names or addresses with an optional :port or :*")
+    return entries
+
+
+def _bounded(env: Mapping[str, str], name: str, default: float, *, low: float, high: float, low_open: bool) -> float:
+    raw = env.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        raise ConfigError(f"{name} must be a number") from None
+    above = value > low if low_open else value >= low
+    if not (above and value <= high):
+        bound = f"more than {low:g}" if low_open else f"at least {low:g}"
+        raise ConfigError(f"{name} must be {bound} and at most {high:g}")
+    return value
+
+
 def load_settings(env: Mapping[str, str], *, db=None, methodology=None) -> Settings:
     """Build Settings from ``env``. Explicit ``db`` and ``methodology`` (CLI flags) win."""
     allow_http = _flag(env, "GLI_WEBHOOK_ALLOW_HTTP_LOOPBACK")
@@ -223,4 +257,8 @@ def load_settings(env: Mapping[str, str], *, db=None, methodology=None) -> Setti
         webhook_secret=webhook_secret,
         webhook_auth=_webhook_auth(env, webhook_secret),
         webhook_allow_http_loopback=allow_http,
+        run_token=load_secret(env, "GLI_RUN_TOKEN", check=_token_text),
+        allowed_hosts=_allowed_hosts(env),
+        tick_minutes=_bounded(env, "GLI_TICK_MINUTES", DEFAULT_TICK_MINUTES, low=1, high=1440, low_open=False),
+        deadman_days=_bounded(env, "GLI_DEADMAN_DAYS", DEFAULT_DEADMAN_DAYS, low=0, high=60, low_open=True),
     )
