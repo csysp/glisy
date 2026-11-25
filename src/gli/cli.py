@@ -7,6 +7,7 @@ the verb is chosen. Each verb module provides ``<prefix>_arguments(parser)`` and
 from the ``Context`` so tests inject a fake clock and never wait.
 
 Exit codes: 0 ok, 1 fault or verify mismatch, 2 a run completed with connector failures,
+3 no print yet for the requested period (the operation verbs; ``latest`` answers 0 with a message),
 4 the single-run lock is held, 64 usage error (argparse's own 2 is never used).
 """
 
@@ -27,6 +28,7 @@ from gli import __version__
 EXIT_OK = 0
 EXIT_FAULT = 1  # a fault, or a verify mismatch
 EXIT_PARTIAL = 2  # a run completed with connector failures
+EXIT_NO_PRINT = 3  # no print yet for an explicit period (DECISIONS K150); equals errors.EXIT_CODE["no_print_yet"]
 EXIT_BUSY = 4  # the single-run lock is held
 EXIT_USAGE = 64  # usage error
 
@@ -39,6 +41,12 @@ VERBS: dict[str, tuple[str, str]] = {
     "latest": ("gli.readops", "latest"),
     "status": ("gli.readops", "status"),
     "canary": ("gli.canary", "canary"),
+    # generated from the operations registry (plan 05-13, D-06)
+    "history": ("gli.opscli", "history"),
+    "components": ("gli.opscli", "components"),
+    "explain": ("gli.opscli", "explain"),
+    "recompute": ("gli.opscli", "recompute"),
+    "methodology": ("gli.opscli", "methodology"),
 }
 
 

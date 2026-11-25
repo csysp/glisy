@@ -22,7 +22,20 @@ import pytest
 import gli
 from gli import cli
 
-VERB_NAMES = ("run", "verify", "backfill", "override", "latest", "status", "canary")
+VERB_NAMES = (
+    "run",
+    "verify",
+    "backfill",
+    "override",
+    "latest",
+    "status",
+    "canary",
+    "history",
+    "components",
+    "explain",
+    "recompute",
+    "methodology",
+)
 
 
 def _project_version(root: Path) -> str:
@@ -91,7 +104,7 @@ def test_sentinel_key_is_a_32_character_lower_case_alphanumeric_token(sentinel_k
 # -- dispatcher contract ----------------------------------------------------------------------
 
 
-def test_help_lists_the_seven_verbs_and_returns_zero(capsys):
+def test_help_lists_the_twelve_verbs_and_returns_zero(capsys):
     assert cli.main(["--help"]) == 0
     out = capsys.readouterr().out
     for verb in VERB_NAMES:
