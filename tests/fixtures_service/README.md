@@ -41,6 +41,22 @@ The files are marked `-text` in `.gitattributes` and scanned by `research/phase0
 The three documents also carry `"synthetic": true` in their body, so a body separated from its
 sidecar still says what it is.
 
+## svg/ (synthetic golden renders)
+
+The three files under `svg/` are renders of SYNTHETIC points by `src/gli/svg.py` (`render_svg`). The
+points are typed in `tests/service/test_svc_chart_svg.py`; the files contain no data from any source,
+no publisher response and no recorded value, and have no sidecar. They are compared byte for byte by
+that test and are written only by the renderer (`GLI_WRITE_SVG_GOLDENS=1`), never edited by hand. The
+rule for this directory is `svg_problems` in `tests/service/test_svc_fixtures_service.py`: every file
+under `svg/` ends in `.svg` and is listed here, and no other top-level directory exists besides
+`fred_v1/` and `svg/`.
+
+| File | What it is |
+|---|---|
+| `svg/official_backfill_and_live.svg` | Nine synthetic official points: six back-test (dashed) and three live (solid), scores including 0.0, 16.0, 84.0 and 100.0. |
+| `svg/single_point.svg` | One synthetic live point. |
+| `svg/empty.svg` | No point: the axes, the bands and the text "no official print yet". |
+
 ## Rules
 
 - Never copy a file from here into `tests/fixtures`, and never record a synthetic file as evidence of a

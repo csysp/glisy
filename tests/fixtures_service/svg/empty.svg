@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 300" width="720" height="300" role="img" font-family="sans-serif" font-size="12">
+<title>GLI v1.0 official prints</title>
+<desc>The index has not been shown to forecast returns.</desc>
+<rect class="band" x="48.00" y="182.56" width="648.00" height="29.44" fill="#f3d6d6"/>
+<rect class="band" x="48.00" y="154.96" width="648.00" height="27.60" fill="#f8e8d4"/>
+<rect class="band" x="48.00" y="85.04" width="648.00" height="69.92" fill="#eeeeee"/>
+<rect class="band" x="48.00" y="57.44" width="648.00" height="27.60" fill="#dcebd9"/>
+<rect class="band" x="48.00" y="28.00" width="648.00" height="29.44" fill="#cfe3f1"/>
+<text class="band-name" x="690.00" y="201.28" text-anchor="end" fill="#1f2933" fill-opacity="0.6">Crunch</text>
+<text class="band-name" x="690.00" y="172.76" text-anchor="end" fill="#1f2933" fill-opacity="0.6">Tightening</text>
+<text class="band-name" x="690.00" y="124.00" text-anchor="end" fill="#1f2933" fill-opacity="0.6">Neutral</text>
+<text class="band-name" x="690.00" y="75.24" text-anchor="end" fill="#1f2933" fill-opacity="0.6">Expanding</text>
+<text class="band-name" x="690.00" y="46.72" text-anchor="end" fill="#1f2933" fill-opacity="0.6">Abundant</text>
+<line class="axis" x1="48.00" y1="212.00" x2="696.00" y2="212.00" stroke="#7b8794" stroke-width="1"/>
+<line class="axis" x1="48.00" y1="28.00" x2="48.00" y2="212.00" stroke="#7b8794" stroke-width="1"/>
+<text class="empty" x="372.00" y="120.00" text-anchor="middle" fill="#1f2933">no official print yet</text>
+<text class="legend" x="48.00" y="248.00" fill="#1f2933">dashed: back-test from recorded history, not live prints</text>
+<text class="standing-line" x="48.00" y="268.00" fill="#1f2933">The index has not been shown to forecast returns.</text>
+</svg>
