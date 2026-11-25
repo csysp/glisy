@@ -590,11 +590,18 @@ def run_main(args, ctx: Context) -> int:
     except ConfigError as exc:  # the text names variables, never values
         ctx.stderr.write(f"gli: {exc}\n")
         return EXIT_FAULT
+    # Imported here: gli.webhook imports RunReport from this module.
+    from gli import webhook
+
     try:
         report = run_once(settings, ctx=ctx, force=args.force, fetch=not args.no_fetch)
     except Busy:
-        ctx.stderr.write(BUSY_MESSAGE + "\n")
+        ctx.stderr.write(BUSY_MESSAGE + "\n")  # another run holds the lock: nothing to report
         return EXIT_BUSY
+    except Exception as exc:
+        webhook.notify_run_fault(type(exc).__name__, settings, ctx)  # the type name only (D-04); cli.main prints it
+        raise
+    webhook.notify_after_run(report, settings, ctx)  # best effort: never changes the exit code (D-03)
     if args.json:
         ctx.stdout.write(report.model_dump_json(indent=2) + "\n")
     else:
