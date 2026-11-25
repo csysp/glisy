@@ -9,7 +9,8 @@ marked "Open (owner, ...)" first in the Decision cell and never recorded as deci
 owner gave in chat are recorded as "Record (owner answers, <date>)", never as decisions.
 
 The Phase 3 lint (``research/phase2/tests/test_decisions_phase3.py``) stops at this section's heading,
-so each lint keeps exactly its own scope.
+so each lint keeps exactly its own scope. The Phase 5 lint (``test_svc_decisions_p5.py``) starts at its
+own heading and this lint stops at it, as at every later dated heading.
 
 The two trademarked dollar-index names are built from halves so this file does not contain either
 one (D8); the two legacy dollar-index levels are read from the Phase 2 diagnostics results and never
@@ -348,6 +349,17 @@ def test_planted_repeated_heading_is_reported(tmp_path):
 def test_planted_heading_before_the_g3_heading_is_reported(tmp_path):
     problems = find_row_problems(_plant(tmp_path, [GOOD_113], g3=False), tmp_path, levels=LEVELS)
     assert any("after the Gate G3 heading" in p for p in problems)
+
+
+def test_a_phase5_row_under_its_own_heading_never_reaches_the_phase4_lint(text, repo_root):
+    """A row under the Phase 5 heading is out of this lint's scope, whatever it cites."""
+    planted = (
+        text.rstrip("\n")
+        + "\n\n## 2026-11-25 — GSD Phase 5 (brief phase 4) interfaces and packaging\n\n"
+        + "| # | Decision | Reason |\n|---|---|---|\n"
+        + "| K140 | **Record** x | Evidence `Dockerfile`. |\n"
+    )
+    assert find_row_problems(planted, repo_root) == []
 
 
 def test_planted_id_gap_is_reported(tmp_path):
