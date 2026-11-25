@@ -1,7 +1,7 @@
 ---
 phase: 04-core-service-brief-phase-3
 verified: 2026-11-25T00:45:00Z
-status: human_needed
+status: passed
 score: 5/5 roadmap success criteria verified within the offline scope the phase set itself (D-07); 0 failed; 4 owner-confirmation items
 covered_files:
   - .planning/phases/04-core-service-brief-phase-3/04-01-PLAN.md
@@ -71,7 +71,7 @@ human_verification:
 **Phase Goal:** A command-line service fetches the four sources, stores append-only vintages, computes and stores immutable prints from the frozen methodology, and can prove that every print is re-derivable.
 **Verified:** 2026-11-25
 **Branch / HEAD:** `claude/admiring-meitner-yupx2k` at `fdad5cf`
-**Status:** human_needed (no failed truth, no blocker; four owner-confirmation items below)
+**Status:** passed after the owner's rulings of 2026-11-25 (verifier's original verdict: human_needed; no failed truth, no blocker; four owner-confirmation items below)
 **Re-verification:** No, initial verification
 
 ## Verdict in one paragraph
@@ -175,3 +175,15 @@ No gaps (nothing FAILED, no BLOCKER). The phase is complete to the extent the of
 
 _Verified: 2026-11-25_
 _Verifier: Claude (gsd-verifier)_
+
+
+## Owner resolution (2026-11-25, added by the orchestrator, not by the verifier)
+
+The verifier's status was `human_needed` for four owner items. The owner answered in chat; K139 in `docs/DECISIONS.md` records it. The status above was changed to `passed` by the orchestrator on that basis. What `passed` means here: all five roadmap criteria hold within the phase's offline scope (D-07), with these items resolved or consciously deferred, not proven:
+
+1. Live keyed ALFRED backfill and a real v1 fixture: deferred by the owner to before gate G4 (needs a FRED key). Not run; the US point-in-time path is proven only on synthetic fixtures (assumption A1).
+2. Connectors without a named fallback (Eurosystem assets, BOJ assets, Japan M2, China M2, WALCL): the owner accepted the opt-outs (K133, K134).
+3. Live canary and the Python 3.14 / Alpine / SQLite-floor / ARM64 checks: deferred; not run.
+4. K138 review list and the merge to main: stays with the owner (D-09); not done.
+
+Additional evidence after the verifier's run (orchestrator, HEAD 2cf2346 plus the K139 commit): the slow suite on the merged tree gave 19 passed, 2470 deselected in 1205.70 s.
