@@ -3,7 +3,11 @@ unique test basenames, and the layout of ``tests/service``.
 
 * D8: neither trademarked dollar-index name (built from halves here, so this file holds neither)
   appears in the text or in any file or directory name under ``src/gli``, ``tests/service`` or
-  ``tests/fixtures_service``.
+  ``tests/fixtures_service``, nor in the Phase 5 packaging files (``Dockerfile``, ``.dockerignore``,
+  ``compose.yaml``, ``scripts/``); SVG, YAML and shell files count as text (plan 05-01).
+* D10 (plan 05-01): only ``src/gli/mcp_server.py`` imports ``mcp`` or ``mcp_types``; no module under
+  ``src/gli/core`` imports a web framework or an HTTP client; no ``src/gli/mcp.py`` or ``src/gli/mcp/``
+  exists, because either would shadow the SDK package.
 * D-06: ``src/gli`` is the only package named ``gli``; the formula exists once. ``src/gli`` imports
   no research module (the frozen research copy and the independent oracle act as checks, never as
   dependencies), and no research code imports ``gli``.
@@ -28,7 +32,15 @@ import pytest
 
 FORBIDDEN = ("DX" + "Y", "US" + "DX")
 SERVICE_ROOTS = ("src/gli", "tests/service", "tests/fixtures_service")
-TEXT_SUFFIXES = {".py", ".toml", ".md", ".json", ".txt", ".csv", ".htm", ".html"}
+TEXT_SUFFIXES = {
+    ".py", ".toml", ".md", ".json", ".txt", ".csv", ".htm", ".html", ".svg", ".yaml", ".yml", ".sh",
+}
+# Phase 5 packaging files and directories, scanned for the forbidden names as well (D8). A path
+# that does not exist yet is skipped; files without a suffix are read as text.
+PACKAGING_PATHS = ("Dockerfile", ".dockerignore", "compose.yaml", "scripts")
+MCP_MODULE = "src/gli/mcp_server.py"
+MCP_TOP_LEVEL = {"mcp", "mcp_types"}
+WEB_TOP_LEVEL = {"fastapi", "starlette", "uvicorn", "mcp", "mcp_types", "httpx2"}
 
 GLI_SCAN_ROOTS = ("research", "tests", "methodology", "docs")
 RESEARCH_ROOTS = ("research/phase0", "research/phase1", "research/phase2", "tests/oracle")
@@ -113,11 +125,24 @@ def _top_level_research_modules(base: Path) -> set[str]:
 # -- D8: naming -------------------------------------------------------------------
 
 
+def _forbidden_in_text(base: Path, path: Path) -> list[str]:
+    rel = _rel(base, path)
+    problems = []
+    for word in FORBIDDEN:
+        if word.lower() in rel.lower():
+            problems.append(f"{rel}: the path contains a forbidden dollar-index name")
+    if path.is_file() and (path.suffix.lower() in TEXT_SUFFIXES or not path.suffix):
+        text = re.sub(r"https?://\S+", "", path.read_text(encoding="utf-8", errors="replace")).lower()
+        for word in FORBIDDEN:
+            if word.lower() in text:
+                problems.append(f"{rel}: contains a forbidden dollar-index name")
+    return problems
+
+
 def find_forbidden_names_service(base: Path) -> list[str]:
     problems = []
     for name in SERVICE_ROOTS:
-        root = base / name
-        for path in _walk(root):
+        for path in _walk(base / name):
             rel = _rel(base, path)
             for word in FORBIDDEN:
                 if word.lower() in rel.lower():
@@ -127,7 +152,50 @@ def find_forbidden_names_service(base: Path) -> list[str]:
                 for word in FORBIDDEN:
                     if word.lower() in text:
                         problems.append(f"{rel}: contains a forbidden dollar-index name")
+    for name in PACKAGING_PATHS:
+        root = base / name
+        if not root.exists():
+            continue
+        if root.is_file():
+            problems.extend(_forbidden_in_text(base, root))
+        else:
+            for path in _walk(root):
+                problems.extend(_forbidden_in_text(base, path))
     return sorted(set(problems))
+
+
+# -- D10: one module for the MCP SDK, a core free of web frameworks ---------------
+
+
+def find_mcp_imports_outside_the_mcp_module(base: Path) -> list[str]:
+    problems = []
+    for path in _files(base / "src" / "gli", {".py"}):
+        rel = _rel(base, path)
+        if rel == MCP_MODULE:
+            continue
+        for module in _imported_modules(path):
+            if module.split(".")[0] in MCP_TOP_LEVEL:
+                problems.append(f"{rel}: imports {module} outside {MCP_MODULE}")
+    return problems
+
+
+def find_web_imports_in_core(base: Path) -> list[str]:
+    problems = []
+    for path in _files(base / "src" / "gli" / "core", {".py"}):
+        for module in _imported_modules(path):
+            if module.split(".")[0] in WEB_TOP_LEVEL:
+                problems.append(f"{_rel(base, path)}: the core imports {module}")
+    return problems
+
+
+def find_reserved_module_names(base: Path) -> list[str]:
+    """``src/gli/mcp.py`` or ``src/gli/mcp/`` would shadow the SDK for any relative lookalike."""
+    problems = []
+    if (base / "src" / "gli" / "mcp.py").exists():
+        problems.append("src/gli/mcp.py: reserved name, use src/gli/mcp_server.py")
+    if (base / "src" / "gli" / "mcp").exists():
+        problems.append("src/gli/mcp: reserved name, use src/gli/mcp_server.py")
+    return problems
 
 
 # -- D-06: one package, one direction ---------------------------------------------
@@ -216,6 +284,18 @@ def test_test_basenames_are_unique_across_all_four_trees(repo_root):
 
 def test_tests_service_has_the_agreed_layout(repo_root):
     assert find_service_layout_problems(repo_root) == []
+
+
+def test_only_the_mcp_module_imports_the_mcp_sdk(repo_root):
+    assert find_mcp_imports_outside_the_mcp_module(repo_root) == []
+
+
+def test_the_core_imports_no_web_framework(repo_root):
+    assert find_web_imports_in_core(repo_root) == []
+
+
+def test_no_module_named_mcp_in_src_gli(repo_root):
+    assert find_reserved_module_names(repo_root) == []
 
 
 def test_the_research_module_list_is_read_from_the_tree(repo_root):
@@ -336,3 +416,74 @@ def test_the_agreed_service_names_pass_the_layout_guard(tmp_path):
     for name in ("conftest.py", "test_svc_cli.py", "svc_helpers.py"):
         _touch(tmp_path, f"tests/service/{name}")
     assert find_service_layout_problems(tmp_path) == []
+
+
+# -- teeth for the Phase 5 guards (plan 05-01) ------------------------------------
+
+
+@pytest.mark.parametrize("statement", ["import mcp.server\n", "from mcp import Client\n", "import mcp_types\n"])
+def test_planted_mcp_import_outside_the_mcp_module_is_reported(tmp_path, statement):
+    _touch(tmp_path, "src/gli/api.py", statement)
+    problems = find_mcp_imports_outside_the_mcp_module(tmp_path)
+    assert any("src/gli/api.py" in p and "outside" in p for p in problems)
+
+
+def test_the_mcp_module_may_import_the_sdk(tmp_path):
+    _touch(tmp_path, "src/gli/mcp_server.py", "from mcp.server import MCPServer\nimport mcp_types\n")
+    assert find_mcp_imports_outside_the_mcp_module(tmp_path) == []
+
+
+def test_a_module_that_merely_starts_with_mcp_is_not_flagged(tmp_path):
+    _touch(tmp_path, "src/gli/api.py", "import mcp_server_like\nfrom . import mcp_server\n")
+    assert find_mcp_imports_outside_the_mcp_module(tmp_path) == []
+
+
+@pytest.mark.parametrize("module", ["fastapi", "starlette.requests", "uvicorn", "mcp", "httpx2"])
+def test_planted_web_import_in_core_is_reported(tmp_path, module):
+    _touch(tmp_path, "src/gli/core/x.py", f"import {module}\n")
+    assert any("src/gli/core/x.py" in p for p in find_web_imports_in_core(tmp_path))
+
+
+def test_web_imports_outside_the_core_are_allowed_by_the_core_guard(tmp_path):
+    _touch(tmp_path, "src/gli/api.py", "import fastapi\n")
+    _touch(tmp_path, "src/gli/core/x.py", "import math\nfrom gli import config\n")
+    assert find_web_imports_in_core(tmp_path) == []
+
+
+def test_planted_reserved_module_names_are_reported(tmp_path):
+    _touch(tmp_path, "src/gli/mcp.py")
+    assert any("src/gli/mcp.py" in p for p in find_reserved_module_names(tmp_path))
+    (tmp_path / "src" / "gli" / "mcp").mkdir()
+    assert any(p.startswith("src/gli/mcp:") for p in find_reserved_module_names(tmp_path))
+
+
+def test_a_clean_tree_has_no_reserved_module_names(tmp_path):
+    _touch(tmp_path, "src/gli/mcp_server.py")
+    assert find_reserved_module_names(tmp_path) == []
+
+
+@pytest.mark.parametrize("word", FORBIDDEN)
+def test_planted_forbidden_name_in_packaging_files_is_reported(tmp_path, word):
+    _touch(tmp_path, "compose.yaml", f"name: {word}\n")
+    _touch(tmp_path, "Dockerfile", f"LABEL x={word}\n")
+    _touch(tmp_path, ".dockerignore", f"{word}\n")
+    _touch(tmp_path, "scripts/build.sh", f"echo {word}\n")
+    problems = find_forbidden_names_service(tmp_path)
+    for name in ("compose.yaml", "Dockerfile", ".dockerignore", "scripts/build.sh"):
+        assert any(p.startswith(name) for p in problems), name
+
+
+def test_planted_forbidden_name_in_tmp_compose_and_in_an_svg_fixture_is_reported(tmp_path):
+    word = FORBIDDEN[0]
+    _touch(tmp_path, "tmp/compose.yaml", f"name: {word}\n")
+    _touch(tmp_path, "tmp/tests/fixtures_service/svg/a.svg", f"<svg><text>{word}</text></svg>\n")
+    # the planted "tmp" directory plays the repository root: compose.yaml is a packaging path
+    # and an SVG under tests/fixtures_service is a service-root text file
+    assert find_forbidden_names_service(tmp_path / "tmp") == [
+        "compose.yaml: contains a forbidden dollar-index name",
+        "tests/fixtures_service/svg/a.svg: contains a forbidden dollar-index name",
+    ]
+
+
+def test_packaging_paths_that_do_not_exist_are_skipped(tmp_path):
+    assert find_forbidden_names_service(tmp_path) == []
