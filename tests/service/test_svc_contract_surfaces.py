@@ -27,7 +27,7 @@ from gli.api import build_app
 from gli.config import load_settings
 from gli.errors import CODES, EXIT_CODE, HTTP_STATUS, MESSAGES, GliError
 from gli.lock import single_run_lock
-from gli.operations import OPERATIONS, Ops, by_name
+from gli.operations import OPERATIONS, Ops, by_name, tool_name
 from gli.runner import RunReport
 
 AT = dt.datetime(2026, 12, 9, 12, 0, 0, tzinfo=dt.UTC)
@@ -295,15 +295,25 @@ def test_the_registry_replacement_leaves_the_module_registry_unchanged():
 # -- the privileged run operation ------------------------------------------------------------------
 
 
-def test_the_registry_holds_the_four_operations_and_run_is_privileged():
-    assert [op.name for op in OPERATIONS] == ["latest", "status", "methodology", "run"]
+TABLE_ORDER = ["latest", "history", "components", "explain", "recompute", "status", "methodology", "run"]
+TABLE_ROUTES = {
+    "latest": ("GET", "/v1/latest"),
+    "history": ("GET", "/v1/history"),
+    "components": ("GET", "/v1/components"),
+    "status": ("GET", "/v1/freshness"),
+    "methodology": ("GET", "/v1/methodology"),
+    "run": ("POST", "/v1/runs"),
+}
+
+
+def test_the_registry_keeps_the_interface_table_order_and_only_run_is_privileged():
+    names = [op.name for op in OPERATIONS]
+    assert {"latest", "status", "methodology", "run"} <= set(names)
+    assert names == [name for name in TABLE_ORDER if name in names]
     assert [op.name for op in OPERATIONS if op.privileged] == ["run"]
-    assert [(op.method, op.path) for op in OPERATIONS] == [
-        ("GET", "/v1/latest"),
-        ("GET", "/v1/freshness"),
-        ("GET", "/v1/methodology"),
-        ("POST", "/v1/runs"),
-    ]
+    for op in OPERATIONS:
+        if op.name in TABLE_ROUTES:
+            assert (op.method, op.path) == TABLE_ROUTES[op.name], op.name
 
 
 def test_no_unauthenticated_run_path_exists_on_the_http_surfaces(db, repo_root):
@@ -314,7 +324,9 @@ def test_no_unauthenticated_run_path_exists_on_the_http_surfaces(db, repo_root):
     assert doc == error_body("not_found")
     assert "/v1/runs" not in openapi["paths"]
     tools, _instructions = mcp_http_tools(make_app(db, repo_root))
-    assert set(tools) == {"gli_latest", "gli_status", "gli_methodology"}
+    assert set(tools) == {tool_name(op) for op in OPERATIONS if not op.privileged}
+    assert {"gli_latest", "gli_status", "gli_methodology"} <= set(tools)
+    assert "gli_run" not in tools
 
 
 def test_the_run_handler_maps_a_held_lock_to_busy(db, repo_root):
