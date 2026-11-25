@@ -6,3 +6,6 @@
 - Warning, 05-01 writes DECISIONS rows K140 to K155 early (05-16 writes K156 to K167): accepted, same pattern as Phase 4 plan 04-02 (the lint in 05-01 needs the section to exist); the guard-change rows stay four separate rows.
 - Info, plan 05-03 adds golden SVGs under tests/fixtures_service (a service-owned synthetic root, not the recorded fixture trees): accepted, recorded as K157.
 - Next: wave 1 = 05-01 alone.
+
+## Wave 1 merged (2026-11-25T17:46:41Z)
+Plan 05-01 (fastapi, uvicorn, mcp exact pins and lock-diff; Phase 5 DECISIONS section K140-K155 with lint; guard amendments; shared world and three-surface test helpers) merged. Gate on merged tree: 2,537 passed, 2 skipped, 19 deselected; scrub 1013 files 0 hits; src/gli tokens-only 104 files 0 hits; tests/fixtures_service 7 files 0 hits; lock ok (88 packages); methodology hash unchanged. Interfaces: tests/service/svc_worlds.py and svc_surfaces.py; only src/gli/mcp_server.py may import mcp; a mounted MCP app cannot be reused across clients (single-entry session manager); DECISIONS rows from K156 only by plan 05-16. Next: wave 2 = 05-02, 05-03, 05-04, 05-05, 05-06.

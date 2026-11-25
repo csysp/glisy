@@ -227,7 +227,7 @@ Plans:
 
 Plans:
 **Wave 1**
-- [ ] 05-01-PLAN.md — Scaffold: fastapi, uvicorn, mcp pinned and locked (exactly 13 packages), guard amendments, DECISIONS K140 to K155 with the Phase 5 lint, svc_worlds and svc_surfaces helpers (wave 1)
+- [x] 05-01-PLAN.md — Scaffold: fastapi, uvicorn, mcp pinned and locked (exactly 13 packages), guard amendments, DECISIONS K140 to K155 with the Phase 5 lint, svc_worlds and svc_surfaces helpers (wave 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 05-02-PLAN.md — Tracer: one operations layer projected onto REST and MCP Streamable HTTP; latest, status, methodology; error taxonomy; schema parity (wave 2)
