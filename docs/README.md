@@ -46,7 +46,7 @@ Command-line verbs with no REST or MCP counterpart:
 
 ## Quick start (development checkout)
 
-These commands are written for a development checkout. The offline part (backfill from the recorded history, reading and verifying) needs no network. `gli run` and the live canary fetch from the public sources and are G4 steps on the host; see the runbook.
+These commands are written for a development checkout. The offline part (backfill from the recorded history, reading and verifying) needs no network. `gli run` and the live canary fetch from the public sources and are G4 steps on the host; see [RUNBOOK.md](RUNBOOK.md).
 
 ```sh
 uv sync
@@ -106,12 +106,14 @@ Settings come from the environment. Secrets are read only from the variable or f
 
 ## More
 
+- [RUNBOOK.md](RUNBOOK.md): running, cron, webhook, dead-man watcher, restore, troubleshooting, and the G4 steps that have not been run.
+- [SKILL.md](SKILL.md): the agent skill draft (installed at G4).
 - [DECISIONS.md](DECISIONS.md): every decision and every deviation from the design report.
 - [GLI-design-report.md](GLI-design-report.md): the specification.
 
 ## G4 (not run yet): host steps
 
-These steps need the host the owner chooses and happen only after gate G4 is approved. None of them has been run. They are written out in the runbook.
+These steps need the host the owner chooses and happen only after gate G4 is approved. None of them has been run. They are written out in [RUNBOOK.md](RUNBOOK.md).
 
 - Building the container image for both architectures and checking it on the host with `scripts/build-and-check.sh` (it refuses to start unless `GLI_G4_APPROVED=1`; `GLI_PLATFORMS` chooses the platforms).
 - Starting the service from `compose.yaml` with the secret files in place.
