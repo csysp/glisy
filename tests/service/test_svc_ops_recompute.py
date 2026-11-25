@@ -9,8 +9,14 @@ the store file digest and every table's row count never change.
 
 from __future__ import annotations
 
+import ast
 import copy
 import datetime as dt
+import json
+import sqlite3
+import threading
+import time
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -22,7 +28,7 @@ from svc_worlds import combined_world, world_copy
 from gli import disclaimer, opsanalysis, prints
 from gli.api import build_app
 from gli.config import load_settings
-from gli.errors import MESSAGES
+from gli.errors import MESSAGES, GliError
 from gli.models import RECOMPUTE_NOTE, RecomputeRequest
 from gli.operations import Ops, by_name
 from gli.store import open_reader
@@ -163,3 +169,177 @@ def test_recompute_is_an_operation_with_a_post_route_marked_heavy():
     assert "never stored" in op.description
     assert opsanalysis.recompute is op.handler
     assert RecomputeRequest.model_fields["weights"].is_required()
+
+
+# -- weights: normalisation and bounds -----------------------------------------------------------------
+
+
+def doc_stored_score(db: Path) -> float:
+    return stored_row(db, "2026-09", "final")["score"]
+
+
+def test_weights_are_normalised_to_sum_one_and_echoed(db, repo_root):
+    doc = recompute_everywhere(db, repo_root, {"period": "2026-09", "weights": [2, 1, 1]})
+    assert doc["weights"] == [0.5, 0.25, 0.25]
+    assert sum(doc["weights"]) == pytest.approx(1.0, abs=1e-15)
+    same = recompute_everywhere(db, repo_root, {"period": "2026-09", "weights": [0.5, 0.25, 0.25]})
+    assert doc["recomputed"] == same["recomputed"]
+    # weights proportional to the base weights, but not summing to one, reproduce the stored print too
+    scaled = make_ops(db, repo_root).call("recompute", {"period": "2026-09", "weights": [4, 3.5, 2.5]})
+    assert scaled.recomputed.score == pytest.approx(doc_stored_score(db), abs=1e-9)
+    assert scaled.weights == pytest.approx(BASE_WEIGHTS, abs=1e-15)
+
+
+@pytest.mark.parametrize(
+    "weights",
+    [[0.5, 0.5], [0.25, 0.25, 0.25, 0.25], [0.6, -0.1, 0.5], [0, 0, 0], [0.0, 0.0, 0.0], [1, "a", 1], []],
+)
+def test_unusable_weights_answer_bad_request_naming_weights_on_every_surface(db, repo_root, weights):
+    body = {"period": "2026-09", "weights": weights}
+    status, doc, _headers = rest_post(db, repo_root, body)
+    assert status == 400
+    assert doc["code"] == "bad_request" and doc["fields"] and doc["fields"][0].split(".")[0] == "weights"
+    assert doc["message"] == MESSAGES["bad_request"] and doc["disclaimer"] == disclaimer.STANDING_LINE
+    outcome = mcp_call(db, repo_root, body)
+    assert outcome.is_error is True and same_json(outcome.structured, doc)
+    assert "-0.1" not in json.dumps(doc)  # a rejected value is never echoed
+
+
+def test_a_non_finite_weight_is_refused_by_the_operation_and_over_mcp(db, repo_root):
+    ops = make_ops(db, repo_root)
+    for value in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(GliError) as caught:
+            ops.call("recompute", {"period": "2026-09", "weights": [value, 0.5, 0.5]})
+        assert (caught.value.code, list(caught.value.fields)) == ("bad_request", ["weights"])
+    outcome = mcp_call(db, repo_root, {"period": "2026-09", "weights": [float("nan"), 0.5, 0.5]})
+    assert outcome.is_error is True
+    assert outcome.structured["code"] == "bad_request"
+    assert outcome.structured["fields"] and outcome.structured["fields"][0].split(".")[0] == "weights"
+
+
+def test_a_missing_weights_field_a_bad_period_and_an_unknown_field_answer_bad_request(db, repo_root):
+    cases = [
+        ({"period": "2026-09"}, ["weights"]),
+        ({"period": "2026-13", "weights": BASE_WEIGHTS}, ["period"]),
+        ({"period": "2026-09", "weights": BASE_WEIGHTS, "extra": 1}, ["extra"]),
+        ({"period": "2026-09", "weights": BASE_WEIGHTS, "kind": "weekly"}, ["kind"]),
+    ]
+    for body, fields in cases:
+        status, doc, _headers = rest_post(db, repo_root, body)
+        assert (status, doc) == (400, error_body("bad_request", fields)), body
+        outcome = mcp_call(db, repo_root, body)
+        assert outcome.is_error is True and same_json(outcome.structured, doc), body
+
+
+# -- selection -----------------------------------------------------------------------------------------
+
+
+def test_without_a_period_the_newest_official_print_is_used(db, repo_root):
+    doc = recompute_everywhere(db, repo_root, {"weights": BASE_WEIGHTS})
+    assert (doc["kind"], doc["period"], doc["origin"]) == ("preliminary", "2026-10", "live")
+    row = stored_row(db, "2026-10", "preliminary")
+    assert doc["print_id"] == row["print_id"]
+    assert doc["recomputed"]["score"] == pytest.approx(row["score"], abs=1e-9)
+
+
+def test_a_period_without_a_kind_prefers_the_final_and_a_kind_selects_that_kind(db, repo_root):
+    final = make_ops(db, repo_root).call("recompute", {"period": "2026-09", "weights": BASE_WEIGHTS})
+    assert final.kind == "final"
+    flash = make_ops(db, repo_root).call("recompute", {"period": "2026-10", "kind": "flash", "weights": BASE_WEIGHTS})
+    assert flash.kind == "flash"
+    assert flash.recomputed.score == pytest.approx(stored_row(db, "2026-10", "flash")["score"], abs=1e-9)
+
+
+def test_a_period_with_no_print_answers_no_print_yet_on_every_surface(db, repo_root):
+    body = {"period": "2030-01", "weights": BASE_WEIGHTS}
+    status, doc, _headers = rest_post(db, repo_root, body)
+    assert (status, doc) == (404, error_body("no_print_yet"))
+    outcome = mcp_call(db, repo_root, body)
+    assert outcome.is_error is True and same_json(outcome.structured, doc)
+
+
+# -- never stored --------------------------------------------------------------------------------------
+
+
+def wal_state(db: Path) -> tuple[bool, str | None]:
+    wal = db.with_name(db.name + "-wal")
+    return (True, file_digest(wal)) if wal.exists() else (False, None)
+
+
+def test_twenty_recomputations_leave_the_store_untouched_on_a_read_only_connection(db, repo_root, monkeypatch):
+    seen: list[tuple[int, bool]] = []
+    real = prints.compute
+
+    def spy(conn, *args, **kwargs):
+        writable = True
+        try:
+            conn.execute("CREATE TABLE gli_probe (x INTEGER)")
+        except sqlite3.OperationalError:
+            writable = False
+        seen.append((conn.execute("PRAGMA query_only").fetchone()[0], writable))
+        return real(conn, *args, **kwargs)
+
+    monkeypatch.setattr(prints, "compute", spy)
+    digest, counts = file_digest(db), table_counts(db)
+    ops = make_ops(db, repo_root)
+    ops.call("recompute", {"period": "2026-09", "weights": BASE_WEIGHTS})
+    wal = wal_state(db)
+    weights = [[0.4, 0.35, 0.25], [0.5, 0.3, 0.2], [1, 1, 1], [2, 1, 1]]
+    for index in range(19):
+        ops.call("recompute", {"period": "2026-09" if index % 2 else None, "weights": weights[index % 4]})
+    assert len(seen) == 20
+    assert all(flag == 1 and not writable for flag, writable in seen), seen
+    assert file_digest(db) == digest
+    assert wal_state(db) == wal
+    assert table_counts(db) == counts
+
+
+def test_nothing_in_the_handler_can_store_a_print():
+    tree = ast.parse(Path(opsanalysis.__file__).read_text())
+    names = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+    names |= {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+    imported = {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names}
+    assert not ({"store", "insert_print", "writer", "commit", "executemany", "executescript"} & (names | imported))
+
+
+# -- the heavy-operation limit -------------------------------------------------------------------------
+
+
+def test_three_recomputations_started_together_never_run_more_than_two_handlers_at_once(db, repo_root):
+    real = by_name("recompute")
+    lock = threading.Lock()
+    state = {"running": 0, "peak": 0}
+
+    def instrumented(ops, request):
+        with lock:
+            state["running"] += 1
+            state["peak"] = max(state["peak"], state["running"])
+        try:
+            time.sleep(0.4)
+            return real.handler(ops, request)
+        finally:
+            with lock:
+                state["running"] -= 1
+
+    op = replace(real, handler=instrumented)  # a copy of the entry: the module global is never touched
+    settings = load_settings({}, db=db, methodology=Path(repo_root) / METHODOLOGY)
+    ops = Ops(settings, context(FakeClock(AT)), operations=[op])
+    request = RecomputeRequest(period="2026-09", weights=BASE_WEIGHTS)
+    results: list = []
+    errors: list = []
+
+    def work():
+        try:
+            results.append(ops.run_op(op, request))
+        except Exception as exc:  # noqa: BLE001 - collected and asserted empty below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=work) for _ in range(3)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+    assert errors == []
+    assert len(results) == 3
+    assert state["peak"] == 2
+    assert by_name("recompute").handler is opsanalysis.recompute
