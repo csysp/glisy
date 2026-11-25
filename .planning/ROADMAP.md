@@ -237,9 +237,9 @@ Plans:
 - [x] 05-06-PLAN.md — Dockerfile pinned by digest, compose loopback publish, G4 build-and-check script, static image and wheel-matrix tests (wave 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 05-07-PLAN.md — history (point-in-time asof) and components operations; pillars on every print view (wave 3)
-- [ ] 05-08-PLAN.md — Chart SVG stored with live official prints; gli verify re-renders and flags tampering (wave 3)
-- [ ] 05-09-PLAN.md — Bearer token on POST /v1/runs and gli_run, Host allow-list, body caps, leak-free bounds errors (wave 3)
+- [x] 05-07-PLAN.md — history (point-in-time asof) and components operations; pillars on every print view (wave 3)
+- [x] 05-08-PLAN.md — Chart SVG stored with live official prints; gli verify re-renders and flags tampering (wave 3)
+- [x] 05-09-PLAN.md — Bearer token on POST /v1/runs and gli_run, Host allow-list, body caps, leak-free bounds errors (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 05-10-PLAN.md — explain (data versus revision) and recompute (what-if weights, never stored) operations (wave 4)
