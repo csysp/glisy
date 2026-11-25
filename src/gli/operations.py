@@ -28,6 +28,8 @@ from gli.lock import Busy
 from gli.models import (
     ComponentsRequest,
     ComponentsView,
+    ExplainRequest,
+    ExplainView,
     HistoryRequest,
     HistoryView,
     LatestRequest,
@@ -258,6 +260,19 @@ OPERATIONS: tuple[Operation, ...] = (
             "One print with its pillar sub-scores and z-space contributions, series digests, input "
             "ages, carry detail and base weights."
         ),
+    ),
+    Operation(
+        name="explain",
+        request=ExplainRequest,
+        response=ExplainView,
+        handler=opsanalysis.explain,
+        method="GET",
+        path="/v1/explain",
+        description=(
+            "Why a print moved: the change from the comparison print (default the previous month) split "
+            "into a data effect and a revision effect, per pillar, in z and in contribution."
+        ),
+        heavy=True,
     ),
     Operation(
         name="recompute",
