@@ -9,7 +9,6 @@ context and a fixed clock; REST uses Starlette's ``TestClient`` and MCP ``httpx2
 from __future__ import annotations
 
 import datetime as dt
-import io
 import json
 import subprocess
 import sys
