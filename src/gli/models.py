@@ -7,16 +7,25 @@ the standing line (D12); requests refuse unknown fields.
 
 from __future__ import annotations
 
+import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from gli import disclaimer
-from gli.readops import LatestView, StatusView
+from gli.readops import LatestView, PillarView, PrintView, StatusView
 from gli.runner import RunReport
 
 PERIOD_PATTERN = r"^\d{4}-(0[1-9]|1[0-2])$"
 KIND = Literal["nowcast", "flash", "preliminary", "final"]
+HISTORY_KIND = Literal["official", "nowcast", "flash", "preliminary", "final"]
+HISTORY_LIMIT = 1000
+HISTORY_RULE = (
+    "One point per reference month, oldest first. Official means a preliminary or final print: the "
+    "final over the preliminary, then a live print over a backfill print, then the highest revision. "
+    "With asof, only prints whose asof_date is on or before asof are kept, so the answer is what had "
+    "been published by that date. A backfill print is a back-test, not a live official print."
+)
 
 
 class Request(BaseModel):
@@ -40,6 +49,77 @@ class MethodologyRequest(Request):
 class RunRequest(Request):
     force: bool = Field(default=False, description="fetch even when a source was fetched recently")
     fetch: bool = Field(default=True, description="false computes from stored data only")
+
+
+class HistoryRequest(Request):
+    from_: str | None = Field(
+        default=None, alias="from", pattern=PERIOD_PATTERN, description="first reference month, YYYY-MM"
+    )
+    to: str | None = Field(default=None, pattern=PERIOD_PATTERN, description="last reference month, YYYY-MM")
+    asof: datetime.date | None = Field(
+        default=None, description="keep only prints whose asof_date is on or before this date, YYYY-MM-DD"
+    )
+    kind: HISTORY_KIND = Field(
+        default="official", description="official (preliminary or final), or one kind of print"
+    )
+    limit: int = Field(default=HISTORY_LIMIT, ge=1, le=HISTORY_LIMIT, description="newest months to return")
+
+
+class HistoryPoint(BaseModel):
+    print_id: int
+    kind: str
+    ref_period: str
+    revision: int
+    origin: str
+    asof_date: str
+    score: float
+    display: str
+    band: str
+    degraded: bool
+    inputs_hash: str
+    methodology_hash: str
+    backtest: bool
+
+
+class HistoryView(BaseModel):
+    from_period: str | None = None
+    to_period: str | None = None
+    asof: str | None = None
+    kind: str
+    rule: str = HISTORY_RULE
+    count: int
+    truncated: bool = False
+    points: list[HistoryPoint] = Field(default_factory=list)
+    message: str | None = None
+    disclaimer: str = disclaimer.STANDING_LINE
+
+
+class ComponentsRequest(Request):
+    period: str | None = Field(
+        default=None, pattern=PERIOD_PATTERN, description="reference month, YYYY-MM; default the newest official print"
+    )
+    kind: KIND | None = Field(default=None, description="show this kind of print")
+
+
+class SeriesDigestView(BaseModel):
+    series_id: str
+    n_rows: int
+    first_obs: str | None = None
+    last_obs: str | None = None
+    max_known_at: str | None = None
+    series_digest: str
+    source_keys: list[str] = Field(default_factory=list)
+
+
+class ComponentsView(BaseModel):
+    print: PrintView
+    weights_base: list[float] = Field(default_factory=list)
+    yardstick_month: str | None = None
+    ages: dict[str, int | None] = Field(default_factory=dict)
+    carry_detail: dict[str, Any] = Field(default_factory=dict)
+    fresh_units: Any = None
+    series: list[SeriesDigestView] = Field(default_factory=list)
+    disclaimer: str = disclaimer.STANDING_LINE
 
 
 class PillarTerm(BaseModel):
@@ -76,17 +156,28 @@ class MethodologyView(BaseModel):
 
 
 __all__ = [
+    "HISTORY_KIND",
+    "HISTORY_LIMIT",
+    "HISTORY_RULE",
     "KIND",
     "PERIOD_PATTERN",
+    "ComponentsRequest",
+    "ComponentsView",
+    "HistoryPoint",
+    "HistoryRequest",
+    "HistoryView",
     "LatestRequest",
     "LatestView",
     "MethodologyRequest",
     "MethodologyView",
     "PillarDefinition",
     "PillarTerm",
+    "PillarView",
+    "PrintView",
     "Request",
     "RunReport",
     "RunRequest",
+    "SeriesDigestView",
     "StatusRequest",
     "StatusView",
 ]

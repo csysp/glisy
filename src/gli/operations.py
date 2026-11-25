@@ -20,12 +20,16 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from gli import methodology_io, prints, readops, runner
+from gli import methodology_io, opsread, prints, readops, runner
 from gli.cli import Context
 from gli.config import ConfigError, Settings
 from gli.errors import GliError
 from gli.lock import Busy
 from gli.models import (
+    ComponentsRequest,
+    ComponentsView,
+    HistoryRequest,
+    HistoryView,
     LatestRequest,
     LatestView,
     MethodologyRequest,
@@ -227,6 +231,30 @@ OPERATIONS: tuple[Operation, ...] = (
         description=(
             "The newest print of each kind (nowcast, flash, preliminary, final), or of one kind, "
             "with the regime derived from the stored official prints."
+        ),
+    ),
+    Operation(
+        name="history",
+        request=HistoryRequest,
+        response=HistoryView,
+        handler=opsread.history,
+        method="GET",
+        path="/v1/history",
+        description=(
+            "One official point per reference month, oldest first (final over preliminary, live over "
+            "backfill); asof keeps only prints whose asof_date is on or before it (point in time)."
+        ),
+    ),
+    Operation(
+        name="components",
+        request=ComponentsRequest,
+        response=ComponentsView,
+        handler=opsread.components,
+        method="GET",
+        path="/v1/components",
+        description=(
+            "One print with its pillar sub-scores and z-space contributions, series digests, input "
+            "ages, carry detail and base weights."
         ),
     ),
     Operation(
