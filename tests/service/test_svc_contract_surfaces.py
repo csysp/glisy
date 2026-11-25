@@ -14,15 +14,16 @@ import dataclasses
 import datetime as dt
 import json
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from svc_stores import METHODOLOGY, context, file_digest
 from svc_support import FakeClock
-from svc_surfaces import canonical, cli_json, mcp_http_call, mcp_http_tools, rest_call, rest_client, same_json
+from svc_surfaces import canonical, cli_call, cli_json, mcp_http_call, mcp_http_tools, rest_call, rest_client, same_json
 from svc_worlds import combined_world, empty_store, world_copy
 
-from gli import disclaimer
+from gli import cli, disclaimer
 from gli.api import build_app
 from gli.config import load_settings
 from gli.errors import CODES, EXIT_CODE, HTTP_STATUS, MESSAGES, GliError
@@ -45,9 +46,9 @@ def db(world, tmp_path):
     return world_copy(world, tmp_path / "gli.db")
 
 
-def make_ops(db: Path, repo_root: Path, **kwargs) -> Ops:
-    settings = load_settings({}, db=db, methodology=Path(repo_root) / METHODOLOGY)
-    return Ops(settings, context(FakeClock(AT)), **kwargs)
+def make_ops(db: Path, repo_root: Path, *, env=None, **kwargs) -> Ops:
+    settings = load_settings(env or {}, db=db, methodology=Path(repo_root) / METHODOLOGY)
+    return Ops(settings, context(FakeClock(AT), env=env), **kwargs)
 
 
 def make_app(db: Path, repo_root: Path, **kwargs):
@@ -72,33 +73,206 @@ def error_body(code, fields=()):
     return {"code": code, "message": MESSAGES[code], "fields": list(fields), "disclaimer": disclaimer.STANDING_LINE}
 
 
-# -- the tracer: latest on all three surfaces ------------------------------------------------------
+# -- the eight-operation table: every read operation on all three surfaces ------------------------
+#
+# One table of ``(operation, CLI argv, REST params or body, MCP arguments)``. The REST method and path come
+# from the registry, which ``test_the_registry_keeps_the_interface_table_order...`` pins to the report's
+# interface table. The ``latest`` cases are the named cases of plan 05-02 (no kind, preliminary, final).
 
-LATEST_CASES = [
-    pytest.param({}, [], id="no-kind"),
-    pytest.param({"kind": "preliminary"}, ["--kind", "preliminary"], id="preliminary"),
-    pytest.param({"kind": "final"}, ["--kind", "final"], id="final"),
+
+@dataclasses.dataclass(frozen=True)
+class Case:
+    operation: str
+    cli: tuple[str, ...]
+    rest: dict
+    mcp: dict
+    check: Callable[[dict], None] | None = None
+
+
+def _kinds_are(*expected):
+    def check(doc):
+        assert [p["kind"] for p in doc["prints"]] == list(expected)
+
+    return check
+
+
+def _history_points(doc):
+    assert doc["count"] == len(doc["points"]) > 0
+
+
+def _history_asof(doc):
+    assert doc["asof"] == "2026-11-24"
+    assert all(p["asof_date"] <= "2026-11-24" for p in doc["points"])
+
+
+def _history_flash(doc):
+    assert doc["kind"] == "flash" and {p["kind"] for p in doc["points"]} == {"flash"}
+
+
+def _components_period(doc):
+    assert doc["print"]["ref_period"] == "2026-09"
+    assert len(doc["print"]["pillars"]) == 3
+
+
+def _explain(doc):
+    assert doc["period"] == "2026-10" and doc["vs_period"] == "2026-09"
+
+
+def _recompute(doc):
+    assert doc["period"] == "2026-09" and doc["stored_in_store"] is False
+    assert doc["weights"] == pytest.approx([0.5, 0.3, 0.2])
+
+
+def _status(doc):
+    assert doc["now"] == "2026-12-09T12:00:00Z"
+    assert doc["series"] and doc["last_run"]["status"] == "ok"
+    assert doc["deadman"]["threshold_days"] == 5
+
+
+def _methodology_plain(doc):
+    assert doc["version"] == "1.0" and doc["params"] is None
+
+
+def _methodology_params(doc):
+    assert doc["params"]["meta"]["version"] == "1.0"
+
+
+READ_CASES = [
+    pytest.param(
+        Case("latest", (), {}, {}, _kinds_are("nowcast", "flash", "preliminary", "final")), id="latest-no-kind"
+    ),
+    pytest.param(
+        Case("latest", ("--kind", "preliminary"), {"kind": "preliminary"}, {"kind": "preliminary"}, _kinds_are("preliminary")),
+        id="latest-preliminary",
+    ),
+    pytest.param(
+        Case("latest", ("--kind", "final"), {"kind": "final"}, {"kind": "final"}, _kinds_are("final")), id="latest-final"
+    ),
+    pytest.param(Case("history", (), {}, {}, _history_points), id="history-default"),
+    pytest.param(
+        Case("history", ("--asof", "2026-11-24"), {"asof": "2026-11-24"}, {"asof": "2026-11-24"}, _history_asof),
+        id="history-asof",
+    ),
+    pytest.param(
+        Case("history", ("--kind", "flash"), {"kind": "flash"}, {"kind": "flash"}, _history_flash), id="history-flash"
+    ),
+    pytest.param(Case("components", (), {}, {}), id="components-default"),
+    pytest.param(
+        Case("components", ("--period", "2026-09"), {"period": "2026-09"}, {"period": "2026-09"}, _components_period),
+        id="components-period",
+    ),
+    pytest.param(
+        Case("explain", ("--period", "2026-10"), {"period": "2026-10"}, {"period": "2026-10"}, _explain), id="explain"
+    ),
+    pytest.param(
+        Case(
+            "recompute",
+            ("--period", "2026-09", "--weights", "0.5,0.3,0.2"),
+            {"period": "2026-09", "weights": [0.5, 0.3, 0.2]},
+            {"period": "2026-09", "weights": [0.5, 0.3, 0.2]},
+            _recompute,
+        ),
+        id="recompute",
+    ),
+    pytest.param(Case("status", (), {}, {}, _status), id="status"),
+    pytest.param(Case("methodology", (), {}, {}, _methodology_plain), id="methodology"),
+    pytest.param(
+        Case("methodology", ("--include-params",), {"include_params": "true"}, {"include_params": True}, _methodology_params),
+        id="methodology-params",
+    ),
 ]
 
 
-@pytest.mark.parametrize(("arguments", "cli_args"), LATEST_CASES)
-def test_latest_is_the_same_json_on_the_cli_rest_and_mcp_in_both_protocol_eras(db, repo_root, arguments, cli_args):
-    before = file_digest(db)
-    code, cli_doc, err = cli_json(["latest", *cli_args], db, repo_root, clock=FakeClock(AT))
+@pytest.fixture(scope="module")
+def read_db(world, tmp_path_factory):
+    """One copy of the world for every read case; ``test_the_shared_read_copy_is_unchanged...`` checks it last."""
+    path = world_copy(world, tmp_path_factory.mktemp("svc-contract-read") / "gli.db")
+    _READ_DIGEST["before"] = file_digest(path)
+    return path
+
+
+_READ_DIGEST: dict[str, str] = {}
+
+
+def rest_operation(db, repo_root, name, params):
+    """The REST response for registry operation ``name``: method and path from the registry."""
+    op = by_name(name)
+    with rest_client(make_app(db, repo_root)) as client:
+        if op.method == "GET":
+            return rest_call(client, "GET", op.path, params=params or None)
+        return rest_call(client, op.method, op.path, body=params)
+
+
+@pytest.mark.parametrize("case", READ_CASES)
+def test_every_read_operation_is_the_same_json_on_the_cli_rest_and_mcp_in_both_protocol_eras(read_db, repo_root, case):
+    code, cli_doc, err = cli_json([case.operation, *case.cli], read_db, repo_root, clock=FakeClock(AT))
     assert code == 0, err
-    status, rest_doc, _headers = rest_get(db, repo_root, "/v1/latest", params=arguments or None)
+    status, rest_doc, _headers = rest_operation(read_db, repo_root, case.operation, case.rest)
     assert status == 200
     bodies = {"cli": cli_doc, "rest": rest_doc}
     for mode in ("auto", "legacy"):
-        outcome = mcp_call(db, repo_root, "gli_latest", arguments, mode=mode)
+        outcome = mcp_call(read_db, repo_root, tool_name(by_name(case.operation)), case.mcp, mode=mode)
         assert outcome.is_error is False, outcome.text
         bodies[f"mcp-{mode}"] = outcome.structured
     assert same_json(*bodies.values()), sorted(bodies)
     for name, body in bodies.items():
         assert body["disclaimer"] == disclaimer.STANDING_LINE, name
-    kinds = [p["kind"] for p in cli_doc["prints"]]
-    assert kinds == ([arguments["kind"]] if arguments else ["nowcast", "flash", "preliminary", "final"])
-    assert file_digest(db) == before
+    if case.check is not None:
+        case.check(cli_doc)
+
+
+def test_run_is_the_same_json_on_the_cli_rest_and_mcp_on_three_identical_copies(world, tmp_path, repo_root):
+    token = "".join(["Zr8nQw4T"] * 8)  # built at run time: no token-shaped literal in the source
+    env = {"GLI_RUN_TOKEN": token}
+    headers = {"Authorization": f"Bearer {token}"}
+    copies = {name: world_copy(world, tmp_path / f"{name}.db") for name in ("cli", "rest", "mcp")}
+    code, cli_doc, err = cli_json(["run", "--no-fetch"], copies["cli"], repo_root, clock=FakeClock(AT))
+    assert code == 0, err
+    op = by_name("run")
+    with rest_client(make_app(copies["rest"], repo_root, env=env)) as client:
+        status, rest_doc, _h = rest_call(client, op.method, op.path, body={"fetch": False}, headers=headers)
+    assert status == 200
+    outcome = mcp_http_call(make_app(copies["mcp"], repo_root, env=env), "gli_run", {"fetch": False}, headers=headers)
+    assert outcome.is_error is False, outcome.text
+    assert same_json(cli_doc, rest_doc, outcome.structured)
+    assert cli_doc["disclaimer"] == disclaimer.STANDING_LINE
+    assert cli_doc["status"] in ("ok", "partial")
+
+
+# -- the two error cases are equal on every surface ---------------------------------------------
+
+ERROR_CASES = [
+    pytest.param("components", ["--period", "2030-01"], {"period": "2030-01"}, 404, 3, error_body("no_print_yet"), "2030-01", id="no_print_yet"),
+    pytest.param("history", ["--from", "2026-13"], {"from": "2026-13"}, 400, 64, error_body("bad_request", ["from"]), "2026-13", id="bad_request"),
+]
+
+
+@pytest.mark.parametrize(("operation", "cli_args", "params", "http_status", "exit_code", "expected", "value"), ERROR_CASES)
+def test_an_error_is_the_same_error_body_on_rest_mcp_and_the_json_cli(
+    read_db, repo_root, operation, cli_args, params, http_status, exit_code, expected, value
+):
+    code, out, err = cli_call([operation, *cli_args, "--json"], read_db, repo_root, clock=FakeClock(AT))
+    assert code == exit_code == EXIT_CODE[expected["code"]]
+    assert err == ""
+    cli_doc = json.loads(out)
+    status, rest_doc, _headers = rest_operation(read_db, repo_root, operation, params)
+    assert status == http_status == HTTP_STATUS[expected["code"]]
+    bodies = {"cli": cli_doc, "rest": rest_doc}
+    for mode in ("auto", "legacy"):
+        outcome = mcp_call(read_db, repo_root, f"gli_{operation}", params, mode=mode)
+        assert outcome.is_error is True
+        assert json.loads(outcome.text) == outcome.structured
+        bodies[f"mcp-{mode}"] = outcome.structured
+    assert same_json(*bodies.values()), sorted(bodies)
+    assert cli_doc == expected
+    for name, body in bodies.items():
+        assert body["disclaimer"] == disclaimer.STANDING_LINE, name
+        assert value not in canonical(body), name
+
+
+def test_the_shared_read_copy_is_unchanged_after_every_read_case(read_db):
+    """Every read handler opens the store read-only (T-5-07): the copy's digest is what it was at the start."""
+    assert _READ_DIGEST["before"] == file_digest(read_db)
 
 
 def test_the_openapi_document_carries_the_latest_route_and_the_standing_line(db, repo_root):
@@ -301,20 +475,26 @@ TABLE_ROUTES = {
     "latest": ("GET", "/v1/latest"),
     "history": ("GET", "/v1/history"),
     "components": ("GET", "/v1/components"),
+    "explain": ("GET", "/v1/explain"),
+    "recompute": ("POST", "/v1/recompute"),
     "status": ("GET", "/v1/freshness"),
     "methodology": ("GET", "/v1/methodology"),
     "run": ("POST", "/v1/runs"),
 }
 
 
-def test_the_registry_keeps_the_interface_table_order_and_only_run_is_privileged():
+def test_the_registry_holds_exactly_the_eight_operations_in_table_order_and_only_run_is_privileged():
     names = [op.name for op in OPERATIONS]
-    assert {"latest", "status", "methodology", "run"} <= set(names)
-    assert names == [name for name in TABLE_ORDER if name in names]
+    assert names == TABLE_ORDER
     assert [op.name for op in OPERATIONS if op.privileged] == ["run"]
     for op in OPERATIONS:
-        if op.name in TABLE_ROUTES:
-            assert (op.method, op.path) == TABLE_ROUTES[op.name], op.name
+        assert (op.method, op.path) == TABLE_ROUTES[op.name], op.name
+
+
+def test_every_operation_has_an_mcp_tool_gli_name_and_a_cli_verb_of_the_same_name():
+    for op in OPERATIONS:
+        assert tool_name(op) == f"gli_{op.name}"
+        assert op.name in cli.VERBS, op.name
 
 
 def test_run_is_projected_only_behind_the_bearer_token_on_both_http_surfaces(db, repo_root):
