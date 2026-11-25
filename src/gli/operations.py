@@ -154,7 +154,7 @@ def _latest(ops: Ops, req: LatestRequest) -> LatestView:
 def _status(ops: Ops, req: StatusRequest) -> StatusView:
     with ops.reader() as conn:
         params = readops._params_for(conn, ops.settings.methodology_path)
-        return readops.status(conn, params, now=ops.ctx.now())
+        return readops.status(conn, params, now=ops.ctx.now(), deadman_days=ops.settings.deadman_days)
 
 
 def _methodology_in_force(conn: Any, path: Any) -> tuple[dict[str, Any], str, str]:
