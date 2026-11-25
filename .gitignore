@@ -6,6 +6,9 @@ __pycache__/
 # GSD executor worktrees (scratch, removed after each wave)
 .claude/worktrees/
 
+# host secret files for compose never enter the repository
+secrets/
+
 # default store location when GLI_DB is unset (the working directory)
 gli.db
 gli.db-shm

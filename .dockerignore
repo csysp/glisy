@@ -1,0 +1,17 @@
+.git
+.planning
+.claude
+research
+tests
+docs
+.venv
+**/__pycache__
+*.db
+*.db-wal
+*.db-shm
+*.db.lock
+.env*
+*.pem
+secrets
+scripts
+BUILD_BRIEF.md
