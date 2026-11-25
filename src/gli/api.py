@@ -13,7 +13,7 @@ allow-list (421), a body cap on REST paths (413), a refusal of tokens in the que
 security headers on every response.
 
 The sections of ``build_app`` run in a fixed order so later plans extend them in place: operation
-routes, asset routes (health now, the chart page and the stored SVG later), the ``/v1`` fallback, the
+routes, asset routes (health, the chart page ``GET /`` and the per-print SVG), the ``/v1`` fallback, the
 error handlers and the MCP mount.
 """
 
@@ -22,23 +22,30 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import inspect
+import json
+import logging
+import secrets
+import sqlite3
 from collections import deque
 from collections.abc import Iterable, Sequence
 from typing import Annotated, Any
 from urllib.parse import parse_qsl
 
-from fastapi import Depends, FastAPI, Query, Request
+from fastapi import Depends, FastAPI, Path, Query, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.security import HTTPBearer
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from gli import __version__, auth, disclaimer, mcp_server
+from gli import __version__, auth, chart, disclaimer, mcp_server, prints, svg
 from gli.errors import HTTP_STATUS, ErrorBody, GliError
 from gli.operations import Operation, Ops
 from gli.redact import SECRET_PARAMS
+from gli.store import print_row
+
+logger = logging.getLogger("gli.api")
 
 API_DESCRIPTION = (
     "Global Liquidity Index (GLI v1.0): one operation set exposed over REST, MCP and the CLI. "
@@ -49,6 +56,7 @@ PRIVILEGED_ERROR_STATUSES = (400, 401, 404, 409, 500)
 FALLBACK_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
 MAX_REST_BODY_BYTES = 16384  # REST bodies; the MCP mount has its own 64 KiB cap in the SDK (T-5-31)
 MCP_PREFIX = mcp_server.STREAMABLE_HTTP_PATH
+MAX_PRINT_ID = 2**63 - 1  # a SQLite integer; a larger id is a bad request, not a fault
 SECURITY_HEADERS = (("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "no-referrer"))
 HTTP_STATUS_OVERRIDES = {405: "bad_request", 401: "unauthorized", 404: "not_found", 400: "bad_request"}
 BEARER_SCHEME = HTTPBearer(
@@ -119,7 +127,38 @@ def _add_operation_routes(app: FastAPI, ops: Ops, run_token: Any) -> None:
         )
 
 
-def _add_asset_routes(app: FastAPI, scheduler: Any) -> None:
+def _try_call(ops: Ops, name: str) -> Any:
+    """The result of an operation with no arguments, or ``None`` when it fails (the page degrades)."""
+    try:
+        return ops.call(name, {})
+    except GliError:
+        return None
+
+
+def _stored_chart(ops: Ops, print_id: int) -> tuple[str, str]:
+    """``(svg text, source)`` of an official print: the stored chart, else the same renderer on demand."""
+    with ops.reader() as conn:
+        row = print_row(conn, print_id)
+        if row is None or row["kind"] not in svg.OFFICIAL_KINDS:
+            raise GliError("not_found")
+        try:
+            stored = json.loads(row["result_json"]).get("chart_svg")
+        except (TypeError, ValueError, AttributeError):
+            stored = None
+        if isinstance(stored, str) and stored:
+            return stored, "stored"
+        bands = prints.load_params(conn, row["methodology_hash"])["bands"]
+        text = svg.chart_for_stored_print(
+            conn,
+            row,
+            edges=[float(edge) for edge in bands["edges"]],
+            names=[str(name) for name in bands["names"]],
+            standing_line=disclaimer.STANDING_LINE,
+        )
+        return text, "rendered"
+
+
+def _add_asset_routes(app: FastAPI, ops: Ops, scheduler: Any) -> None:
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, Any]:
         return {
@@ -127,6 +166,47 @@ def _add_asset_routes(app: FastAPI, scheduler: Any) -> None:
             "scheduler": {"enabled": scheduler is not None},
             "disclaimer": disclaimer.STANDING_LINE,
         }
+
+    @app.get("/", include_in_schema=False, response_class=HTMLResponse)
+    def chart_page() -> HTMLResponse:
+        history = _try_call(ops, "history")
+        status = _try_call(ops, "status")
+        methodology = _try_call(ops, "methodology")
+        nonce = secrets.token_urlsafe(16)
+        body = chart.page_html(
+            history=history,
+            status=status,
+            edges=None if methodology is None else methodology.band_edges,
+            names=None if methodology is None else methodology.band_names,
+            standing_line=disclaimer.STANDING_LINE,
+            nonce=nonce,
+        )
+        return HTMLResponse(
+            body,
+            headers={
+                "Content-Security-Policy": chart.page_csp(nonce),
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.get("/v1/prints/{print_id}/chart.svg", include_in_schema=False)
+    def print_chart(print_id: Annotated[int, Path(ge=1, le=MAX_PRINT_ID)]) -> Response:
+        try:
+            text, source = _stored_chart(ops, print_id)
+        except (sqlite3.Error, LookupError, ValueError, TypeError, OSError) as exc:
+            logger.error("chart route failed (%s)", type(exc).__name__)
+            raise GliError("fault") from None  # a GliError (not_found, fault) passes through untouched
+        return Response(
+            text.encode("utf-8"),
+            media_type="image/svg+xml",
+            headers={
+                "Content-Security-Policy": chart.SVG_CSP,
+                "X-Content-Type-Options": "nosniff",
+                "X-GLI-Chart-Source": source,
+            },
+        )
 
 
 def _add_fallback_routes(app: FastAPI, ops: Ops) -> None:
@@ -341,7 +421,7 @@ def build_app(
         separate_input_output_schemas=False,  # one schema per model, equal to the MCP tool schemas
     )
     _add_operation_routes(app, ops, token)
-    _add_asset_routes(app, scheduler)
+    _add_asset_routes(app, ops, scheduler)
     _add_fallback_routes(app, ops)
     _add_error_handlers(app)
     _document_the_error_taxonomy(app)
