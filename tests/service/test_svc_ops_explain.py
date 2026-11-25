@@ -195,6 +195,7 @@ def test_vs_as_a_print_id_gives_the_same_body_as_vs_as_a_period(db, repo_root):
 def test_a_flash_print_is_explained_or_both_effects_are_null_with_a_reason(db, repo_root):
     doc = explain_everywhere(db, repo_root, {"period": "2026-10", "kind": "flash"})
     assert (doc["kind"], doc["vs_period"]) == ("flash", "2026-09")
+    print("explain flash 2026-10:", doc["decomposition_note"], doc["score_change"])
     if doc["data_effect"] is None:
         assert doc["revision_effect"] is None and doc["decomposition_note"] == EXPLAIN_NOT_COMPUTABLE
     else:
