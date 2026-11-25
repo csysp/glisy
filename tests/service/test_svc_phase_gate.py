@@ -47,8 +47,22 @@ METHODOLOGY = "methodology/gli-v1.0.toml"
 # -- verbs ------------------------------------------------------------------------
 
 
-def test_the_seven_verbs_are_the_agreed_ones():
-    assert sorted(cli.VERBS) == ["backfill", "canary", "latest", "override", "run", "status", "verify"]
+def test_the_twelve_verbs_are_the_agreed_ones():
+    """Plan 05-13 added history, components, explain, recompute and methodology (generated from the registry)."""
+    assert sorted(cli.VERBS) == [
+        "backfill",
+        "canary",
+        "components",
+        "explain",
+        "history",
+        "latest",
+        "methodology",
+        "override",
+        "recompute",
+        "run",
+        "status",
+        "verify",
+    ]
 
 
 @pytest.mark.parametrize("verb", sorted(cli.VERBS))
