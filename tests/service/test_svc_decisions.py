@@ -59,7 +59,12 @@ def _split(text: str):
     if len(HEADING.findall(text)) != 1:
         return None
     match = HEADING.search(text)
-    return text[: match.start()], text[match.end() :]
+    below = text[match.end() :]
+    # The Phase 4 rows end at the next dated heading (K139 onward record later owner rulings).
+    following = re.search(r"^## ", below, re.MULTILINE)
+    if following:
+        below = below[: following.start()]
+    return text[: match.start()], below
 
 
 def _rows(block: str) -> list[tuple[str, list[str] | None]]:
