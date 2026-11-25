@@ -36,7 +36,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from gli import connectors, disclaimer, golden_replay, history, methodology_io, prints
+from gli import connectors, disclaimer, golden_replay, history, methodology_io, prints, svg
 from gli.cli import EXIT_FAULT, EXIT_OK
 from gli.connectors.base import Payload
 from gli.connectors.catalog import load_catalog
@@ -150,6 +150,35 @@ def _column_findings(row: Mapping[str, Any], result: prints.PrintResult) -> list
     return findings
 
 
+def _chart_findings(conn: sqlite3.Connection, row: Mapping[str, Any], params: dict, stored_result: Any) -> list[dict]:
+    """The stored chart of a live official print against a re-render and its stored digest (RA-3, T-5-26).
+
+    Nothing is checked for a print that stores no chart. A finding names the field and a fixed
+    phrase, never the SVG text.
+    """
+    if not isinstance(stored_result, Mapping) or "chart_svg" not in stored_result:
+        return []
+    stored_chart = stored_result["chart_svg"]
+    if not isinstance(stored_chart, str):
+        return [_print_finding(row, "result_json.chart_svg", "matches the re-render", "not text")]
+    try:
+        rendered = svg.chart_for_stored_print(
+            conn,
+            row,
+            edges=params["bands"]["edges"],
+            names=params["bands"]["names"],
+            standing_line=disclaimer.STANDING_LINE,
+        )
+    except Exception as exc:  # noqa: BLE001 - a chart that cannot be rebuilt is a finding, named by type only
+        return [_print_finding(row, "result_json.chart_svg", "matches the re-render", type(exc).__name__)]
+    findings: list[dict] = []
+    if stored_chart != rendered:
+        findings.append(_print_finding(row, "result_json.chart_svg", "matches the re-render", "differs"))
+    if stored_result.get("chart_svg_sha256") != svg.chart_digest(stored_chart):
+        findings.append(_print_finding(row, "result_json.chart_svg_sha256", "digest of the stored chart", "differs"))
+    return findings
+
+
 def _print_findings(conn: sqlite3.Connection, row: Mapping[str, Any], params: dict) -> list[dict]:
     try:
         result = prints.recompute(conn, params, row)
@@ -167,6 +196,7 @@ def _print_findings(conn: sqlite3.Connection, row: Mapping[str, Any], params: di
         return findings
     for item in prints.compare_results(stored_result, result):
         findings.append(_print_finding(row, f"result_json.{item['field']}", item["expected"], item["got"]))
+    findings.extend(_chart_findings(conn, row, params, stored_result))
     return findings
 
 
