@@ -27,8 +27,9 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from gli import disclaimer, methodology_io, planner, prints
+from gli import config, disclaimer, methodology_io, planner, prints
 from gli.cli import EXIT_FAULT, EXIT_OK
+from gli.config import ConfigError, load_settings
 from gli.connectors import base
 from gli.connectors.catalog import load_catalog
 from gli.core import manifest, pipeline, stages
@@ -51,6 +52,13 @@ REGIME_RULE = (
     "the final preferred). It changes only when two consecutive official months fall in the new band, "
     "and then from the second of them."
 )
+
+DEADMAN_RULE = (
+    "A run counts as alive when it was triggered as a run and finished ok or partial (DECISIONS K149); "
+    "overdue when the newest such run started more than the threshold in days before now."
+)
+DEADMAN_NO_RUN = "no run yet"
+DEADMAN_NEVER_SUCCEEDED = "no successful run yet"
 
 
 # ---------------------------------------------------------------------------
@@ -147,6 +155,23 @@ class DueView(BaseModel):
     late: bool = False
 
 
+class DeadmanView(BaseModel):
+    """The dead-man state an outside watcher reads (D-04, RO-2): is the stream of successful runs alive?
+
+    ``days_since_success`` is measured from the newest alive run; when runs exist and none has
+    succeeded it is measured from the first run (``reason`` says so); with no run at all nothing is
+    overdue (``reason`` "no run yet").
+    """
+
+    last_success_run_id: int | None = None
+    last_success_at: str | None = None
+    days_since_success: float | None = None
+    threshold_days: float
+    overdue: bool
+    reason: str | None = None
+    rule: str = DEADMAN_RULE
+
+
 class StatusView(BaseModel):
     now: str
     series: list[SeriesStatus] = Field(default_factory=list)
@@ -155,6 +180,7 @@ class StatusView(BaseModel):
     next_due: list[DueView] = Field(default_factory=list)
     next_due_note: str | None = None
     prints_by_origin: dict[str, int] = Field(default_factory=dict)
+    deadman: DeadmanView | None = None
     disclaimer: str = disclaimer.STANDING_LINE
 
 
@@ -418,6 +444,38 @@ def _last_run(conn: sqlite3.Connection) -> RunStatus | None:
     )
 
 
+def _run_time(text: str) -> dt.datetime:
+    moment = dt.datetime.fromisoformat(text)
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=dt.UTC)
+
+
+def _deadman(conn: sqlite3.Connection, now: dt.datetime, threshold_days: float) -> DeadmanView:
+    """The dead-man state from the run table (D-04): the newest run-trigger run that finished ok or partial."""
+    alive = conn.execute(
+        'SELECT run_id, started_at FROM run WHERE "trigger" = \'run\' AND status IN (\'ok\', \'partial\') '
+        "ORDER BY started_at DESC, run_id DESC LIMIT 1"
+    ).fetchone()
+    if alive is not None:
+        days = round((now - _run_time(alive[1])).total_seconds() / 86400, 2)
+        return DeadmanView(
+            last_success_run_id=int(alive[0]),
+            last_success_at=alive[1],
+            days_since_success=days,
+            threshold_days=threshold_days,
+            overdue=days > threshold_days,
+        )
+    first = conn.execute("SELECT started_at FROM run ORDER BY started_at, run_id LIMIT 1").fetchone()
+    if first is None:
+        return DeadmanView(threshold_days=threshold_days, overdue=False, reason=DEADMAN_NO_RUN)
+    days = round((now - _run_time(first[0])).total_seconds() / 86400, 2)
+    return DeadmanView(
+        days_since_success=days,
+        threshold_days=threshold_days,
+        overdue=days > threshold_days,
+        reason=DEADMAN_NEVER_SUCCEEDED,
+    )
+
+
 def _planner_state(conn: sqlite3.Connection, live_from: str) -> planner.PlannerState:
     stored: set[tuple[str, str]] = set()
     weeks: set[tuple[int, int]] = set()
@@ -450,8 +508,14 @@ def _next_due(conn: sqlite3.Connection, params: Mapping[str, Any], now: dt.datet
     return [DueView(kind=i.kind, ref_period=i.ref_period, asof_date=i.asof_date, reason=i.reason, late=i.late) for i in items], None
 
 
-def status(conn: sqlite3.Connection, params: Mapping[str, Any], *, now: dt.datetime) -> StatusView:
-    """Freshness per consumed series, the last run, the live marker and the prints the planner would store now."""
+def status(
+    conn: sqlite3.Connection,
+    params: Mapping[str, Any],
+    *,
+    now: dt.datetime,
+    deadman_days: float = config.DEFAULT_DEADMAN_DAYS,
+) -> StatusView:
+    """Freshness per consumed series, the last run, the live marker, the dead-man state and the prints due now."""
     if now.tzinfo is None:
         raise ValueError("the status clock must be timezone aware")
     live_from = reader.get_meta(conn, LIVE_FROM_KEY)
@@ -465,6 +529,7 @@ def status(conn: sqlite3.Connection, params: Mapping[str, Any], *, now: dt.datet
         next_due=due,
         next_due_note=note,
         prints_by_origin=counts,
+        deadman=_deadman(conn, now, float(deadman_days)),
     )
 
 
@@ -545,6 +610,18 @@ def _params_for(conn: sqlite3.Connection, methodology_path: Path) -> dict[str, A
     return params
 
 
+def _deadman_line(view: DeadmanView) -> str:
+    if view.last_success_at is None:
+        state = "OVERDUE" if view.overdue else "ok"
+        since = "" if view.days_since_success is None else f" ({view.days_since_success} days since the first run)"
+        return f"dead-man: {state}, {view.reason}{since}"
+    state = "OVERDUE" if view.overdue else "ok"
+    return (
+        f"dead-man: {state}, last successful run {view.last_success_at} "
+        f"({view.days_since_success} days ago, threshold {view.threshold_days:g} days)"
+    )
+
+
 def _status_text(view: StatusView) -> str:
     lines = [f"status at {view.now}", f"live from: {view.live_from_period or 'not set'}"]
     if view.last_run is None:
@@ -553,6 +630,8 @@ def _status_text(view: StatusView) -> str:
         run = view.last_run
         lines.append(f"last run: {run.run_id} ({run.trigger}) {run.status or 'unfinished'} started {run.started_at}")
     lines.append("prints: " + (", ".join(f"{k} {v}" for k, v in sorted(view.prints_by_origin.items())) or "none"))
+    if view.deadman is not None:
+        lines.append(_deadman_line(view.deadman))
     for item in view.series:
         age = "n/a" if item.age_days is None else f"{item.age_days} days"
         lines.append(
@@ -570,11 +649,18 @@ def _status_text(view: StatusView) -> str:
 
 
 def status_main(args, ctx) -> int:
+    try:
+        settings = load_settings(ctx.env, db=args.db, methodology=args.methodology)
+    except ConfigError as exc:  # the text names variables, never values
+        ctx.stderr.write(f"gli: {exc}\n")
+        return EXIT_FAULT
     conn = _open(args, ctx)
     if conn is None:
         return EXIT_FAULT
     try:
-        view = status(conn, _params_for(conn, Path(args.methodology)), now=ctx.now())
+        view = status(
+            conn, _params_for(conn, Path(args.methodology)), now=ctx.now(), deadman_days=settings.deadman_days
+        )
     finally:
         conn.close()
     ctx.stdout.write((view.model_dump_json(indent=2) + "\n") if args.json else _status_text(view))
@@ -582,7 +668,9 @@ def status_main(args, ctx) -> int:
 
 
 __all__ = [
+    "DEADMAN_RULE",
     "PILLAR_NAMES",
+    "DeadmanView",
     "DueView",
     "LatestView",
     "PillarView",
