@@ -95,10 +95,10 @@ def test_history_flags_are_derived_from_the_request_model(db, repo_root):
     assert {p["kind"] for p in doc["points"]} == {"flash"}
 
 
-def test_help_lists_the_twelve_verbs(capsys):
+def test_help_lists_every_verb(capsys):
     assert cli.main(["--help"]) == 0
     out = capsys.readouterr().out
-    assert len(cli.VERBS) == 12
+    assert len(cli.VERBS) == 13
     for verb in cli.VERBS:
         assert verb in out, verb
     for verb in ("history", "components", "explain", "recompute", "methodology"):
