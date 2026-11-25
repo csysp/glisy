@@ -1,0 +1,51 @@
+# GLI service on one host (brief phase 4, plan 05-06).
+#
+# The port is published on the host loopback only. Inside the container the server binds 0.0.0.0
+# (a loopback bind inside the container would be unreachable); the localhost property comes from
+# the publish below. Tailscale Serve on the host forwards the tailnet name to 127.0.0.1:8080.
+#
+# Secrets are files on the host under ./secrets/ (gitignored), mounted at /run/secrets. No secret
+# value appears in this file or in the image.
+
+services:
+  gli:
+    build: .
+    image: gli:local
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - "gli-data:/data"
+    environment:
+      GLI_RUN_TOKEN_FILE: /run/secrets/gli_run_token
+      GLI_FRED_API_KEY_FILE: /run/secrets/gli_fred_api_key
+      GLI_ALLOWED_HOSTS: "${GLI_ALLOWED_HOSTS:-127.0.0.1:*,localhost:*}"
+      # Optional webhook (add the two secrets below and their top-level entries):
+      # GLI_WEBHOOK_URL_FILE: /run/secrets/gli_webhook_url
+      # GLI_WEBHOOK_SECRET_FILE: /run/secrets/gli_webhook_secret
+    secrets:
+      - gli_run_token
+      - gli_fred_api_key
+      # - gli_webhook_url
+      # - gli_webhook_secret
+    stop_grace_period: 60s
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+
+secrets:
+  gli_run_token:
+    file: ./secrets/gli_run_token
+  gli_fred_api_key:
+    file: ./secrets/gli_fred_api_key
+  # gli_webhook_url:
+  #   file: ./secrets/gli_webhook_url
+  # gli_webhook_secret:
+  #   file: ./secrets/gli_webhook_secret
+
+volumes:
+  gli-data: {}
