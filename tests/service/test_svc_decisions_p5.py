@@ -43,6 +43,27 @@ RECORD_PREFIX = "Record (owner answers, 2026-11-25)"
 FORBIDDEN = ("DX" + "Y", "US" + "DX")
 DIAGNOSTICS_RESULT = "research/phase1/results/03_diagnostics.json"
 
+# Plan 05-16 rows, K156 onward: every topic must appear in at least one of them.
+FIRST_GATE_ROW = 156
+PHASE5_TOPICS = (
+    "operations.py",
+    "mcp_server.py",
+    "fred_v1",
+    "fourteen verbs",
+    "sha256:",
+    "PoliteClient",
+    "attempted",
+    "chart_svg",
+    "not_found",
+    "stateless",
+    "exit test",
+    "not done",
+    "K149",
+    "A1",
+    "D-09",
+)
+LAST_ROW_MUST_NAME = ("K149", "A1", "A2", "FRED key", "webhook", "D-09")
+
 # SHA-256 of docs/DECISIONS.md as committed before the Phase 5 section was added (commit bed97b0): the
 # whole file, ending after row K139 (a single trailing newline).
 ABOVE_HEADING_SHA256 = "09dfb5e0c3c88099bff41b36f93463617e02275d14b931fc2b93abe506e8e3e2"
@@ -216,6 +237,39 @@ def test_k155_records_the_owners_live_prints_only_ruling(text):
 def test_no_phase5_row_records_an_owner_item_as_decided(text):
     for row_id, cells in _phase5_rows(text).items():
         assert not cells[1].lstrip("* ").startswith("Decided (owner"), row_id
+
+
+def _gate_rows(text: str) -> dict[str, list[str]]:
+    return {rid: cells for rid, cells in _phase5_rows(text).items() if _number(rid) >= FIRST_GATE_ROW}
+
+
+def test_the_gate_rows_start_at_k156_and_cover_every_phase5_topic(text):
+    rows = _gate_rows(text)
+    assert rows and next(iter(rows)) == f"K{FIRST_GATE_ROW}"
+    body = " ".join(" ".join(cells) for cells in rows.values())
+    missing = [topic for topic in PHASE5_TOPICS if topic not in body]
+    assert missing == [], f"no row from K{FIRST_GATE_ROW} mentions {missing}"
+
+
+def test_the_last_row_is_the_open_g4_item_for_the_owner(text):
+    rows = _phase5_rows(text)
+    last_id = list(rows)[-1]
+    decision, reason = rows[last_id][1], rows[last_id][2]
+    assert decision.lstrip("* ").startswith("Open (owner, G4)"), last_id
+    for name in LAST_ROW_MUST_NAME:
+        assert name in decision, f"the last row ({last_id}) does not name {name}"
+    assert reason.strip()
+
+
+def test_no_row_from_k140_starts_as_decided_by_the_owner(text):
+    for row_id, cells in _phase5_rows(text).items():
+        assert not cells[1].lstrip("* ").startswith("Decided (owner"), row_id
+
+
+def test_the_gate_rows_do_not_claim_the_host_half_of_the_exit_test(text):
+    body = " ".join(" ".join(cells) for cells in _gate_rows(text).values())
+    assert "not marked passed" in body
+    assert "the image running on the chosen host, is not done" in body
 
 
 # -- teeth: planted text must be reported -----------------------------------------

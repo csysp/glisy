@@ -7,8 +7,8 @@
   does (the owner's "live prints only" ruling, K155);
 * the D8 and D10 guard functions of ``test_svc_guards.py`` report nothing;
 * the trees the phase must not change are identical to the planning commit, the methodology SHA-256 equals
-  its sidecar, and every script the build-and-check script calls exists (the Dockerfile digest check joins
-  them once the DECISIONS rows exist, in the same plan).
+  its sidecar, the base image digest of the Dockerfile is recorded in the Phase 5 DECISIONS section, and every
+  script the build-and-check script calls exists.
 
 The exit test's first half (``gli serve`` on loopback, the MCP smoke on both transports and both protocol
 eras, ``gli mcp`` on stdio) is run from the command line and its output is recorded in the plan summary;
@@ -188,6 +188,15 @@ def test_the_methodology_hash_equals_its_sidecar(repo_root):
 
 
 # -- packaging records ------------------------------------------------------------
+
+
+def test_the_base_image_digest_in_the_dockerfile_is_recorded_in_the_phase5_decisions(repo_root):
+    dockerfile = (repo_root / "Dockerfile").read_text(encoding="utf-8")
+    digests = set(re.findall(r"sha256:[0-9a-f]{64}", dockerfile))
+    assert len(digests) == 1, "the Dockerfile must pin exactly one base image digest"
+    decisions = (repo_root / "docs/DECISIONS.md").read_text(encoding="utf-8")
+    section = decisions[decisions.index("GSD Phase 5 (brief phase 4) interfaces and packaging") :]
+    assert digests.pop() in section, "the base image digest is not recorded in the Phase 5 DECISIONS section"
 
 
 def test_every_script_the_build_and_check_script_calls_exists(repo_root):
