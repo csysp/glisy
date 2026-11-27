@@ -194,6 +194,19 @@ def test_the_methodology_hash_equals_its_sidecar(repo_root):
 # -- packaging -------------------------------------------------------------------------------------
 
 
+def _phase5_section(repo_root: Path) -> str:
+    text = (repo_root / "docs/DECISIONS.md").read_text(encoding="utf-8")
+    marker = "## 2026-11-25 — GSD Phase 5 (brief phase 4) interfaces and packaging"
+    assert text.count(marker) == 1
+    return text[text.index(marker) :]
+
+
+def test_the_dockerfile_digest_is_recorded_in_the_phase5_decisions(repo_root):
+    digests = set(DIGEST.findall((repo_root / "Dockerfile").read_text(encoding="utf-8")))
+    assert len(digests) == 1, digests
+    assert digests <= set(DIGEST.findall(_phase5_section(repo_root)))
+
+
 def test_every_script_the_build_and_check_script_runs_exists(repo_root):
     body = (repo_root / "scripts/build-and-check.sh").read_text(encoding="utf-8")
     named = set(re.findall(r"scripts/[A-Za-z0-9_.-]+\.(?:py|sh)", body))
