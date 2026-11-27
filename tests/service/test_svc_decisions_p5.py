@@ -32,6 +32,27 @@ PREVIOUS_HEADING = re.compile(
 )
 ROW = re.compile(r"^\| (K\d+) \| ")
 FIRST_NEW_ROW = 140
+FIRST_GATE_ROW = 156  # plan 05-16 writes K156 onward; plan 05-01 wrote K140 to K155
+# Topics the gate plan's rows must cover (plan 05-16); each must appear in some row from K156.
+PHASE5_TOPICS = (
+    "operations.py",
+    "mcp_server.py",
+    "fred_v1",
+    "fourteen verbs",
+    "sha256:",
+    "PoliteClient",
+    "attempted",
+    "chart_svg",
+    "not_found",
+    "stateless",
+    "exit test",
+    "not done",
+    "K149",
+    "A1",
+    "D-09",
+)
+LAST_ROW_PREFIX = "Open (owner, G4)"
+LAST_ROW_NAMES = ("K149", "A1", "A2", "FRED key", "webhook", "D-09")
 EVIDENCE_PATH = re.compile(
     r"(?:(?:src/gli|tests/service|tests/fixtures_service|tests/fixtures|tests/golden|methodology"
     r"|research/phase0|research/phase1|research/phase2|scripts|docs"
@@ -216,6 +237,39 @@ def test_k155_records_the_owners_live_prints_only_ruling(text):
 def test_no_phase5_row_records_an_owner_item_as_decided(text):
     for row_id, cells in _phase5_rows(text).items():
         assert not cells[1].lstrip("* ").startswith("Decided (owner"), row_id
+
+
+def _gate_rows(text: str) -> dict[str, list[str]]:
+    return {rid: cells for rid, cells in _phase5_rows(text).items() if _number(rid) >= FIRST_GATE_ROW}
+
+
+def test_the_gate_rows_start_at_k156(text):
+    assert next(iter(_gate_rows(text))) == f"K{FIRST_GATE_ROW}"
+
+
+@pytest.mark.parametrize("topic", PHASE5_TOPICS)
+def test_each_phase5_topic_appears_in_a_row_from_k156(text, topic):
+    rows = _gate_rows(text)
+    assert any(topic in " ".join(cells) for cells in rows.values()), f"no row from K{FIRST_GATE_ROW} mentions {topic}"
+
+
+def test_the_last_row_is_the_open_g4_owner_items_row(text):
+    rows = _phase5_rows(text)
+    last_id = list(rows)[-1]
+    decision = rows[last_id][1]
+    assert decision.lstrip("* ").startswith(LAST_ROW_PREFIX), last_id
+    for name in LAST_ROW_NAMES:
+        assert name in decision, f"{last_id} does not name {name}"
+
+
+def test_no_row_from_k140_starts_with_decided_owner(text):
+    for row_id, cells in _phase5_rows(text).items():
+        assert not cells[1].lstrip("* ").startswith("Decided (owner"), row_id
+
+
+def test_the_topic_check_has_teeth():
+    planted = {"K156": ["K156", "**Record: nothing here**", "Evidence: `src/gli/cli.py`."]}
+    assert not any("operations.py" in " ".join(cells) for cells in planted.values())
 
 
 # -- teeth: planted text must be reported -----------------------------------------
