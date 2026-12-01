@@ -54,3 +54,8 @@ Plans 05-07 (history with point-in-time asof, pillars, components), 05-08 (store
 - NOT done and not claimed: the image build and run on a host and the SQLite check inside the image (the second half of the exit test), multi-arch build, Tailscale Serve, OpenClaw registration and skill install, live canary, live ALFRED backfill, live webhook delivery, `scripts/build-and-check.sh` on a host.
 - Observed, not fixed: `ruff check src/gli` reports 22 findings (6 after wave 4); touched by none of plan 05-16.
 - Waiting on the owner: G4 answer (host and architecture, tailnet name, OpenClaw details, webhook URL and auth mode, FRED key, review of K149/K155/K159 readings). Do not deploy, build an image or change any host, and do not start Phase 6, before the answer.
+
+## G4 answered (2026-12-01): "Approve with details" - details NOT yet received
+- Owner chose "Approve with details" at gate G4. The details were to follow in the owner's next message; none have arrived, so nothing has been run on any host and no step of the runbook's G4 section has started.
+- Still needed from the owner: host (AI box or OpenClaw machine), CPU architecture and memory; tailnet name for GLI_ALLOWED_HOSTS and whether Serve on 443 is wanted; OpenClaw registration details (bearer header syntax, include filter, approval prompt); webhook URL and auth mode (bearer or HMAC); FRED key as an env var or mounted file on the host (never in chat or the repo).
+- When the details arrive: record the G4 answer as a DECISIONS row (new dated heading; scope the Phase 5 lint to the next heading as was done for K112 and K139), then run the runbook's G4 steps one at a time, reporting each only after it runs; anything that fails comes back to the owner before a retry that changes the host.
