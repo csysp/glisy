@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 milestone: v1.0
 current_phase: 05
 current_phase_name: Interfaces and packaging (brief phase 4)
-status: executing
-stopped_at: Phase 5 context gathered
+status: waiting_on_owner
+stopped_at: Gate G4 answered "approve with details" on 2026-12-01; details pending (host, tailnet, OpenClaw, webhook, FRED key)
 last_updated: "2026-11-25T16:59:45.027Z"
-last_activity: 2026-11-25
-last_activity_desc: Phase 4 complete, transitioned to Phase 5
+last_activity: 2026-12-04
+last_activity_desc: Phase 5 waves 1 to 8 merged; stopped at G4; branch realigned onto the line of record
 state_head: 5034812aba74f66756752e520551b9fe3f266761
 progress:
   total_phases: 6
@@ -23,14 +23,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-11-16)
 
 **Core value:** Every published index value is reproducible from a versioned formula and the exact stored data vintages it used, a conditions gauge of where liquidity growth stands relative to the last ten years, never an asserted score.
-**Current focus:** Phase 3 — Validation (brief phase 2)
+**Current focus:** Phase 5 — Interfaces and packaging (brief phase 4), at gate G4
 
 ## Current Position
 
-Phase: 05 (Interfaces and packaging (brief phase 4)) — READY TO EXECUTE
+Phase: 05 (Interfaces and packaging (brief phase 4)) — AT GATE G4 (owner details pending)
 Plan: Not started
-Status: Ready to execute
-Last activity: 2026-11-25 — Phase 4 complete, transitioned to Phase 5
+Status: Built and proven offline; G4 answered "approve with details", details not yet received; nothing run on any host
+Last activity: 2026-12-04 — branch realigned onto the owner's line of record; tracking synced
 
 Progress: [███████░░░] 67%
 

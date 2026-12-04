@@ -242,21 +242,21 @@ Plans:
 - [x] 05-09-PLAN.md — Bearer token on POST /v1/runs and gli_run, Host allow-list, body caps, leak-free bounds errors (wave 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 05-10-PLAN.md — explain (data versus revision) and recompute (what-if weights, never stored) operations (wave 4)
-- [ ] 05-11-PLAN.md — Chart page with nonce CSP and the per-print SVG route (wave 4)
-- [ ] 05-12-PLAN.md — Dead-man state on /v1/freshness and notifications from gli run, proven with a fake clock in which runs stop (wave 4)
+- [x] 05-10-PLAN.md — explain (data versus revision) and recompute (what-if weights, never stored) operations (wave 4)
+- [x] 05-11-PLAN.md — Chart page with nonce CSP and the per-print SVG route (wave 4)
+- [x] 05-12-PLAN.md — Dead-man state on /v1/freshness and notifications from gli run, proven with a fake clock in which runs stop (wave 4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 05-13-PLAN.md — CLI verbs history, components, explain, recompute, methodology; exit codes; eight-operation three-surface contract test (wave 5)
+- [x] 05-13-PLAN.md — CLI verbs history, components, explain, recompute, methodology; exit codes; eight-operation three-surface contract test (wave 5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 05-14-PLAN.md — gli serve (uvicorn, scheduler, startup checks) and gli mcp (stdio); MCP smoke on both transports and the smoke script (wave 6)
+- [x] 05-14-PLAN.md — gli serve (uvicorn, scheduler, startup checks) and gli mcp (stdio); MCP smoke on both transports and the smoke script (wave 6)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 05-15-PLAN.md — README, runbook and skill-file drafts with only real commands; G4 steps marked not run (wave 7)
+- [x] 05-15-PLAN.md — README, runbook and skill-file drafts with only real commands; G4 steps marked not run (wave 7)
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 05-16-PLAN.md — Exit test first half from the command line, full gate, DECISIONS K156 onward, validation map; STOP at gate G4 (wave 8, not autonomous)
+- [x] 05-16-PLAN.md — Exit test first half from the command line, full gate, DECISIONS K156 onward, validation map; STOP at gate G4 (wave 8, not autonomous)
 **UI hint**: no
 **Notes**:
 - The chart page is a single server-rendered page, not a frontend app, so no UI design contract is needed.
