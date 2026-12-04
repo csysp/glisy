@@ -82,11 +82,11 @@ created: "2026-11-25"
 | 05-16-T1 | 16 | 8 | RA-1, RA-2, RA-3, RO-1 | T-5-52, T-5-55 | smoke observed on both transports; frozen trees unchanged | integration + CLI | `uv run --group research pytest -q tests/service/test_svc_phase5_gate.py tests/service/test_svc_mcp_smoke.py` | ❌ W0 | ✅ green |
 | 05-16-T2 | 16 | 8 | all | T-5-52 | no owner item recorded as decided | unit | `uv run --group research pytest -q tests/service/test_svc_decisions_p5.py` | amend | ✅ green |
 | 05-16-T3 | 16 | 8 | all | T-5-54, T-5-55 | scrubs clean; origin/main unchanged | suite | full suite command above, slow service tests, freeze checks | existing | ✅ green |
-| 05-16-T4 | 16 | 8 | RO-4, SC1 second half | T-5-53 | blocking-human G4; no host touched | manual | `git rev-parse origin/main` | n/a | ⬜ pending |
+| 05-16-T4 | 16 | 8 | RO-4, SC1 second half | T-5-53 | blocking-human G4; no host touched | manual | `git rev-parse origin/main` | n/a | ⬜ pending (manual G4; the owner answers) |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
-*Observed in plan 05-16 Task 3 (2026-11-26, merged-base worktree): green means the row's tests ran and passed in the full fast suite (`3171 passed, 2 skipped, 19 deselected`), the slow service suite (`1 passed, 1541 deselected`) and, for the extra commands, `uv lock --check`, the scrubs and the freeze checks, all with exit 0. Row 05-16-T4 stays pending: it is the blocking-human G4 checkpoint, which this run did not attempt. The fast service tests also passed under CPython 3.14.6 (`1534 passed, 2 skipped, 1 deselected`).*
+*Plan 05-16 run (2026-11-27, CPython 3.14.6, `.venv`): each automated row is green because its test file passed in the whole fast suite (`3187 passed, 2 skipped, 19 deselected`) and the slow service suite (`1 passed, 1557 deselected`); `uv lock --check`, `bash -n scripts/build-and-check.sh`, the scrubs and the freeze checks also passed. Row 05-16-T4 and the manual rows below stay pending: the owner answers G4 and nothing ran on any host.*
 
 ---
 
@@ -115,7 +115,7 @@ created: "2026-11-25"
 - [x] Sampling continuity: no 3 consecutive tasks without automated verify
 - [x] Wave 0 covers all MISSING references
 - [x] No watch-mode flags
-- [x] Feedback latency < 120s
-- [x] the nyquist compliance flag is set in the frontmatter
+- [ ] Feedback latency < 120s (not met for the whole suite, about 8 minutes; each task's own test files ran in about a minute or less per the plan summaries)
+- [x] `nyquist_compliant` set to true in the frontmatter
 
-**Approval:** automated checks green (plan 05-16); the manual G4 rows above stay pending the owner
+**Approval:** pending (automated checks green; gate G4 and the manual rows are the owner's)

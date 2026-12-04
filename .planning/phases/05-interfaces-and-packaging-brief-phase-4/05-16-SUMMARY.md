@@ -3,147 +3,200 @@ phase: 05-interfaces-and-packaging-brief-phase-4
 plan: 16
 subsystem: phase-gate
 tags: [phase-gate, exit-test, decisions, evidence, g4, d-01, d-02, d-09]
-status: complete
-tasks_completed: "3 of 4 (task 4 is the blocking-human G4 checkpoint, not attempted)"
 
 requires:
   - phase: 05-interfaces-and-packaging-brief-phase-4
-    provides: plans 05-01 to 05-15 (operations layer, adapters, scheduler, webhook, image files, docs)
+    provides: plans 05-01 to 05-15 (operations layer, REST, MCP, CLI, scheduler, webhook, chart, packaging files, docs drafts)
 provides:
-  - "tests/service/test_svc_phase5_gate.py: interface table across registry, REST, MCP (both eras) and CLI; standing line on every response model; stored charts on live official prints only; D8 and D10 guards; frozen trees since bed97b0; methodology hash; Dockerfile digest recorded in DECISIONS; build script references"
-  - "docs/DECISIONS.md rows K156 to K167 (K167 is the open G4 owner row)"
-  - "tests/service/test_svc_decisions_p5.py: PHASE5_TOPICS, last-row and no-decided checks"
-  - "05-VALIDATION.md closed (rows green except the manual G4 row)"
-affects: [G4 owner review, phase 6 parallel run]
-
-requirements-completed: [RA-1, RA-2, RA-3, RO-1, RO-2, RO-4]
-
-key-decisions:
-  - "Rows K156 to K166 record what was built, the guard changes, the observed exit-test evidence and what is not done; K167 lists the open owner items and records none as decided"
+  - tests/service/test_svc_phase5_gate.py (interface table on four surfaces, stored charts, guards, frozen trees, digest record)
+  - docs/DECISIONS.md rows K156 to K167 (K167 is the open G4 owner items row)
+  - PHASE5_TOPICS lint, last-row and no-decided checks in tests/service/test_svc_decisions_p5.py
+  - the closed 05-VALIDATION.md map
+  - the first half of the Phase 5 exit test, observed from the command line
+affects: [phase-06-parallel-run]
 
 actuals:
-  tokens: 21000   # chars/4 over the files written (about 84,000 characters across the test files, the DECISIONS rows and the validation edits)
-  tasks: 3
-  commits: 3      # measured: git rev-list --count abdffe5dcbe4f909da0400abcd7383845ab6dd21..HEAD before this SUMMARY commit
+  tokens: 21000   # chars/4 over the files changed (about 84,000 characters, of which about 37,000 are the DECISIONS rows)
+  tasks: 3        # tasks 1 to 3; task 4 (gate G4) belongs to the orchestrator and was not executed
+  commits: 3      # measured: git rev-list --count abdffe5..HEAD before this SUMMARY commit
 plan_head_before: abdffe5dcbe4f909da0400abcd7383845ab6dd21
-plan_head_after: f7f643e2e03384a8f330ebef38d97aa59b01987d
+plan_head_after: 84899d9c552c91400e27769029686b5e0cb69802
 
-duration: about 1 h 40 min
-completed: 2026-11-26
+tech-stack:
+  added: []
+  patterns:
+    - "the interface table held as data and compared with the registry, the OpenAPI paths, the MCP tool list and the CLI verbs, never with one another"
+
+key-files:
+  created:
+    - tests/service/test_svc_phase5_gate.py
+  modified:
+    - docs/DECISIONS.md
+    - tests/service/test_svc_decisions_p5.py
+    - .planning/phases/05-interfaces-and-packaging-brief-phase-4/05-VALIDATION.md
+
+key-decisions:
+  - "K156 to K166 record Phase 5 as built, K167 lists every open owner item for G4; nothing the owner must decide is recorded as decided"
+  - "The planned twelve rows K156 to K167 were kept (the plan's acceptance names K167 as the last row), so the extra items the orchestrator listed were folded into the rows they belong to rather than added as new rows"
+
+requirements-completed: []
+
+duration: about 2 sessions (usage limit reset between Task 1 and Task 2)
+completed: 2026-11-27
+status: complete
 ---
 
-# Phase 5 Plan 16: Phase gate, exit-test evidence and G4 hand-off Summary
+# Phase 5 Plan 16: Gate, exit-test first half, DECISIONS K156 to K167 Summary
 
-**The first half of the Phase 5 exit test was run from the command line on loopback HTTP and stdio (MCP smoke ok in both protocol eras on both transports), the full gate is green, DECISIONS continues from K156 to K167 ending with the open G4 owner items, and work stops at gate G4 with the second half (the image on a host) recorded as not done.**
+**The MCP smoke test was observed passing from the command line on a real loopback `gli serve` (Streamable HTTP, both protocol eras) and on a real `gli mcp` process (stdio, both eras); the full gate is green; DECISIONS continues to K167 ending with the open G4 owner items; the image-on-a-host half of the exit test is NOT done and NOT claimed.**
 
-Tasks 1 to 3 were executed. Task 4 (the blocking-human G4 checkpoint) was NOT attempted, as instructed: no host was touched, `scripts/build-and-check.sh` was not run, no `docker` command was run, and nothing was pushed or merged.
+G4 outcome: pending owner. Task 4 (the blocking-human checkpoint) was not executed, nothing was presented to the owner, and nothing was run on any host.
 
-## Start and end markers (D-09)
+## Performance
 
-- `git rev-parse origin/main` at start: `42d23f97ab618cc80be46d446cf5d0dd71bda595`; at the end: `42d23f97ab618cc80be46d446cf5d0dd71bda595` (unchanged).
-- Worktree HEAD at start: `abdffe5dcbe4f909da0400abcd7383845ab6dd21` on `worktree-agent-ae85eb0d54bd85d68`.
+- **Tasks:** 3 of 4 (Task 1 tracer, Tasks 2 and 3 auto); Task 4 is the orchestrator's.
+- **Files:** 1 created, 3 modified.
+- **Interpreter:** the repository environment `.venv` was created by uv on CPython 3.14.6 in this worktree; everything below ran on it unless stated. A second run of the fast service tests ran on CPython 3.13 in a scratch environment outside the repository.
 
-## Task 1: the exit test's first half, observed from the command line
+## Task Commits
 
-All of it ran in this build container, with a scratch store under the session scratchpad (outside the repository), no network and the server bound to 127.0.0.1 only.
+1. **Task 1 (tracer): the exit test's first half and the phase gate test** - `20e73eb` (test)
+2. **Task 2: DECISIONS rows K156 to K167 and the Phase 5 topic lint** - `32ab9ee` (docs)
+3. **Task 3: full gate and validation map** - `84899d9` (docs)
 
-| Step | Command (abridged) | Exit | Key output |
-|------|--------------------|------|------------|
-| Seed | `gli backfill --policy latest --recorded-history <repo> --from 2026-07 --to 2026-09 --db <scratch>/gli.db --methodology methodology/gli-v1.0.toml --json` | 0 | `prints_stored: 3`, `months_requested: 3`, `not_computable: []`, `source_problems: []`, `recorded_payloads: 59` |
-| Serve | `gli serve --db <scratch>/gli.db --methodology methodology/gli-v1.0.toml --no-scheduler --port 18080` (background) | n/a | stderr `gli serve: listening on http://127.0.0.1:18080 (scheduler off)`; `/healthz` answered `{"ok":true,"scheduler":{"enabled":false},...}` on the first poll |
-| HTTP smoke | `python scripts/mcp_smoke.py --url http://127.0.0.1:18080/mcp --mode both` | 0 | `mcp smoke: ok (streamable-http, auto)` and `mcp smoke: ok (streamable-http, legacy)` |
-| REST vs CLI | `curl /v1/latest` against `gli latest --json` on the same store, parsed JSON compared | 0 | `REST==CLI parsed JSON equal: True`, prints `[('final', '2026-09')]` |
-| Foreign Host | `curl -H 'Host: evil.example' -X POST /mcp` | 0 | HTTP `421` |
-| No token | `curl -X POST /v1/runs -H 'Content-Type: application/json' -d '{}'` | 0 | HTTP `401` |
-| Stop | `pkill` of the `gli serve` process | n/a | process gone, port 18080 closed (`curl` to `/healthz` failed) |
-| Stdio smoke | `python scripts/mcp_smoke.py --stdio --mode both -- <repo>/.venv/bin/python -m gli mcp --db <scratch>/gli.db --methodology <repo>/methodology/gli-v1.0.toml` | 0 | `mcp smoke: ok (stdio, auto)` and `mcp smoke: ok (stdio, legacy)` |
+## Origin of main (D-09)
 
-After the run `pgrep` showed no `gli serve` or `gli mcp` process, and `git status --porcelain` listed nothing outside the plan's files (the scratch store is in the scratchpad). Binding 127.0.0.1 was not refused in this container, so no transport fell back to the offline smoke test. Curl was called with `--noproxy '*'` because the container routes outbound HTTPS through a proxy; the smoke script needed no proxy setting.
+- At the start: `git rev-parse origin/main` = `42d23f97ab618cc80be46d446cf5d0dd71bda595`; `git rev-parse HEAD` = `abdffe5dcbe4f909da0400abcd7383845ab6dd21` (branch `worktree-agent-ab628e73a193f31c4`, base assertion passed).
+- At the end: `git rev-parse origin/main` = `42d23f97ab618cc80be46d446cf5d0dd71bda595` (unchanged). Nothing was pushed, merged or opened as a pull request.
 
-Gate test `tests/service/test_svc_phase5_gate.py` (commit `55a55db`): `uv run --group research pytest -q tests/service/test_svc_phase5_gate.py tests/service/test_svc_mcp_smoke.py tests/service/test_svc_contract_surfaces.py tests/service/test_svc_schema_parity.py` gave `87 passed in 38.74s` (first run `1 failed, 86 passed`: the REST route comparison picked up the `/v1/{path:path}` fallback route; the test now compares only registry-named routes and asserts that the only other `/v1` routes are the chart asset route and the fallback). `grep -c PLANNING_COMMIT` prints 5 (needs at least 2).
+## Task 1 evidence: the exit test's first half (observed output, 2026-11-26, this build container)
 
-The exit test's SECOND half, "the image runs on the chosen host", is NOT done and NOT marked passed.
+Scratch store under the session scratchpad (outside the repository), scheduler off, no outbound network, no token. All commands ran in the worktree root under `uv run --group research`; the `UV_NATIVE_TLS` deprecation warning that uv prints is omitted.
 
-## Task 2: DECISIONS rows and the topic lint
+1. Scratch store from recorded history:
 
-Commit `9eb14a9`. Rows K156 to K167 appended under the Phase 5 heading: K156 operations layer, K157 and K158 guard changes (fixtures_service guard; the verb lists of `test_svc_phase_gate.py`, `test_svc_cli.py`, `test_svc_ops_cli.py`), K159 digest as re-read plus the container bind reading, K160 webhook client, K161 scheduler rules, K162 stored charts, K163 error and exit codes, K164 MCP mount and bounds, K165 exit-test evidence, K166 not done and not claimed, K167 `Open (owner, G4)`. Facts in the rows come from the plan SUMMARYs, RESUME-LOG and the commands above. The Dockerfile digest check was added to the gate test in this commit (it needs K159).
+```
+$ gli backfill --policy latest --recorded-history <repo> --from 2026-07 --to 2026-09 --db <scratch>/gli.db --methodology methodology/gli-v1.0.toml --json
+exit=0   (about 17 s)
+{ "first_period": "2026-07", "last_period": "2026-09", "months_requested": 3, "not_computable": [],
+  "origin": "backfill", "policy": "latest", "prints_existing": 0, "prints_stored": 3,
+  "recorded_payloads": 59, "run_id": 1, "source_problems": [], ... }
+```
 
-Verify: `uv run --group research pytest -q tests/service/test_svc_decisions_p5.py tests/service/test_svc_decisions.py research/phase2/tests/test_decisions_phase3.py research/phase1/tests/test_decisions_phase2.py research/phase0/tests/test_decisions_md.py tests/service/test_svc_phase5_gate.py` gave `158 passed in 12.06s`. `grep -c '^| K167 |' docs/DECISIONS.md` prints 1; `grep -c PHASE5_TOPICS` prints 2; `scrub_check.py --tokens-only docs/DECISIONS.md` reports 0 hits.
+2. Real server on loopback, started in the background (`gli serve --db <scratch>/gli.db --methodology methodology/gli-v1.0.toml --no-scheduler --port 18080`):
 
-## Task 3: the full gate (2026-11-26)
+```
+stderr: gli serve: listening on http://127.0.0.1:18080 (scheduler off)
+$ curl -s http://127.0.0.1:18080/healthz      (answered on the first poll, within about 1 s)
+{"ok":true,"scheduler":{"enabled":false},"disclaimer":"The index has not been shown to forecast returns."}
+```
+
+3. MCP smoke over Streamable HTTP against the live server:
+
+```
+$ python scripts/mcp_smoke.py --url http://127.0.0.1:18080/mcp --mode both
+mcp smoke: ok (streamable-http, auto)
+mcp smoke: ok (streamable-http, legacy)
+exit=0
+```
+
+4. REST and the CLI on the same store (`curl -s http://127.0.0.1:18080/v1/latest` against `gli latest --json --db <scratch>/gli.db --methodology methodology/gli-v1.0.toml`, both exit 0): parsed JSON equality printed `parsed JSON equal: True`. The answer holds one print, kind final, display 29.7, band Tightening, origin backfill, regime basis "backfill finals (a back-test, not live official prints)". `GET /v1/freshness` and `GET /` also answered (the page: 200 `text/html; charset=utf-8`).
+
+5. Foreign Host and a run without the token:
+
+```
+host-421: 421          (curl -H 'Host: evil.example' -X POST http://127.0.0.1:18080/mcp)
+run-no-token-401: 401  (curl -X POST http://127.0.0.1:18080/v1/runs -H 'Content-Type: application/json' -d '{}')
+HTTP/1.1 401 Unauthorized ... www-authenticate: Bearer ...
+{"code":"unauthorized","message":"a valid bearer token is required","fields":[],"disclaimer":"The index has not been shown to forecast returns."}
+```
+
+6. Server stopped (SIGTERM to the `gli serve` process; `pgrep -af "gli serve"` printed nothing, exit 1; `curl http://127.0.0.1:18080/healthz` then gave `000`, curl exit 7, connection refused). Re-checked at the start of Task 2 after the usage-limit pause: no `gli serve` or `gli mcp` process was running and the port still refused connections.
+
+7. MCP smoke over stdio against a real `gli mcp` subprocess on the same store:
+
+```
+$ python scripts/mcp_smoke.py --stdio --mode both -- <repo>/.venv/bin/python -m gli mcp --db <scratch>/gli.db --methodology <repo>/methodology/gli-v1.0.toml
+mcp smoke: ok (stdio, auto)
+mcp smoke: ok (stdio, legacy)
+exit=0
+```
+
+The loopback bind was not refused, so the offline fallback was not needed. `git status --porcelain` listed only files of this plan after Task 1 (the scratch store, logs and the extra virtual environment are outside the repository; `.venv` is gitignored).
+
+Task 1 gate test: `uv run --group research pytest -q tests/service/test_svc_phase5_gate.py tests/service/test_svc_mcp_smoke.py tests/service/test_svc_contract_surfaces.py tests/service/test_svc_schema_parity.py` gave `88 passed in 37.98s` (12 gate tests as first committed, 23 smoke, 41 contract, 12 parity). A mutation (one interface-table path changed in a throwaway copy of the test file) made exactly the registry and the REST-routes tests fail; the copy was removed. `ruff check` on the new test file: all checks passed. Acceptance: `grep -c PLANNING_COMMIT tests/service/test_svc_phase5_gate.py` printed 4.
+
+## Task 2 evidence
+
+- Rows K156 to K167 appended under the Phase 5 heading (K167 once: `grep -c '^| K167 |' docs/DECISIONS.md` printed 1). K1 to K155 are byte-identical (the K1 to K139 hash test passes; K140 to K155 were not touched).
+- `uv run --group research pytest -q tests/service/test_svc_decisions_p5.py tests/service/test_svc_decisions.py research/phase2/tests/test_decisions_phase3.py research/phase1/tests/test_decisions_phase2.py research/phase0/tests/test_decisions_md.py tests/service/test_svc_phase5_gate.py`: `174 passed in 16.11s`; after one lint fix (`next(iter(...))`) the two Phase 5 files: `60 passed in 8.43s`.
+- `scrub_check.py --tokens-only docs/DECISIONS.md`: `scrub check: 1 files scanned, 0 hits`, exit 0. `grep -c PHASE5_TOPICS tests/service/test_svc_decisions_p5.py` printed 2.
+- Items verified against the SUMMARYs and the code before writing (greps of `DOCUMENT_FAMILY`, `GOLDEN_RENDERS`, the three verb-list test names, `run_stdio`, `assert_sqlite_floor`, the lazy `webhook` import in `run_main`, `stateless_http=True`, the 16 KiB and 64 KiB caps, the fault-notice interval in `serve.py`): all found as the SUMMARYs say. The digest was re-read from Docker Hub on 2026-11-26: `sha256:5862d971d1f0ae26b258cefa4e893556b1d3aba81bd2ff30888704ad378bab67`, `last_updated` 2026-11-12T05:08:10Z, amd64 and arm64 present, unchanged.
+
+## Task 3 evidence: the full gate (CPython 3.14.6, `.venv`)
 
 | Command | Exit | Summary line |
 |---------|------|--------------|
-| `uv lock --check` | 0 | `Resolved 88 packages` |
-| build command `python -m compileall -q research/phase0 research/phase1 research/phase2 src` | 0 | no output |
-| `pytest -q -m "not slow"` | 0 | `3171 passed, 2 skipped, 19 deselected in 549.00s (0:09:08)` |
-| `pytest -q -m slow tests/service` | 0 | `1 passed, 1541 deselected in 130.65s (0:02:10)` |
-| `scrub_check.py` (default) | 0 | `1018 files scanned, 0 hits` |
+| `uv lock --check` | 0 | `Resolved 88 packages in 1ms` |
+| build command (`python -m compileall -q research/phase0 research/phase1 research/phase2 src`) | 0 | no output |
+| `pytest -q -m "not slow"` (whole tree) | 0 (no failure in the summary line) | `3187 passed, 2 skipped, 19 deselected in 488.78s (0:08:08)` (baseline 3,155, +32 from this plan) |
+| `pytest -q -m slow tests/service` | 0 | `1 passed, 1557 deselected in 118.46s` |
+| `scrub_check.py` (whole tree) | 0 | `scrub check: 1018 files scanned, 0 hits` |
 | `scrub_check.py --tokens-only src/gli` | 0 | `188 files scanned, 0 hits` |
 | `scrub_check.py tests/fixtures_service` | 0 | `10 files scanned, 0 hits` |
 | `scrub_check.py --tokens-only docs/DECISIONS.md docs/README.md docs/RUNBOOK.md docs/SKILL.md` | 0 | `4 files scanned, 0 hits` |
-| `scrub_check.py --tokens-only .planning/phases/05-interfaces-and-packaging-brief-phase-4` | 0 | `38 files scanned, 0 hits` (re-run after the validation edit) |
+| `scrub_check.py --tokens-only .planning/phases/05-interfaces-and-packaging-brief-phase-4` | 0 | `38 files scanned, 0 hits` (before this SUMMARY was written; re-run result below) |
 | `research/phase1/freeze.py --check` | 0 | `check: 0 difference(s)` |
 | `research/phase2/freeze_returns.py --check` | 0 | `freeze check: 2 files identical to a fresh build (end month 2026-09)` |
-| `research/phase2/build_validation_doc.py --check` | 0 | no difference reported |
-| `pytest -q research/phase2/tests/test_protocol_order.py` | 0 | `33 passed in 6.60s` |
-| `sha256sum methodology/gli-v1.0.toml` | n/a | `829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c`, equal to the sidecar and to the value in the plan |
-| `git diff --stat bed97b0 -- methodology tests/golden tests/oracle tests/fixtures tests/fixtures_history tests/fixtures_returns research docs/PROTOTYPE.md docs/VALIDATION.md` | 0 | only `research/phase1/tests/test_lock_diff.py` and `research/phase2/tests/test_stack_phase3.py` (the guard edits of K141 and K142, plan 05-01); the frozen trees themselves are empty (also asserted by the gate test) |
-| `git diff --stat bed97b0 -- docs` | 0 | additive only: DECISIONS (rows K140 onward), README, RUNBOOK, SKILL |
-| `git rev-parse origin/main` | 0 | `42d23f97ab618cc80be46d446cf5d0dd71bda595` (unchanged) |
+| `research/phase2/freeze_returns.py --version 2 --check` | 0 | `freeze check: 2 files identical to a fresh build (end month 2026-09)` |
+| `research/phase2/build_validation_doc.py --check` | 0 | no output (0 differences; the script prints nothing on success) |
+| `pytest -q research/phase2/tests/test_protocol_order.py` | 0 | `33 passed in 3.83s` |
+| `sha256sum methodology/gli-v1.0.toml` | - | `829b56937576071afc713c6fc68f87c470485a2ae78c8269cf56d068f3800f8c`, equal to the sidecar and to the value recorded in the plan |
+| `git diff --stat bed97b0 -- <frozen paths>` | 0 | empty (methodology, tests/golden, tests/oracle, research/phase1 liqindex, liqio, inputs, results, notebooks, preregistered.toml, docs/PROTOTYPE.md, docs/VALIDATION.md, research/phase2 protocol.toml, v2, inputs) |
+| `bash -n scripts/build-and-check.sh` | 0 | no output |
+| `git rev-parse origin/main` | 0 | `42d23f97ab618cc80be46d446cf5d0dd71bda595` (equal to the start) |
 
-Python 3.14 (D-01, best effort): CPython 3.14.6 was not installed; `uv python install 3.14` fetched it into uv's user directory (outside the repository). `UV_PROJECT_ENVIRONMENT=<scratch>/venv314 uv run --python 3.14 --group research pytest -q -m "not slow" tests/service` gave `1534 passed, 2 skipped, 1 deselected in 430.57s (0:07:10)`. Not run under 3.14: the root suite, the slow suite, and the image's own interpreter (3.14.10). The repository `.venv` (CPython 3.13.18) was not touched.
+D-01 second interpreter: `UV_PROJECT_ENVIRONMENT=<scratch>/venv313 uv run --python 3.13 --group research pytest -q -m "not slow" tests/service` (run on the Task 1 tree, before the DECISIONS rows were added; `.venv` was not touched): `1535 passed, 2 skipped, 1 deselected in 350.22s (0:05:50)`. The plan's wording expected `.venv` to be CPython 3.13 and the extra run to be 3.14; uv chose CPython 3.14.6 for `.venv` here, so the extra run was done on 3.13 instead. The slow test, the research-tree tests and the DECISIONS rows were not re-run on 3.13.
 
-`05-VALIDATION.md` (commit `f7f643e`): every row green except `05-16-T4`, which stays pending (manual G4); Wave 0 and the sign-off boxes ticked; frontmatter `status: complete`, `wave_0_complete: true`, `nyquist_compliant: true` (`grep -c 'nyquist_compliant: true'` prints 1).
+`05-VALIDATION.md`: 42 of the 43 task rows marked green (each file passed in the full fast suite; the slow suite, `uv lock --check`, `bash -n` and the scrubs also passed), 05-16-T4 and the three manual rows stay pending, Wave 0 ticked, frontmatter `status: complete`, `wave_0_complete: true`, `nyquist_compliant: true` (`grep -c 'nyquist_compliant: true'` printed 1). The "feedback latency under 120 s" sign-off box is left unticked because the whole suite takes about 8 minutes.
 
-## G4 outcome: pending owner
-
-Task 4 was not attempted. Nothing was run on any host. Gate G4 (brief section 9) is waiting for the owner, in plain language:
-
-**Built and proven here.** The eight operations with the same names and JSON on REST, MCP and the CLI (contract test; the gate test compares the report's interface table with the registry, the REST routes, the MCP tools in both protocol eras and the CLI verbs); OpenAPI and MCP schemas from the same models (parity test with a planted drift); the standing line in every response; the webhook and the chart page; the bearer token on the one privileged operation, with a foreign Host answering 421 and a run without a token 401 (both observed above); the scheduler; the dead-man state on `/v1/freshness` proven with a fake clock; the stored SVG per live preliminary and final print, checked by `gli verify`; the static image checks and the wheel matrix for both architectures. The MCP smoke test passed on both transports in both protocol eras (above).
-
-**Not done and not claimed.** The second half of the exit test (the image running on the chosen host); the real image build for x86-64 and ARM64; the SQLite version check inside the image; Tailscale Serve; the OpenClaw registration and skill-file install; the live canary; the one live ALFRED backfill; webhook delivery to a real receiver.
-
-**For the owner to review.** K149 (a run ending ok or partial counts as alive; partial also sends a failure notice); the container bind reading in K159 (0.0.0.0 inside the container, published on 127.0.0.1 only); the defaults K146 to K154. The 13 packages added to the lock (fastapi, uvicorn, mcp and ten dependencies, K141 and K145), the base image digest as re-read (`sha256:5862d971...ab67`, K159) and the pinned uv version (0.11.32, K152).
-
-**Needed from the owner.** The host (the AI box or the OpenClaw machine), its CPU architecture and memory; the tailnet name for `GLI_ALLOWED_HOSTS` and whether Serve on 443 is wanted (A1); the OpenClaw registration details (A2); the webhook URL and auth mode (bearer or HMAC); the FRED key, as an environment variable or a mounted file on the host, never in chat or the repository; approval to run `scripts/build-and-check.sh` on the host. The merge to main stays with the owner (D-09).
-
-Owner reply: none yet (the checkpoint was not presented by this run).
+Observed, not caused by this plan: `ruff check src/gli` reports 22 findings (ISC004 6, BLE001 5, TRY004 2, I001 2 and singles) in `src/gli` files earlier plans wrote; this plan touched no `src/gli` file, the resume log recorded 6 after wave 4, and the count was not investigated or fixed (out of scope).
 
 ## Deviations from Plan
 
-**1. [Rule 3 - Blocking] Gate-test route comparison widened to ignore the `/v1` fallback**
-- **Found during:** Task 1
-- **Issue:** the first version of the REST-route comparison counted every `APIRoute` under `/v1/`, which includes the catch-all `/v1/{path:path}` fallback and the chart asset route, so the interface-table comparison failed.
-- **Fix:** compare routes by registry operation name, and separately assert that the only other `/v1` routes are exactly the chart asset route and the fallback.
-- **Files modified:** `tests/service/test_svc_phase5_gate.py`
-- **Commit:** `55a55db`
+None to scope. Process notes:
 
-**2. [Ordering] The Dockerfile-digest test was added in Task 2, not Task 1**
-- The plan says the check runs "after Task 2"; adding it in Task 1 would have left the Task 1 verify red. It joined the gate test in the Task 2 commit (`9eb14a9`) together with K159.
+**1. [Plan wording] Rows folded into the planned twelve.** The orchestrator's notes asked for rows covering the three verb-list changes, K149 owner review, K155 and the container bind reading, scheduler notice rate limiting, the `gli serve` stderr line, `gli mcp` without the after-run hook, the public `assert_sqlite_floor`, `run_stdio`, the lazy webhook import, history exit 3 and the unverified items. The plan's acceptance names K167 as the last row, so these were folded into K156 to K166 (K158 verbs, K159 bind, K160 import, K161 scheduler and serve, K163 history exit 3, K164 stdio and after-run, K166 unverified) and K149 and the owner review into K167. Every item is in a row; none begins with "Decided".
 
-**3. [Ledger] The plan-head ledger file was not written**
-- The worktree guard refused the shell command that wrote `gsd-plan-head-before-05-16` under the git directory. `plan_head_before` is the worktree base recorded by the branch check (`abdffe5...`) and `commits: 3` was measured with `git rev-list --count` against it.
+**2. [Plan ordering] The digest check moved to Task 2.** The plan says the Dockerfile digest is checked against DECISIONS "after Task 2"; that test was added to the gate test in the Task 2 commit so the Task 1 commit stayed green.
 
-**Total deviations:** 3 (one Rule 3 test fix, two process notes). **Impact:** none on results.
+**3. [Environment] Extra interpreter.** See Task 3 evidence (3.13 as the extra run, 3.14.6 as `.venv`).
+
+## Unverified and not done (reported, not claimed)
+
+- NOT done, not claimed: the image build and run on the chosen host (the second half of the exit test), the SQLite check inside the image, the multi-arch build, Tailscale Serve, the OpenClaw registration and skill install, the live canary, the live ALFRED backfill, webhook delivery to a real receiver, the FRED key. Nothing was run on any host; `scripts/build-and-check.sh` was only syntax-checked.
+- Unverified in tests (also in K166): explain's revision effect never non-zero in a test; the chart hover script not run in a browser; the BOJ parse failure in the combined world at the 2026-12-09 clock not investigated; handlers written before their tests for 05-10, 05-12 and parts of 05-13 and 05-14; no real FRED v1 response seen; the SQLite floor failure path only monkeypatched (container SQLite here 3.53.1).
+- The scratch store, logs and the 3.13 environment live under the session scratchpad and are not part of the repository.
+
+## Open owner items (K167)
+
+Host, CPU architecture and memory; tailnet name for `GLI_ALLOWED_HOSTS` (A1); OpenClaw registration details (A2); webhook URL and auth mode; FRED key (K139) as an environment variable or file on the host; approval to run `scripts/build-and-check.sh`; review of K149 and the defaults K146 to K154 (K155 needs no review, owner ruling 2026-11-25); the container bind reading of K159; A5, A6, A7; K126, K128 and the other K138 items; the merge to main by the owner (D-09).
 
 ## Known Stubs
 
-None found in the files this plan created or changed.
+None. No placeholder value flows to any output.
 
 ## Threat Flags
 
-None: no new network endpoint, auth path or schema was added by this plan (it adds tests, DECISIONS rows and validation records). The loopback server used for the smoke ran only on 127.0.0.1 against a scratch store and was stopped.
+None. The plan adds a test, documentation rows and a validation map; the loopback server was a build-container check and was stopped.
 
-## Unverified
+## G4 outcome: pending owner
 
-- The hover script on the chart page was not run in a browser, and the explain revision effect was never non-zero in a test (carried from the earlier plans).
-- Everything in K166 and K167: image, Tailscale, OpenClaw, canary, live backfill, webhook receiver.
-- The slow service suite holds a single test; the 19 slow tests outside `tests/service` were not run (the plan asks only for the service slow suite).
-- The gate test's frozen-tree comparison is against `bed97b0`; `docs` additions are checked by reading the diff stat above, not by a test.
+Gate G4 (Task 4, `checkpoint:decision`, blocking-human) was not executed here and was not presented to the owner. The orchestrator presents it. The owner's reply is to be recorded by the orchestrator; no answer exists yet.
 
 ## Self-Check: PASSED
 
-- Files exist: `tests/service/test_svc_phase5_gate.py`, `tests/service/test_svc_decisions_p5.py`, `docs/DECISIONS.md` (K156 to K167), `05-VALIDATION.md`.
-- Commits exist on this branch: `55a55db`, `9eb14a9`, `f7f643e` (3 task commits since base `abdffe5`).
-- `git rev-parse origin/main` equals `42d23f97ab618cc80be46d446cf5d0dd71bda595`; no stray process; `git status --porcelain` was clean before this file.
+- FOUND: `tests/service/test_svc_phase5_gate.py`, `docs/DECISIONS.md` (K156 to K167), `tests/service/test_svc_decisions_p5.py`, `05-VALIDATION.md`.
+- FOUND commits (ancestors of HEAD): `20e73eb`, `32ab9ee`, `84899d9`.
+- `scrub_check.py --tokens-only` on the phase folder with this SUMMARY present: `39 files scanned, 0 hits`.
+- `git rev-parse origin/main` still `42d23f97ab618cc80be46d446cf5d0dd71bda595`; no `gli serve` process running.

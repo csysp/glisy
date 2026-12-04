@@ -256,7 +256,7 @@ Plans:
 - [ ] 05-15-PLAN.md — README, runbook and skill-file drafts with only real commands; G4 steps marked not run (wave 7)
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [x] 05-16-PLAN.md — Exit test first half from the command line, full gate, DECISIONS K156 onward, validation map; STOP at gate G4 (wave 8, not autonomous)
+- [ ] 05-16-PLAN.md — Exit test first half from the command line, full gate, DECISIONS K156 onward, validation map; STOP at gate G4 (wave 8, not autonomous)
 **UI hint**: no
 **Notes**:
 - The chart page is a single server-rendered page, not a frontend app, so no UI design contract is needed.
