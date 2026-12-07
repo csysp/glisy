@@ -12,6 +12,8 @@ Phase 3 admits scipy and statsmodels under owner decision D-18, in the research 
 exactly the seven packages in ``PHASE3``. Phase 4 admits pydantic and its three dependencies under D-05.
 Research tooling, not the ``gli`` package (K36). Phase 5 admits fastapi, uvicorn and mcp
 and their ten dependencies under D-05 (``PHASE5``); no package locked before Phase 5 may move.
+The ``dev`` dependency group (ruff and mypy, owner decision of 2026-12-07) adds the six packages in
+``DEV``; they are dev only and never part of the ``gli`` runtime closure.
 """
 
 from __future__ import annotations
@@ -81,6 +83,18 @@ PHASE5 = {
     "sse-starlette": "3.7.1",
     "starlette": "1.10.0",
     "uvicorn": "0.54.0",
+}
+
+# The six packages the ``dev`` group adds to uv.lock (ruff and mypy pinned exactly in pyproject.toml,
+# plus mypy's four dependencies), as resolved by uv 0.11.32.
+DEV_GROUP = {"mypy==2.4.1", "ruff==0.17.5"}
+DEV = {
+    "ast-serialize": "0.13.1",
+    "librt": "0.17.0",
+    "mypy": "2.4.1",
+    "mypy-extensions": "1.2.0",
+    "pathspec": "1.1.1",
+    "ruff": "0.17.5",
 }
 
 # The 75 packages locked immediately before Phase 5 (planning commit bed97b0), name -> version.
@@ -231,6 +245,11 @@ def _phase5_names() -> set[str]:
     return {_norm(n) for n in PHASE5}
 
 
+def _dev_names() -> set[str]:
+    """Names the dev group adds: the six packages of ``DEV``."""
+    return {_norm(n) for n in DEV}
+
+
 def _phase4_names() -> set[str]:
     """Names Phase 4 adds: the four D-05 packages and the renamed project."""
     return {_norm(n) for n in PHASE4} | {_norm(new) for new, _v, _r in RENAMED.values()}
@@ -264,7 +283,7 @@ def _reachable(packages, roots):
 def test_every_new_lock_package_is_reachable_from_the_six(repo_root):
     packages = _load_lock(repo_root)
     baseline = {_norm(n) for n in BASELINE}
-    new = set(packages) - baseline - _phase4_names() - _phase5_names()
+    new = set(packages) - baseline - _phase4_names() - _phase5_names() - _dev_names()
     reachable = _reachable(packages, {**SIX, "scipy": "1.18.1", "statsmodels": "0.15.0"})
     stray = sorted(new - reachable)
     assert not stray, f"packages in uv.lock that are neither baseline nor reachable from the six: {stray}"
@@ -273,7 +292,7 @@ def test_every_new_lock_package_is_reachable_from_the_six(repo_root):
 def test_phase3_adds_exactly_the_seven_packages(repo_root):
     packages = _load_lock(repo_root)
     baseline = {_norm(n) for n in BASELINE}
-    new = set(packages) - baseline - _phase4_names() - _phase5_names()
+    new = set(packages) - baseline - _phase4_names() - _phase5_names() - _dev_names()
     reachable_from_six = _reachable(packages, SIX)
     phase3_only = new - reachable_from_six
     assert phase3_only == {_norm(n) for n in PHASE3}, (
@@ -319,7 +338,7 @@ def test_phase4_adds_exactly_pydantic_its_three_dependencies_and_the_rename(repo
     packages = _load_lock(repo_root)
     baseline = {_norm(n) for n in BASELINE}
     new = set(packages) - baseline
-    phase4_only = new - _reachable(packages, SIX) - {_norm(n) for n in PHASE3} - _phase5_names()
+    phase4_only = new - _reachable(packages, SIX) - {_norm(n) for n in PHASE3} - _phase5_names() - _dev_names()
     expected = {_norm(n) for n in PHASE4} | {"gli"}
     assert phase4_only == expected, f"extra: {sorted(phase4_only - expected)}; missing: {sorted(expected - phase4_only)}"
     for name, version in PHASE4.items():
@@ -346,7 +365,7 @@ def test_gli_lock_entry_is_editable_with_the_runtime_dependencies(repo_root):
 
 def test_phase5_adds_exactly_the_thirteen_packages(repo_root):
     packages = _load_lock(repo_root)
-    added = set(packages) - {_norm(n) for n in PRE_PHASE5}
+    added = set(packages) - {_norm(n) for n in PRE_PHASE5} - _dev_names()
     assert added == _phase5_names(), (
         f"extra: {sorted(added - _phase5_names())}; missing: {sorted(_phase5_names() - added)}"
     )
@@ -383,3 +402,29 @@ def test_pywin32_is_reached_only_through_a_windows_marker(repo_root):
         assert "sys_platform == 'win32'" in edge.get("marker", ""), (
             f"{owner} reaches pywin32 without a win32 marker: {edge}"
         )
+
+
+def test_dev_group_lists_exactly_ruff_and_mypy(repo_root):
+    data = tomllib.loads((repo_root / "pyproject.toml").read_text(encoding="utf-8"))
+    group = {spec.replace(" ", "") for spec in data["dependency-groups"]["dev"]}
+    assert group == DEV_GROUP, f"extra: {sorted(group - DEV_GROUP)}; missing: {sorted(DEV_GROUP - group)}"
+
+
+def test_dev_adds_exactly_the_six_packages_and_moves_nothing(repo_root):
+    packages = _load_lock(repo_root)
+    before = {_norm(n) for n in PRE_PHASE5} | _phase5_names()
+    added = set(packages) - before
+    assert added == _dev_names(), f"extra: {sorted(added - _dev_names())}; missing: {sorted(_dev_names() - added)}"
+    assert len(DEV) == 6
+    for name, version in DEV.items():
+        assert packages[_norm(name)]["version"] == version, (
+            f"{name}: lock has {packages[_norm(name)]['version']}, expected {version}"
+        )
+
+
+def test_dev_tools_are_not_in_the_gli_runtime_closure(repo_root):
+    packages = _load_lock(repo_root)
+    runtime_roots = {dep["name"] for dep in packages["gli"]["dependencies"]}
+    closure = _reachable(packages, runtime_roots)
+    leaked = sorted(closure & _dev_names())
+    assert not leaked, f"dev packages reachable from the gli runtime dependencies (they would enter the image): {leaked}"
