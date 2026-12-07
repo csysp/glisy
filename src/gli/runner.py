@@ -202,10 +202,14 @@ def _parse_stamp(text: str) -> dt.datetime:
 
 
 def _recent(conn: sqlite3.Connection, name: str, now: dt.datetime, hours: float) -> bool:
-    """True when the connector's last recorded fetch is younger than ``hours`` (K30 caching)."""
+    """True when the connector's last *successful* fetch is younger than ``hours`` (K30 caching).
+
+    A failed or quarantined fetch does not count: it must neither hide the failure from the exit
+    code nor stop the fallbacks and the next run from trying again (amends K130; the scheduler
+    still waits the full interval after any fetch before it asks for a refetch)."""
     if hours <= 0:
         return False
-    row = reader.last_fetch(conn, name)
+    row = reader.last_ok_fetch(conn, name)
     if row is None:
         return False
     try:

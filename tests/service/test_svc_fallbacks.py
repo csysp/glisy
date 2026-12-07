@@ -260,20 +260,27 @@ def test_treasury_connector_declares_fallback_only_routes():
     assert conn.fallback_requests(ctx(), ["ea_m2"]) == ()
 
 
+def _recorded_page_size(url: str) -> str:
+    """The request URL with the one deliberate departure from the recording (page 500, recorded at 100) undone."""
+    return url.replace("page[size]=500", "page[size]=100")
+
+
 def test_treasury_window_request_has_the_recorded_canonical_url():
     request = treasury.window_request(dt.date(2026, 11, 9), dt.date(2026, 11, 13))
-    assert canonical_url(request.url, request.params) == canonical_url(load_sidecar(OCB_HOLIDAY)["url"])
+    assert _recorded_page_size(canonical_url(request.url, request.params)) == canonical_url(
+        load_sidecar(OCB_HOLIDAY)["url"]
+    )
     assert request.route == treasury.ROUTE and request.source_key == treasury.SOURCE_KEY
 
 
-def test_treasury_fallback_request_spans_the_clock_minus_35_days_with_page_size_100():
+def test_treasury_fallback_request_spans_the_clock_minus_35_days_with_page_size_500():
     clock = FakeClock(dt.datetime(2026, 11, 13, 9, 0, tzinfo=dt.UTC))
     (request,) = treasury.CONNECTOR.fallback_requests(FetchContext(now=clock.now(), settings=None), ["us_tga"])
     start = (dt.date(2026, 11, 13) - dt.timedelta(days=35)).isoformat()
     assert start == "2026-10-09"
     assert request.params["filter"] == f"record_date:gte:{start},record_date:lte:2026-11-13"
-    assert request.params["page[size]"] == "100" and request.params["format"] == "json"
-    shape = canonical_url(request.url, request.params)
+    assert request.params["page[size]"] == "500" and request.params["format"] == "json"
+    shape = _recorded_page_size(canonical_url(request.url, request.params))
     recorded = canonical_url(load_sidecar(OCB_HOLIDAY)["url"])
     assert shape.replace(start, "2026-11-09") == recorded
     assert treasury.CONNECTOR.source_key_for(request.url) == treasury.SOURCE_KEY
@@ -821,3 +828,12 @@ def test_fedboard_a_missing_data_member_or_a_duplicated_series_fails_closed():
     doubled = twice + b"<kf:Series" + series + b"</kf:Series></frb:DataSet></message:MessageGroup>"
     with pytest.raises(ParseError, match="twice"):
         parse_mini(mini_package(doubled))
+
+
+def test_the_treasury_window_always_fits_one_page_with_room_to_spare():
+    from gli.connectors import treasury
+
+    rows_per_business_day = 4  # opening, closing, deposits, withdrawals (recorded in ocb_holiday_window.json)
+    calendar_days = treasury.WINDOW_DAYS + 1  # the window is inclusive of both ends
+    business_days = -(-calendar_days * 5 // 7) + 1  # worst case across weekday alignments
+    assert business_days * rows_per_business_day < treasury.PAGE_SIZE

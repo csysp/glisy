@@ -300,7 +300,7 @@ def mcp_main(args, ctx: Context) -> int:
     if settings is None:
         return EXIT_FAULT
     if not Path(settings.db_path).is_file():
-        ctx.stderr.write(f"gli: no store at {args.db}\n")
+        ctx.stderr.write(f"gli: no store at {settings.db_path}\n")
         return EXIT_FAULT
 
     from gli import mcp_server

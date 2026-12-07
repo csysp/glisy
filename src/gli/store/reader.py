@@ -129,6 +129,17 @@ def print_series_rows(conn: sqlite3.Connection, print_id: int) -> list[dict[str,
     )
 
 
+def last_ok_fetch(conn: sqlite3.Connection, connector: str) -> dict[str, Any] | None:
+    """The newest fetch of ``connector`` that parsed and was stored (not a failed or quarantined one)."""
+    rows = _dicts(
+        conn.execute(
+            "SELECT * FROM source_fetch WHERE connector = ? AND parse_ok = 1 ORDER BY fetch_id DESC LIMIT 1",
+            (connector,),
+        )
+    )
+    return rows[0] if rows else None
+
+
 def last_fetch(conn: sqlite3.Connection, connector: str) -> dict[str, Any] | None:
     rows = _dicts(
         conn.execute(

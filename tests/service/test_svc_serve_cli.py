@@ -695,3 +695,13 @@ def test_mcp_with_a_malformed_setting_exits_1_naming_the_variable(db, repo_root,
     assert variable in err
     assert value not in err
     assert stdio.calls == []
+
+
+def test_mcp_names_the_resolved_store_path_when_it_came_from_the_environment(tmp_path, repo_root, monkeypatch):
+    FakeStdio(monkeypatch)
+    missing = tmp_path / "from-env.db"
+    ctx = context(FakeClock(AT), env={"GLI_DB": str(missing)})
+    code = cli.main(["mcp", "--methodology", str(Path(repo_root) / METHODOLOGY)], ctx=ctx)
+    assert code == cli.EXIT_FAULT
+    assert ctx.stderr.getvalue() == f"gli: no store at {missing}\n"
+    assert ctx.stdout.getvalue() == ""

@@ -328,3 +328,28 @@ def test_origin_and_vintage_basis_texts_state_origin_and_basis_for_every_policy(
     assert "back-test" not in disclaimer.vintage_basis_text("strict")
     with pytest.raises(ValueError, match="unknown vintage policy"):
         disclaimer.vintage_basis_text("newest")
+
+
+def test_compare_results_also_checks_the_descriptive_fields_a_reader_is_shown(world):
+    result = compute_final(world)
+    stored = json.loads(prints.result_json(result))
+    present = [name for name in prints._DESCRIPTIVE_FIELDS if name in stored]
+    assert present, "the stored result carries none of the descriptive fields"
+    for name in present:
+        damaged = copy.deepcopy(stored)
+        value = damaged[name]
+        if isinstance(value, bool) or value is None:
+            damaged[name] = not value if isinstance(value, bool) else "x"
+        elif isinstance(value, (int, float)):
+            damaged[name] = value + 1
+        elif isinstance(value, str):
+            damaged[name] = value + "x"
+        elif isinstance(value, list):
+            damaged[name] = [*value, "extra"]
+        elif isinstance(value, dict):
+            damaged[name] = {**value, "extra": 1}
+        fields = {f["field"] for f in prints.compare_results(damaged, result)}
+        assert name in fields, f"damage to {name} passed compare_results"
+    # a field the stored result does not carry is not invented as a finding
+    sparse = {k: v for k, v in stored.items() if k not in prints._DESCRIPTIVE_FIELDS}
+    assert prints.compare_results(sparse, result) == []

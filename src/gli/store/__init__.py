@@ -21,6 +21,7 @@ from gli.store.integrity import (
 from gli.store.reader import (
     get_meta,
     last_fetch,
+    last_ok_fetch,
     max_obs_id,
     print_row,
     print_series_rows,
@@ -57,6 +58,7 @@ __all__ = [
     "insert_observations",
     "insert_print",
     "last_fetch",
+    "last_ok_fetch",
     "max_obs_id",
     "methodology_problems",
     "migrate",

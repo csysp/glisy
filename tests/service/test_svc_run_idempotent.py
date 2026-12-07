@@ -341,6 +341,26 @@ def test_a_run_inside_the_refetch_interval_fetches_nothing_unless_forced(world, 
     assert {c["status"] for c in report_of(ctx)["connectors"]} == {"ok"}
 
 
+def test_a_failed_fetch_does_not_count_as_recent_so_the_next_run_retries_it(world, repo_root, tmp_path):
+    db = fresh_copy(world, tmp_path)
+    clock = FakeClock(NOW + dt.timedelta(days=1))
+    broken = Wrapped(recorded_transport(repo_root, today="2026-11-25"), {"data-api.ecb.europa.eu": 500})
+    first = make_context(broken, clock)
+    assert run_gli(db, repo_root, first, "--force") == 2  # ecb failed, the others fetched
+    assert status_rows(db)["ecb"][0] == "failed"
+    # half an hour later, inside the six-hour interval, ECB works again: only the failed connector is retried
+    clock.advance(minutes=30)
+    transport = recorded_transport(repo_root, today="2026-11-25")
+    ctx = make_context(transport, clock)
+    assert run_gli(db, repo_root, ctx) == 0, ctx.stderr.getvalue()
+    by_name = {c["name"]: c for c in report_of(ctx)["connectors"]}
+    assert by_name["ecb"]["status"] == "ok" and by_name["ecb"]["payloads"] > 0
+    for name in ("fred", "nyfed", "boj", "pboc"):
+        assert (by_name[name]["status"], by_name[name]["detail"]) == ("skipped", "recent"), name
+    assert transport.requests, "the failed connector was not requested again"
+    assert status_rows(db)["ecb"][0] == "ok"
+
+
 def test_a_run_after_the_interval_fetches_again(world, repo_root, tmp_path):
     db = fresh_copy(world, tmp_path)
     clock = FakeClock(world["clock_end"] + dt.timedelta(hours=7))

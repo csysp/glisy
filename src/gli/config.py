@@ -34,6 +34,7 @@ DEFAULT_ALLOWED_HOSTS = ("127.0.0.1:*", "localhost:*", "[::1]:*")
 HOST_ENTRY = re.compile(r"^(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(:(\*|[0-9]{1,5}))?$")
 DEFAULT_TICK_MINUTES = 15.0
 DEFAULT_DEADMAN_DAYS = 5.0
+MAX_REFETCH_HOURS = 8760.0  # one year; keeps timedelta(hours=...) finite everywhere (inf crashed the scheduler)
 WEBHOOK_AUTH_MODES = ("none", "bearer", "hmac")
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
@@ -206,8 +207,8 @@ def _hours(env: Mapping[str, str]) -> float:
         value = float(raw)
     except ValueError:
         raise ConfigError("GLI_MIN_REFETCH_HOURS must be a number") from None
-    if not value >= 0.0:
-        raise ConfigError("GLI_MIN_REFETCH_HOURS must not be negative")
+    if not 0.0 <= value <= MAX_REFETCH_HOURS:
+        raise ConfigError(f"GLI_MIN_REFETCH_HOURS must be between 0 and {MAX_REFETCH_HOURS:g} hours")
     return value
 
 

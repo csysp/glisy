@@ -193,7 +193,7 @@ def test_flags_other_than_one_stay_off():
     assert settings.fred_keyless_route is False and settings.allow_old_sqlite is False
 
 
-@pytest.mark.parametrize("value", ["abc", "-1", "nan"])
+@pytest.mark.parametrize("value", ["abc", "-1", "nan", "inf", "-inf", "1e30", "8761"])
 def test_bad_refetch_hours_is_a_config_error(value):
     with pytest.raises(ConfigError):
         load_settings({"GLI_MIN_REFETCH_HOURS": value})
@@ -369,3 +369,12 @@ def test_stored_url_form_has_no_key(sentinel_key):
     assert "api_key" not in response.url_redacted
     assert "api_key=" + sentinel_key in str(transport.calls[0].url)
     assert str(transport.calls[0].url).startswith(f"{URL}?id=WALCL&cosd=2020-01-01&api_key=")
+
+
+def test_the_largest_allowed_refetch_interval_is_a_finite_timedelta():
+    import datetime as dt
+
+    from gli.config import MAX_REFETCH_HOURS
+
+    settings = load_settings({"GLI_MIN_REFETCH_HOURS": str(MAX_REFETCH_HOURS)})
+    assert dt.timedelta(hours=settings.min_refetch_hours).days == 365

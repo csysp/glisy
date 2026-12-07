@@ -55,6 +55,9 @@ PIT_SERIES = (
 _FLOAT_FIELDS = ("score", "Z", "fresh_weight_share")
 _FLOAT_LISTS = ("x", "z", "sub")
 _EXACT_FIELDS = ("band", "degraded", "carried", "partial", "stale", "weight_sensitive", "inputs_hash")
+# Descriptive fields a reader is shown (and the yardstick the print was scored against): compared whenever
+# the stored result carries them, so a damaged value cannot pass `gli verify` unnoticed.
+_DESCRIPTIVE_FIELDS = ("yardstick_month", "yardstick", "ages", "carry_detail", "fresh_units", "label", "asof_date")
 
 
 @dataclass(frozen=True)
@@ -315,6 +318,19 @@ def _finding(field_name: str, expected: Any, got: Any) -> dict:
     return {"field": field_name, "expected": expected, "got": got}
 
 
+def _same_value(stored: Any, got: Any) -> bool:
+    """Exact equality, with floats (and floats inside lists or dicts) compared within the manifest tolerance."""
+    if isinstance(stored, bool) or isinstance(got, bool) or isinstance(stored, str) or isinstance(got, str):
+        return stored == got
+    if isinstance(stored, (int, float)) and isinstance(got, (int, float)):
+        return compare.close(got, stored)
+    if isinstance(stored, Mapping) and isinstance(got, Mapping):
+        return set(stored) == set(got) and all(_same_value(stored[k], got[k]) for k in stored)
+    if isinstance(stored, (list, tuple)) and isinstance(got, (list, tuple)):
+        return len(stored) == len(got) and all(_same_value(a, b) for a, b in zip(stored, got, strict=True))
+    return bool(stored == got)
+
+
 def compare_results(stored_result: Mapping[str, Any], recomputed: Any) -> list[dict]:
     """Differences between a stored ``result_json`` and a recomputed print; ``[]`` when they agree.
 
@@ -338,6 +354,9 @@ def compare_results(stored_result: Mapping[str, Any], recomputed: Any) -> list[d
     for name in _EXACT_FIELDS:
         if stored_result.get(name) != got.get(name):
             findings.append(_finding(name, stored_result.get(name), got.get(name)))
+    for name in _DESCRIPTIVE_FIELDS:
+        if name in stored_result and name in got and not _same_value(stored_result[name], got[name]):
+            findings.append(_finding(name, stored_result[name], got[name]))
     if not compare.display_equal(stored_result.get("display"), got.get("score")):
         findings.append(_finding("display", stored_result.get("display"), got.get("display")))
     want_variants, have_variants = stored_result.get("variants") or {}, got.get("variants") or {}

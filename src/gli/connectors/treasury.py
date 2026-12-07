@@ -62,7 +62,9 @@ URL = "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accoun
 CLOSING_LABEL = "Treasury General Account (TGA) Closing Balance"
 UNIT_FORMAT = "$1,000,000"
 WINDOW_DAYS = 35
-PAGE_SIZE = 100
+# 36 calendar days (WINDOW_DAYS + 1) x at most 26 business days x 4 account rows = 104 rows, over the old
+# page of 100; 500 leaves room for any window while a paged response still fails closed.
+PAGE_SIZE = 500
 WEDNESDAY = 2  # datetime.date.weekday()
 
 ROUTES: tuple[RouteInfo, ...] = (
