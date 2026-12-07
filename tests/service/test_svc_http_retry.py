@@ -13,6 +13,7 @@ import logging
 
 import httpx2
 import pytest
+from svc_support import FakeClock, FixtureTransport, load_sidecar, raising, scripted_transport
 
 from gli.httpclient import (
     BACKOFF_S,
@@ -23,7 +24,6 @@ from gli.httpclient import (
     Response,
 )
 from gli.redact import Secret
-from svc_support import FakeClock, FixtureTransport, load_sidecar, raising, scripted_transport
 
 FRED = "fred.stlouisfed.org"
 URL = f"https://{FRED}/graph/fredgraph.csv"

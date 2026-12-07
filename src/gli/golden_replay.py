@@ -19,6 +19,7 @@ import csv
 import hashlib
 import json
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -61,10 +62,10 @@ def frame_to_records(frame):
     """
     records = []
     columns = list(frame.columns)
-    for period, row in zip(frame.index, frame.itertuples(index=False, name=None)):
-        raw = dict(zip(columns, row))
+    for period, row in zip(frame.index, frame.itertuples(index=False, name=None), strict=False):
+        raw = dict(zip(columns, row, strict=False))
         has_window = not pd.isna(raw["score"])
-        typed = {}
+        typed: dict[str, Any] = {}
         for name in columns:
             value = raw[name]
             kind = column_kind(name)
@@ -92,8 +93,8 @@ def read_expected_monthly(path):
         for fields in reader:
             if len(fields) != len(header):
                 raise ValueError(f"{path}: row has {len(fields)} fields, header has {len(header)}")
-            record = {"period": fields[0]}
-            for name, text in zip(header[1:], fields[1:]):
+            record: dict[str, Any] = {"period": fields[0]}
+            for name, text in zip(header[1:], fields[1:], strict=False):
                 kind = column_kind(name)
                 if text == "":
                     record[name] = None
@@ -142,7 +143,7 @@ def replay_tier(tier_dir, params, *, end) -> list[str]:
     if want and [c for c in want[0] if c != "period"] != columns:
         return ["expected_monthly.csv: committed and recomputed columns differ"]
     exact_keys, float_keys = comparison_keys(columns)
-    for old, new in zip(want, got):
+    for old, new in zip(want, got, strict=False):
         for message in compare.compare_rows(old, new, exact_keys=exact_keys, float_keys=float_keys):
             problems.append(f"{old['period']} {message}")
     return problems

@@ -27,7 +27,7 @@ import datetime as dt
 import json
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict
@@ -272,7 +272,8 @@ def backfill(
         )
         problems: list[str] = []
         if policy == "us_pit":
-            _count, alfred = _ingest_alfred(conn, settings, client, run_id=run_id, now=now, catalog=catalog)
+            # settings is not None here: the us_pit check above already raised BackfillNeedsKey (type narrowing only)
+            _count, alfred = _ingest_alfred(conn, cast(Settings, settings), client, run_id=run_id, now=now, catalog=catalog)
             problems.extend(alfred)
         recorded = 0
         if recorded_root is not None:

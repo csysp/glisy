@@ -584,13 +584,14 @@ def parse_v1(text: str, fred_id: str, *, pit: bool, source_key: str | None = Non
     for row in rows:
         if not isinstance(row, dict):
             raise ParseError(f"{what}: an observation is not an object")
-        date_text, value_text = row.get("date"), row.get("value")
+        date_text: Any = row.get("date")  # validated by _day below
+        value_text = row.get("value")
         _day(date_text, what)
         if not isinstance(value_text, str):
             raise ParseError(f"{what} {date_text}: value is not text")
         known_at = None
         if pit:
-            start = row.get("realtime_start")
+            start: Any = row.get("realtime_start")  # validated by _day below
             _day(start, f"{what} {date_text} realtime_start")
             _day(row.get("realtime_end"), f"{what} {date_text} realtime_end")
             if (date_text, start) in seen:
@@ -774,7 +775,8 @@ def parse_v2_release(text: str, *, wanted: Sequence[str] | None = None, source_k
         for row in rows:
             if not isinstance(row, dict):
                 raise ParseError(f"{what} {fred_id}: an observation is not an object")
-            date_text, value_text = row.get("date"), row.get("value")
+            date_text: Any = row.get("date")  # validated by _day below
+            value_text = row.get("value")
             _day(date_text, f"{what} {fred_id}")
             if not isinstance(value_text, str):
                 raise ParseError(f"{what} {fred_id} {date_text}: value is not text")

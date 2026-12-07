@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+from typing import Any, NoReturn
 
 REQUIRED_TABLES = (
     "meta",
@@ -52,7 +53,7 @@ def digest(data: bytes) -> str:
 # -- validation helpers ---------------------------------------------------------------
 
 
-def _fail(path: str, message: str):
+def _fail(path: str, message: str) -> NoReturn:
     raise ValueError(f"{path}: {message}")
 
 
@@ -65,14 +66,14 @@ def _table(parent, key, path):
     return value
 
 
-def _str(parent, key, path):
+def _str(parent: Any, key: Any, path: Any) -> Any:
     value = parent.get(key) if isinstance(parent, dict) else None
     if not isinstance(value, str) or not value:
         _fail(path, "must be a non-empty string")
     return value
 
 
-def _num(parent, key, path, *, positive=False):
+def _num(parent: Any, key: Any, path: Any, *, positive: bool = False) -> float:
     value = parent.get(key) if isinstance(parent, dict) else None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         _fail(path, "must be a number")

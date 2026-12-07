@@ -570,15 +570,17 @@ def _text(report: RunReport) -> str:
     lines = [f"gli run {report.run_id}: {report.status}"]
     for item in report.connectors:
         lines.append(f"  {item.name}: {item.status} ({item.detail})")
-    for item in report.fallbacks_used:
-        lines.append(f"  fallback {item.connector} for {','.join(item.series)}: {item.status} ({item.detail})")
-    for item in report.prints_stored:
-        flag = " degraded" if item.degraded else ""
-        lines.append(f"  stored {item.kind} {item.ref_period}{flag}")
-    for item in report.prints_existing:
-        lines.append(f"  existing {item.kind} {item.ref_period}")
-    for item in report.prints_failed:
-        lines.append(f"  not computed {item.kind} {item.ref_period}: {item.reason}")
+    for fallback in report.fallbacks_used:
+        lines.append(
+            f"  fallback {fallback.connector} for {','.join(fallback.series)}: {fallback.status} ({fallback.detail})"
+        )
+    for stored in report.prints_stored:
+        flag = " degraded" if stored.degraded else ""
+        lines.append(f"  stored {stored.kind} {stored.ref_period}{flag}")
+    for existing in report.prints_existing:
+        lines.append(f"  existing {existing.kind} {existing.ref_period}")
+    for failed in report.prints_failed:
+        lines.append(f"  not computed {failed.kind} {failed.ref_period}: {failed.reason}")
     lines.append(f"live from {report.live_from_period}")
     lines.append(report.disclaimer)
     return "\n".join(lines) + "\n"

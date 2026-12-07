@@ -25,8 +25,9 @@ from pathlib import Path
 
 import httpx2
 import pytest
-
 import svc_synthetic
+from svc_support import FakeClock, FixtureTransport, load_sidecar
+
 from gli.config import load_settings
 from gli.connectors import fred, load
 from gli.connectors.base import (
@@ -42,7 +43,6 @@ from gli.connectors.base import (
 from gli.connectors.catalog import load_catalog
 from gli.httpclient import PoliteClient
 from gli.redact import canonical_url
-from svc_support import FakeClock, FixtureTransport, load_sidecar
 
 GOLDEN = "tests/golden/gli-v1.0/real/inputs.csv"
 PROVENANCE = "research/phase1/inputs/{}.provenance.json"
@@ -50,7 +50,7 @@ ALFRED = "tests/fixtures/alfred"
 FRED_FIX = "tests/fixtures/fred"
 SYNTH = "tests/fixtures_service/fred_v1"
 START = "2002-12"
-NOW = dt.datetime(2026, 11, 24, 12, 0, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime(2026, 11, 24, 12, 0, 0, tzinfo=dt.UTC)
 
 
 def payload_from(path: Path, *, route: str, source_key: str | None = None, origin: str = "recorded") -> Payload:

@@ -30,13 +30,14 @@ from gli.store import (
     begin_run,
     finish_run,
     insert_print,
+    integrity,
     open_reader,
     open_writer,
+    schema,
     store_methodology,
     store_payload,
     transaction,
 )
-from gli.store import integrity, schema
 
 T0 = "2024-01-01T00:00:00Z"
 BODY = b"[methodology]\nversion = 'test'\n"

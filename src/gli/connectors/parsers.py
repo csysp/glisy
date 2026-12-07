@@ -167,8 +167,9 @@ def parse_boj_csv(text):
         code, name, unit, frequency, category, updated, survey, value = (c.strip() for c in line)
         if not re.match(r"^\d{6}$", survey):
             raise ValueError(f"BOJ SURVEY_DATES {survey!r} is not YYYYMM")
+        cell_value: str | None = value
         if value == "null":
-            value = None
+            cell_value = None
         else:
             _number(value, f"BOJ {code} {survey}")
         rows.append(
@@ -180,7 +181,7 @@ def parse_boj_csv(text):
                 "category": category,
                 "last_update": updated,
                 "obs_date": f"{survey[:4]}-{survey[4:]}",
-                "value": value,
+                "value": cell_value,
             }
         )
     if not rows:

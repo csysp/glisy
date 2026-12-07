@@ -16,8 +16,9 @@ import stat
 
 import httpx2
 import pytest
-
 import recorder  # the Phase 0 recorder, kept as the reference for canonical_url
+from svc_support import FakeClock, raising, scripted_transport
+
 from gli.config import ConfigError, Settings, load_settings
 from gli.httpclient import FetchFailed, PoliteClient
 from gli.redact import (
@@ -28,7 +29,6 @@ from gli.redact import (
     install_log_redaction,
     redact_text,
 )
-from svc_support import FakeClock, raising, scripted_transport
 
 FRED = "fred.stlouisfed.org"
 URL = f"https://{FRED}/graph/fredgraph.csv"
@@ -126,9 +126,9 @@ def test_settings_and_secret_forms_never_contain_the_key(sentinel_key):
         str(secret),
         f"{secret}",
         f"{secret!r}",
-        "{:>40}".format(secret),
-        "%s" % secret,
-        "%r" % (secret,),
+        f"{secret:>40}",
+        "%s" % secret,  # noqa: UP031 - deliberately exercises %-formatting of the secret
+        "%r" % (secret,),  # noqa: UP031 - deliberately exercises %-formatting of the secret
         repr([secret]),
         repr({"k": secret}),
     ]

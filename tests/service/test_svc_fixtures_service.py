@@ -24,8 +24,8 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 import pytest
-
 import svc_synthetic
+
 from gli.redact import SECRET_PARAMS
 
 ROOT = "tests/fixtures_service"

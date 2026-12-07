@@ -178,7 +178,7 @@ def _leaves(where, want, got, problems):
         if len(want) != len(got):
             problems.append(f"{where}: length {len(want)} vs {len(got)}")
             return
-        for i, (a, b) in enumerate(zip(want, got)):
+        for i, (a, b) in enumerate(zip(want, got, strict=False)):
             _leaves(f"{where}[{i}]", a, b, problems)
     elif isinstance(want, bool) or isinstance(got, bool) or isinstance(want, str) or isinstance(got, str):
         if want != got or type(want) is not type(got):

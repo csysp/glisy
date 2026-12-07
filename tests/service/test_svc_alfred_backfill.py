@@ -28,7 +28,7 @@ from test_svc_golden_store import (
     problems_against_golden,
 )
 
-from gli import backfill, cli, disclaimer, prints
+from gli import backfill, cli, prints
 from gli.config import load_settings
 from gli.connectors import fred
 from gli.connectors.base import FetchContext

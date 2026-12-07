@@ -14,6 +14,8 @@ import json
 from decimal import Decimal
 from pathlib import Path
 
+import parse_pboc as research_base
+import pboc_history as research
 import pytest
 from svc_support import FakeClock, FixtureTransport
 
@@ -251,9 +253,6 @@ def test_source_key_for_names_pages_and_refuses_other_urls():
 
 
 # -- the service parsers equal the research copies on every recorded page --------
-
-import parse_pboc as research_base
-import pboc_history as research
 
 
 def recorded_bodies(repo_root, suffixes):

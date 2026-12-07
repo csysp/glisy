@@ -105,7 +105,7 @@ def test_band_rectangles_sit_at_the_methodology_edges(bands):
     for rect, edge in zip(rects[1:], bands["edges"], strict=True):
         score = (zero_y - (rect[0] + rect[1])) / (zero_y - hundred_y) * 100
         assert score == pytest.approx(edge, abs=0.01)
-    for (top, height, _), (next_top, next_height, _) in zip(rects[1:], rects[:-1], strict=True):
+    for (top, height, _), (next_top, _next_height, _) in zip(rects[1:], rects[:-1], strict=True):
         assert top + height == pytest.approx(next_top, abs=0.011)  # the bands tile the plot
     assert len({fill for _, _, fill in rects}) == 5
 

@@ -33,6 +33,7 @@ without the per-input ``agg.<input id>`` columns, which come from the methodolog
 from __future__ import annotations
 
 from datetime import date, timedelta
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -93,7 +94,7 @@ def _standardise(x, *, window, mad_scale, clip, weight_sets, stage_one_fn, stage
     n = x.shape[0] - window + 1
     if n < 1:
         n = 0
-    out = {
+    out: dict[str, Any] = {
         "complete": np.zeros(n, dtype=bool),
         "z_t": np.full((n, 3), np.nan),
         "med": np.full((n, 3), np.nan),

@@ -140,7 +140,7 @@ def test_replay_reports_an_unknown_connector_as_not_replayable_without_importing
 
 
 def test_an_old_print_still_verifies_after_a_later_vintage_revises_its_data(work, repo_root):
-    stored = [dict(zip(("print_id", "inputs_hash", "obs_hwm"), r)) for r in _rows(work, "SELECT print_id, inputs_hash, obs_hwm FROM print")]
+    stored = [dict(zip(("print_id", "inputs_hash", "obs_hwm"), r, strict=False)) for r in _rows(work, "SELECT print_id, inputs_hash, obs_hwm FROM print")]
     assert ingest_revised_vintage(work, repo_root) == 1
     top = one(work, "SELECT MAX(obs_id) FROM observation")
     assert top > max(r["obs_hwm"] for r in stored), "the revision sits above every stored high-water mark"

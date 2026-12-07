@@ -46,7 +46,7 @@ KEEP_HEADERS = (
 
 
 def _utc_now() -> dt.datetime:
-    return dt.datetime.now(dt.timezone.utc)
+    return dt.datetime.now(dt.UTC)
 
 
 @dataclass(frozen=True)
@@ -122,7 +122,7 @@ class PoliteClient:
 
     # -- lifecycle -----------------------------------------------------
 
-    def __enter__(self) -> "PoliteClient":
+    def __enter__(self) -> PoliteClient:
         return self
 
     def __exit__(self, *exc) -> None:

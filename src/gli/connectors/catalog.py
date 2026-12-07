@@ -10,9 +10,10 @@ band from the named source file.
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from importlib import resources
+from typing import cast
 
 from gli.connectors import KNOWN
 
@@ -84,13 +85,13 @@ def _entry(series_id: str, table: Mapping[str, object]) -> CatalogEntry:
     if scope != "all" and not table.get("ratio_scope_note"):
         raise CatalogError(f"{series_id}: a ratio_scope other than all needs a ratio_scope_note")
     primary = table["primary"]
-    fallbacks = tuple(table["fallbacks"])  # type: ignore[arg-type]
+    fallbacks: tuple[str, ...] = tuple(cast("Iterable[str]", table["fallbacks"]))  # shape checked by the catalog schema
     for name in (primary, *fallbacks):
         if name not in KNOWN:
             raise CatalogError(f"{series_id}: unknown connector {name!r}")
     labels = {
-        str(key): tuple(value)  # type: ignore[arg-type]
-        for key, value in dict(table["unit_labels"]).items()  # type: ignore[call-overload]
+        str(key): tuple(value)
+        for key, value in dict(cast("Mapping[str, Iterable[str]]", table["unit_labels"])).items()  # shape checked by the catalog schema
     }
     for key in labels:
         if key.split(":", 1)[0] not in KNOWN:

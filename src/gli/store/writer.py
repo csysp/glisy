@@ -72,6 +72,13 @@ def _atomic(conn: sqlite3.Connection) -> Iterator[sqlite3.Connection]:
             yield conn
 
 
+def _rowid(cur: sqlite3.Cursor) -> int:
+    """``lastrowid`` of an INSERT; it is never None right after a successful INSERT."""
+    if cur.lastrowid is None:
+        raise RuntimeError("INSERT produced no rowid")
+    return cur.lastrowid
+
+
 def _clean_value(value: Any) -> float | None:
     """NaN and None become NULL; everything else is a float (REAL round-trips exactly)."""
     if value is None:
@@ -140,7 +147,7 @@ def begin_run(conn: sqlite3.Connection, *, trigger: str, now: str, code_version:
             'INSERT INTO run ("trigger", started_at, code_version) VALUES (?, ?, ?)',
             (trigger, now, code_version),
         )
-    return int(cur.lastrowid)
+    return _rowid(cur)
 
 
 def finish_run(
@@ -178,7 +185,7 @@ def record_connector(
             "VALUES (?, ?, ?, ?, ?, ?)",
             (run_id, connector, status, detail, started_at, finished_at),
         )
-    return int(cur.lastrowid)
+    return _rowid(cur)
 
 
 def record_fetch(
@@ -224,7 +231,7 @@ def record_fetch(
                 origin,
             ),
         )
-    return int(cur.lastrowid)
+    return _rowid(cur)
 
 
 # ---------------------------------------------------------------------------
@@ -409,7 +416,7 @@ def insert_print(
             f"INSERT INTO print ({', '.join(PRINT_COLUMNS)}) VALUES ({placeholders})",
             values,
         )
-        print_id = int(cur.lastrowid)
+        print_id = _rowid(cur)
         conn.executemany(
             "INSERT INTO print_series (print_id, series_id, n_rows, first_obs, last_obs, "
             "max_known_at, max_obs_id, series_digest, source_keys) "

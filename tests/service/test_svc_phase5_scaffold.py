@@ -19,6 +19,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from svc_stores import file_digest
+from svc_support import FakeClock
 from svc_surfaces import (
     canonical,
     cli_json,
@@ -29,7 +30,6 @@ from svc_surfaces import (
     rest_client,
     same_json,
 )
-from svc_support import FakeClock
 from svc_worlds import (
     RUN2_AT,
     WORLD_BACKFILL,

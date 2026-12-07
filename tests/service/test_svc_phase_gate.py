@@ -26,11 +26,10 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 import pytest
+import test_svc_guards
 
 from gli import cli, connectors
 from gli.connectors import base
-
-import test_svc_guards
 
 PLANNING_COMMIT = "4f54bfc"
 FROZEN_CODE_TREES = (

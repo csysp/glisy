@@ -16,7 +16,6 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import cases as research_cases
-import goldens as research_goldens
 import numpy as np
 import pandas as pd
 import plain_oracle
@@ -35,12 +34,12 @@ SYNTHETIC_INPUTS = ROOT / "tests" / "golden" / "gli-v1.0" / "synthetic" / "input
 REAL_INPUTS = ROOT / "tests" / "golden" / "gli-v1.0" / "real" / "inputs.csv"
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _loaded():
     return methodology_io.load_methodology(METHODOLOGY)
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _tier_obs(tier):
     return research_cases.load_tier_observations(tier)
 
@@ -97,7 +96,7 @@ def _leaves(where, want, got, problems):
         if len(want) != len(got):
             problems.append(f"{where}: length {len(want)} vs {len(got)}")
             return
-        for i, (a, b) in enumerate(zip(want, got)):
+        for i, (a, b) in enumerate(zip(want, got, strict=False)):
             _leaves(f"{where}[{i}]", a, b, problems)
     elif isinstance(want, bool) or isinstance(got, bool) or isinstance(want, str) or isinstance(got, str):
         if want != got or type(want) is not type(got):
@@ -144,7 +143,7 @@ def test_snapshot_availability_changes_only_what_the_publication_filter_removes(
 # -- agreement with the independent oracle --------------------------------------------------
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _both():
     params = _loaded()[0]
     obs = golden_replay.read_inputs(SYNTHETIC_INPUTS)

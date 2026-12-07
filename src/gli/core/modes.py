@@ -355,7 +355,7 @@ def inputs_canonical(obs, params, *, kind, ref_period, asof, methodology_sha256,
     for sid in _consumed_ids(params, kind):
         sub = obs[obs["series_id"] == sid]
         sub = sub[(sub["obs_date"] >= start) & (sub["obs_date"].str.slice(0, 7) <= end) & sub["value"].notna()]
-        pairs = sorted(zip(sub["obs_date"], sub["value"]), key=lambda pair: pair[0])
+        pairs = sorted(zip(sub["obs_date"], sub["value"], strict=False), key=lambda pair: pair[0])
         series[sid] = [[d, repr(float(v))] for d, v in pairs]
     body = {
         "methodology_sha256": methodology_sha256,
@@ -496,7 +496,7 @@ def compute_print(obs, params, *, kind, ref_period, asof, methodology_sha256, av
             raise ValueError(f"no complete {norm['window']}-month window ends at the yardstick month {yardstick}")
         signal = x.loc[ref].to_numpy(dtype=float)
         if np.isnan(signal).any():
-            missing = [n for n, v in zip(x.columns, signal) if np.isnan(v)]
+            missing = [n for n, v in zip(x.columns, signal, strict=False) if np.isnan(v)]
             raise ValueError(f"{key}: pillar signal {missing} missing at {asof}")
         med = np.array([frozen[f"med{i}"] for i in (1, 2, 3)], dtype=float)
         mad = np.array([frozen[f"mad{i}"] for i in (1, 2, 3)], dtype=float)

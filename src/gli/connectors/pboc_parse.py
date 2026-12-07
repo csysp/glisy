@@ -264,7 +264,7 @@ def _values_for(row: list[str], label_index: int, periods: list[str]) -> dict[st
         raise ParseError("row has fewer value cells than header periods")
     return {
         period: (value if value != "" else None)
-        for period, value in zip(periods, cells[: len(periods)])
+        for period, value in zip(periods, cells[: len(periods)], strict=False)
     }
 
 

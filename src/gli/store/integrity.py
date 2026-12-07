@@ -54,7 +54,7 @@ def schema_problems(conn: sqlite3.Connection) -> list[Finding]:
             findings.append({"table": name, "problem": f"missing {kind}"})
         elif live[(kind, name)] != definition:
             findings.append({"table": name, "problem": "changed definition"})
-    for kind, name in sorted(set(live) - set(expected)):
+    for _kind, name in sorted(set(live) - set(expected)):
         findings.append({"table": name, "problem": "unexpected object"})
     version = int(conn.execute("PRAGMA user_version").fetchone()[0])
     if version != schema.SCHEMA_VERSION:

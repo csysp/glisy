@@ -32,6 +32,7 @@ class Secret:
     """A value that never prints: repr, str and format give ``Secret('****')``."""
 
     __slots__ = ("_value",)
+    _value: str
 
     def __init__(self, value: str):
         if not isinstance(value, str) or not value:

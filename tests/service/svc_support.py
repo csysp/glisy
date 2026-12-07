@@ -47,14 +47,14 @@ class FixtureTransport(httpx2.MockTransport):
         super().__init__(self._handle)
 
     @classmethod
-    def from_files(cls, paths, aliases=None) -> "FixtureTransport":
+    def from_files(cls, paths, aliases=None) -> FixtureTransport:
         table: dict[str, dict] = {}
         for path in paths:
             cls._add(table, Path(path), prefer=None)
         return cls(table, aliases)
 
     @classmethod
-    def from_roots(cls, roots, prefer=None, aliases=None) -> "FixtureTransport":
+    def from_roots(cls, roots, prefer=None, aliases=None) -> FixtureTransport:
         """Index every fixture under ``roots``. Two files with one canonical URL raise
         unless ``prefer`` (a path, or a callable on a path) names the one to keep."""
         table: dict[str, dict] = {}
@@ -110,7 +110,7 @@ class FakeClock:
     """A controllable clock. ``sleep`` records the request and advances; nothing waits."""
 
     def __init__(self, start: dt.datetime | None = None):
-        self._now = start or dt.datetime(2026, 11, 24, 12, 0, 0, tzinfo=dt.timezone.utc)
+        self._now = start or dt.datetime(2026, 11, 24, 12, 0, 0, tzinfo=dt.UTC)
         self._mono = 1000.0
         self.sleeps: list[float] = []
 
