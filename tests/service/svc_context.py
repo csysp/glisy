@@ -14,8 +14,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import httpx2
+from svc_stores import context as make_context
 from svc_support import FakeClock
 
+from gli import cli
 from gli.context import fred_context
 from gli.httpclient import PoliteClient
 from gli.redact import canonical_url
@@ -176,3 +178,47 @@ def dump_tables(db_path: str | Path) -> dict[str, list[tuple]]:
         return {name: [tuple(r) for r in conn.execute(f'SELECT * FROM "{name}" ORDER BY rowid')] for name in names}
     finally:
         conn.close()
+
+
+# -- the run hook -----------------------------------------------------------
+
+RUN_AT = dt.datetime(2026, 12, 9, 15, 0, 0, tzinfo=dt.UTC)
+METHODOLOGY = "methodology/gli-v1.0.toml"
+
+
+def failing_transport(factory) -> httpx2.MockTransport:
+    """A transport whose every request raises ``factory(request)`` (a transport failure)."""
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        raise factory(request)
+
+    return httpx2.MockTransport(handle)
+
+
+def standard_bodies() -> dict[str, bytes]:
+    """Synthetic bodies for both series: the S&P ten-year window and the long Nasdaq history."""
+    return {
+        "SP500": synthetic_fredgraph(
+            "SP500", "2016-12-12", "2026-12-08", base_value=100.0, step=0.5, blanks=("2019-05-31",)
+        ),
+        "NASDAQCOM": synthetic_fredgraph(
+            "NASDAQCOM", "1971-02-05", "2026-12-08", base_value=50.0, step=0.01, dots=("2020-02-12",)
+        ),
+    }
+
+
+def run_gli(
+    db: Path,
+    repo_root: Path,
+    *,
+    env: Mapping[str, str],
+    transport: httpx2.MockTransport,
+    clock: FakeClock | None = None,
+    flags: Iterable[str] = ("--force",),
+) -> tuple[int, str, str]:
+    """``gli run --json <flags>`` over ``db`` (a copy of a world store); returns code, stdout, stderr."""
+    clock = clock or FakeClock(RUN_AT)
+    ctx = make_context(clock, env=dict(env), transport=transport)
+    args = ["run", "--json", *flags, "--db", str(db), "--methodology", str(Path(repo_root) / METHODOLOGY)]
+    code = cli.main(args, ctx=ctx)
+    return code, ctx.stdout.getvalue(), ctx.stderr.getvalue()  # type: ignore[attr-defined]

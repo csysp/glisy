@@ -507,6 +507,21 @@ def _run_status(connector_reports: Sequence[ConnectorReport]) -> str:
     return "failed" if len(failed) == len(attempted) else "partial"
 
 
+def _refresh_context(settings: Settings, ctx: Context, *, force: bool) -> None:
+    """Fetch the chart page's context series; never raises and never touches the run (K176).
+
+    A recorded failure (an HTTP error, a quarantined payload) is a row in the context store and
+    writes nothing here. An unexpected fault writes one line naming the exception type only.
+    """
+    try:
+        from gli.context import refresh
+
+        refresh.refresh_all(settings, ctx, force=force)
+    except Exception as exc:
+        with contextlib.suppress(Exception):
+            ctx.stderr.write(f"gli: context fetch failed ({type(exc).__name__})\n")
+
+
 def run_once(settings: Settings, *, ctx: Context, force: bool = False, fetch: bool = True) -> RunReport:
     """One whole ``gli run``. Raises ``gli.lock.Busy`` when another run holds the lock."""
     params, sha256, body = methodology_io.load_methodology(settings.methodology_path)
@@ -555,9 +570,13 @@ def run_once(settings: Settings, *, ctx: Context, force: bool = False, fetch: bo
                 with contextlib.suppress(Exception):  # the original fault is the one to report
                     writer.finish_run(conn, run_id, status="failed", report_json=None, now=base.utc_text(ctx.now()))
                 raise
-            return report
         finally:
             conn.close()
+        # The report is final and the main connection is closed; the context fetch (default off)
+        # runs last, inside the lock, and can change nothing the run reports or stores (K176).
+        if fetch and settings.context_enabled:
+            _refresh_context(settings, ctx, force=force)
+        return report
 
 
 # ---------------------------------------------------------------------------
