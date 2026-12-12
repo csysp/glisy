@@ -17,9 +17,9 @@ from svc_support import FakeClock
 from svc_surfaces import rest_call, rest_client
 from svc_worlds import combined_world, world_copy
 
-from gli import disclaimer, prints, svg
+from gli import chart, disclaimer, prints, svg
 from gli.api import build_app
-from gli.config import load_settings
+from gli.config import DEFAULT_TICK_MINUTES, load_settings
 from gli.operations import OPERATIONS, Operation, Ops
 from gli.store import open_reader
 
@@ -228,10 +228,10 @@ HOSTILE_ID = '<img src=x onerror=alert(1)>"&\''
 HOSTILE_CONNECTOR = '"><script>alert(2)</script>&amp;'
 
 
-def hostile_operations() -> tuple[Operation, ...]:
-    """The registry with ``status`` returning hostile series id and connector name."""
+def hostile_operations(base: tuple[Operation, ...] = OPERATIONS) -> tuple[Operation, ...]:
+    """The registry (``base``) with ``status`` returning hostile series id and connector name."""
     ops_list = []
-    for op in OPERATIONS:
+    for op in base:
         if op.name != "status":
             ops_list.append(op)
             continue
@@ -260,8 +260,8 @@ def test_hostile_store_strings_appear_only_in_escaped_form(db, repo_root):
     assert text.count("</script>") == 1
 
 
-def test_the_page_loads_nothing_external_and_has_no_inline_handlers(db, repo_root):
-    text = get(db, repo_root, "/").text
+def assert_nothing_external(text: str) -> None:
+    """The page loads nothing external, has no inline handler and none of the forbidden names."""
     assert "http://" not in text.replace(SVG_NAMESPACE, "")
     assert "https://" not in text
     assert "//" not in text.replace(SVG_NAMESPACE, "")  # no scheme-relative URL either
@@ -273,8 +273,266 @@ def test_the_page_loads_nothing_external_and_has_no_inline_handlers(db, repo_roo
         assert word.lower() not in text.lower()
 
 
+def test_the_page_loads_nothing_external_and_has_no_inline_handlers(db, repo_root):
+    assert_nothing_external(get(db, repo_root, "/").text)
+
+
 def test_the_svg_asset_has_no_script_and_no_external_reference(db, repo_root):
     pid = print_id_of(db, kind="preliminary", origin="live")
     text = get(db, repo_root, f"/v1/prints/{pid}/chart.svg").text
     assert "<script" not in text and "http://" not in text.replace(SVG_NAMESPACE, "") and "https://" not in text
     assert not re.search(r"\son[a-z]+\s*=", text)
+
+
+# -- time spans: one server-rendered svg per span, offered only when the history is longer ---------
+
+
+def synthetic_points(view, count: int) -> list:
+    """``count`` official months from 2014-01: back-test finals, then two live points."""
+    out = []
+    for i in range(count):
+        score = float((i * 7) % 101)
+        live = i >= count - 2
+        out.append(
+            view.points[0].model_copy(
+                update={
+                    "print_id": i + 1,
+                    "ref_period": f"{2014 + i // 12}-{i % 12 + 1:02d}",
+                    "score": score,
+                    "display": f"{score:.1f}",
+                    "origin": "live" if live else "backfill",
+                    "backtest": not live,
+                    "kind": "final",
+                }
+            )
+        )
+    return out
+
+
+def long_history_operations(count: int, *, last_update: dict | None = None) -> tuple[Operation, ...]:
+    """The registry with ``history`` returning ``count`` synthetic official months."""
+    ops_list = []
+    for op in OPERATIONS:
+        if op.name != "history":
+            ops_list.append(op)
+            continue
+
+        def handler(ops, req, _real=op.handler):
+            view = _real(ops, req)
+            points = synthetic_points(view, count)
+            if last_update:
+                points[-1] = points[-1].model_copy(update=last_update)
+            return view.model_copy(update={"points": points, "count": count})
+
+        ops_list.append(Operation(**{**op.__dict__, "handler": handler}))
+    return tuple(ops_list)
+
+
+WRAPPER = re.compile(
+    r'<div class="span" id="span-([^"]+)" data-span="([^"]+)" data-months="(\d+)"( hidden)?>\n(.*?)\n</div>', re.DOTALL
+)
+BUTTON = re.compile(r'<button type="button" data-span="([^"]+)" aria-pressed="(true|false)">([^<]*)</button>')
+
+
+def wrappers(text: str) -> list[tuple[str, int, bool, str]]:
+    """``(key, months, hidden, svg text)`` of every span wrapper, in page order."""
+    out = []
+    for ident, key, months, hidden, body in WRAPPER.findall(text):
+        assert ident == key
+        out.append((key, int(months), bool(hidden), body))
+    return out
+
+
+def buttons(text: str) -> list[tuple[str, str]]:
+    return [(key, pressed) for key, pressed, _label in BUTTON.findall(text)]
+
+
+def old_chart(history, methodology) -> str:
+    """The single chart the page drew before the spans: every history point, same call."""
+    points = [
+        svg.ChartPoint(ref_period=p.ref_period, score=p.score, origin=p.origin, kind=p.kind, print_id=p.print_id)
+        for p in history.points
+    ]
+    return svg.render_svg(
+        points, edges=methodology.band_edges, names=methodology.band_names, standing_line=disclaimer.STANDING_LINE
+    ).rstrip("\n")
+
+
+def long_page(db, repo_root, count: int, **kwargs):
+    return get(db, repo_root, "/", operations=long_history_operations(count, **kwargs))
+
+
+@pytest.mark.parametrize(
+    ("count", "expected"),
+    [
+        (130, ["max", "10y", "5y", "1y"]),
+        (121, ["max", "10y", "5y", "1y"]),
+        (120, ["max", "5y", "1y"]),
+        (61, ["max", "5y", "1y"]),
+        (60, ["max", "1y"]),
+        (40, ["max", "1y"]),
+        (13, ["max", "1y"]),
+        (12, ["max"]),
+        (1, ["max"]),
+    ],
+)
+def test_a_span_is_offered_only_when_the_history_has_more_months_than_the_span(db, repo_root, count, expected):
+    text = long_page(db, repo_root, count).text
+    found = wrappers(text)
+    assert [w[0] for w in found] == expected
+    assert [b[0] for b in buttons(text)] == expected
+    for key, _months, hidden, body in found:
+        assert hidden is (key != "max")
+        assert body.startswith("<svg ") and body.endswith("</svg>")
+    assert buttons(text) == [(key, "true" if key == "max" else "false") for key in expected]
+    assert text.count("</svg>") == len(expected)
+
+
+def test_each_span_chart_holds_only_its_last_months(db, repo_root):
+    count = 130
+    ops = make_ops(db, repo_root, operations=long_history_operations(count))
+    history = ops.call("history", {})
+    methodology = ops.call("methodology", {})
+    text = long_page(db, repo_root, count).text
+    found = {key: (months, body) for key, months, _hidden, body in wrappers(text)}
+    for key, months in (("10y", 120), ("5y", 60), ("1y", 12)):
+        given_months, body = found[key]
+        assert given_months == months
+        chosen = [
+            svg.ChartPoint(ref_period=p.ref_period, score=p.score, origin=p.origin, kind=p.kind, print_id=p.print_id)
+            for p in history.points[-months:]
+        ]
+        expected = svg.render_svg(
+            chosen, edges=methodology.band_edges, names=methodology.band_names, standing_line=disclaimer.STANDING_LINE
+        ).rstrip("\n")
+        assert body == expected
+        pairs = sum(len(v.split()) for v in re.findall(r'points="([^"]*)"', body))
+        assert pairs == months
+        labels = re.findall(r'class="axis-label"[^>]*>([^<]*)<', body)
+        assert labels == [history.points[-months].ref_period, history.points[-1].ref_period]
+    assert found["max"][0] == 0
+
+
+def test_the_max_chart_is_byte_identical_to_the_old_single_chart_on_a_long_history(db, repo_root):
+    ops = make_ops(db, repo_root, operations=long_history_operations(130))
+    expected = old_chart(ops.call("history", {}), ops.call("methodology", {}))
+    found = {key: body for key, _months, _hidden, body in wrappers(long_page(db, repo_root, 130).text)}
+    assert found["max"] == expected
+
+
+def test_the_max_chart_is_byte_identical_to_the_old_single_chart_on_the_real_world(db, repo_root):
+    ops = make_ops(db, repo_root)
+    expected = old_chart(ops.call("history", {}), ops.call("methodology", {}))
+    text = get(db, repo_root, "/").text
+    found = wrappers(text)
+    assert [w[0] for w in found] == ["max"]
+    assert found[0][3] == expected
+    assert text.count("</svg>") == 1 and text.count('class="band"') == 5
+
+
+def test_a_span_whose_chart_cannot_be_rendered_is_left_out(db, repo_root, monkeypatch):
+    real = svg.render_svg
+
+    def picky(points, **kwargs):
+        if len(points) == 60:
+            raise ValueError("no 60 month chart")
+        return real(points, **kwargs)
+
+    monkeypatch.setattr(svg, "render_svg", picky)
+    text = long_page(db, repo_root, 130).text
+    assert [w[0] for w in wrappers(text)] == ["max", "10y", "1y"]
+    assert [b[0] for b in buttons(text)] == ["max", "10y", "1y"]
+
+
+def test_when_no_chart_can_be_rendered_there_is_no_button_and_no_wrapper(db, repo_root, monkeypatch):
+    def never(points, **kwargs):
+        raise ValueError("no chart")
+
+    monkeypatch.setattr(svg, "render_svg", never)
+    text = long_page(db, repo_root, 130).text
+    assert "Chart not available." in text
+    assert "<button" not in text and 'class="span"' not in text and "<svg" not in text
+
+
+def test_the_script_reads_each_span_wrapper_and_slices_its_points(db, repo_root):
+    text = long_page(db, repo_root, 130).text
+    script = text.split("<script", 1)[1]
+    assert "div.span" in script and "data-months" in script and "pts.slice(-" in script
+    assert "document.querySelector('svg')" not in script
+
+
+# -- span hash, reload and the page rules on a long history ------------------------------------------
+
+PAGE_CSP_PINNED = (
+    "default-src 'none'; script-src 'nonce-abc'; style-src 'nonce-abc'; connect-src 'self'; "
+    "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+
+
+def script_text(text: str) -> str:
+    """The body of the one nonce script element."""
+    return re.search(r'<script nonce="[^"]*">\n(.*?)</script>', text, re.DOTALL).group(1)
+
+
+def test_the_script_keeps_the_span_in_the_hash_reloads_and_maps_the_hover_per_span(db, repo_root):
+    script = script_text(long_page(db, repo_root, 130).text)
+    for needed in (
+        "location.hash",
+        "#span=",
+        "location.hash = 'span=' + b.getAttribute('data-span')",
+        "hashchange",
+        "'click'",
+        "'mousemove'",
+        "pts.slice(-",
+        "textContent",
+        "location.reload()",
+        str(chart.RELOAD_MS),
+        str(svg.LEFT),
+        str(svg.WIDTH - svg.RIGHT),
+        str(svg.WIDTH),
+    ):
+        assert needed in script, needed
+    assert "document.querySelector('svg')" not in script
+    assert "innerHTML" not in script
+    assert "//" not in script
+    assert not re.search(r"\bon[a-z]+\s*=", script)
+
+
+def test_the_reload_interval_is_the_scheduler_default_tick():
+    assert chart.RELOAD_MS == int(DEFAULT_TICK_MINUTES * 60 * 1000) == 900000
+
+
+def test_the_page_says_nothing_visible_about_the_reload(db, repo_root):
+    text = long_page(db, repo_root, 130).text
+    visible = re.sub(r"<script.*?</script>", "", text, flags=re.DOTALL).lower()
+    assert "reload" not in visible and "minute" not in visible
+
+
+def test_the_long_page_keeps_one_script_one_style_and_the_pinned_csp(db, repo_root):
+    response = long_page(db, repo_root, 130)
+    header_nonce, script_nonces, style_nonces = nonces(response)
+    assert script_nonces == [header_nonce] and style_nonces == [header_nonce]
+    assert response.text.count("<script") == 1 and response.text.count("</script>") == 1
+    assert response.text.count("<style") == 1
+    assert response.headers["content-security-policy"] == chart.page_csp(header_nonce)
+    assert chart.page_csp("abc") == PAGE_CSP_PINNED
+
+
+def test_hostile_strings_on_a_long_history_appear_only_in_escaped_form(db, repo_root):
+    hostile_last = {"ref_period": HOSTILE_ID, "display": HOSTILE_CONNECTOR, "band": '<b>x</b>"'}
+    base = long_history_operations(130, last_update=hostile_last)
+    response = get(db, repo_root, "/", operations=hostile_operations(base))
+    assert response.status_code == 200
+    text = response.text
+    for raw in (HOSTILE_ID, HOSTILE_CONNECTOR, "<b>x</b>"):
+        assert raw not in text
+    escaped_id = "&lt;img src=x onerror=alert(1)&gt;&quot;&amp;&#x27;"
+    escaped_connector = "&quot;&gt;&lt;script&gt;alert(2)&lt;/script&gt;&amp;amp;"
+    assert f"<strong>{escaped_connector}</strong> &middot; {escaped_id} &middot; &lt;b&gt;x&lt;/b&gt;&quot;" in text
+    assert f">{escaped_id}</text>" in wrappers(text)[0][3]  # the axis label of the Max chart
+    assert "<img" not in text
+    assert text.count("<script") == 1 and text.count("</script>") == 1
+
+
+def test_the_long_page_loads_nothing_external_and_has_no_inline_handlers(db, repo_root):
+    assert_nothing_external(long_page(db, repo_root, 130).text)

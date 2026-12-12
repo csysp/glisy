@@ -1,10 +1,12 @@
 """The one embedded HTML chart page (RA-3, D-06, D12): server-rendered, self-contained, escaped.
 
 ``page_html`` turns the results of the ``history``, ``status`` and ``methodology`` operations into one
-HTML5 document: the latest official point, the inline SVG chart of the official history (the same
-``svg.render_svg`` the stored charts use), the freshness table, the last run and the standing line.
-A few lines of same-origin vanilla JavaScript call ``/v1/history`` for a hover read-out and write text
-with ``textContent`` only.
+HTML5 document: the latest official point, the inline SVG charts of the official history, the freshness
+table, the last run and the standing line. The page draws one chart per offered span (Max, 10y, 5y, 1y;
+a span only when the history holds more months than the span) with the same ``svg.render_svg`` the
+stored charts use; ``svg.py`` is not changed by the page, so every stored chart still re-renders
+identically. A few lines of same-origin vanilla JavaScript call ``/v1/history`` for a hover read-out and
+write text with ``textContent`` only.
 
 The page loads nothing external: no script source, no font, no image, no stylesheet link, no inline
 event-handler attribute. Every string that came from the store or from a data source is passed through
@@ -25,6 +27,12 @@ from gli import svg
 PAGE_TITLE = "GLI v1.0"
 NOT_AVAILABLE = "not available"
 SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'"
+# Matches the scheduler's default 15-minute tick; the page is rendered per request with no-store, so a
+# reload shows the latest print.
+RELOAD_MS = 15 * 60 * 1000
+
+# (key, button label, months); 0 months means every point. One year is the smallest span (owner, 2026-12-12).
+SPANS: tuple[tuple[str, str, int], ...] = (("max", "Max", 0), ("10y", "10y", 120), ("5y", "5y", 60), ("1y", "1y", 12))
 
 STYLE = """\
 body{font-family:sans-serif;margin:1.5rem auto;max-width:46rem;padding:0 1rem;color:#1f2933;background:#ffffff}
@@ -37,6 +45,9 @@ td.num{text-align:right}
 .standing{margin-top:1.5rem;padding:.5rem .75rem;border-left:4px solid #7b8794;background:#f5f7fa}
 .muted{color:#52606d}
 #readout{columns:2;font-size:.85rem;padding-left:1.25rem}
+#spans{margin:.25rem 0 .5rem}
+#spans button{font:inherit;margin-right:.25rem}
+#spans button[aria-pressed="true"]{font-weight:bold}
 """
 
 
@@ -54,16 +65,37 @@ def _e(value: object) -> str:
 
 
 def _script(nonce: str) -> str:
-    """The hover read-out: same-origin ``fetch('/v1/history')``, text written with ``textContent`` only."""
+    """Span toggle (kept in ``location.hash``), hover read-out and reload: same-origin fetch, ``textContent`` only."""
     left, right, width = svg.LEFT, svg.WIDTH - svg.RIGHT, svg.WIDTH
     body = (
         "(function () {\n"
         "  var list = document.getElementById('readout');\n"
         "  var hover = document.getElementById('hover');\n"
-        "  var chart = document.querySelector('svg');\n"
+        "  var wraps = Array.prototype.slice.call(document.querySelectorAll('div.span'));\n"
+        "  var buttons = Array.prototype.slice.call(document.querySelectorAll('#spans button'));\n"
         "  function line(p) {\n"
         "    return p.ref_period + '  ' + p.display + '  ' + p.band + (p.backtest ? '  back-test' : '  live');\n"
         "  }\n"
+        "  function show(key) {\n"
+        "    wraps.forEach(function (w) { w.hidden = w.getAttribute('data-span') !== key; });\n"
+        "    buttons.forEach(function (b) {\n"
+        "      b.setAttribute('aria-pressed', b.getAttribute('data-span') === key ? 'true' : 'false');\n"
+        "    });\n"
+        "  }\n"
+        "  function pick() {\n"
+        "    var h = location.hash;\n"
+        "    var found = 'max';\n"
+        "    if (h.indexOf('#span=') !== 0) { return found; }\n"
+        "    var key = h.slice('#span='.length);\n"
+        "    wraps.forEach(function (w) { if (w.getAttribute('data-span') === key) { found = key; } });\n"
+        "    return found;\n"
+        "  }\n"
+        "  buttons.forEach(function (b) {\n"
+        "    b.addEventListener('click', function () { location.hash = 'span=' + b.getAttribute('data-span'); });\n"
+        "  });\n"
+        "  window.addEventListener('hashchange', function () { show(pick()); });\n"
+        "  show(pick());\n"
+        f"  window.setTimeout(function () {{ location.reload(); }}, {RELOAD_MS});\n"
         "  fetch('/v1/history').then(function (r) { return r.json(); }).then(function (d) {\n"
         "    var pts = d.points || [];\n"
         "    pts.forEach(function (p) {\n"
@@ -71,13 +103,18 @@ def _script(nonce: str) -> str:
         "      li.textContent = line(p);\n"
         "      list.appendChild(li);\n"
         "    });\n"
-        "    if (!chart || pts.length < 2) { return; }\n"
-        "    chart.addEventListener('mousemove', function (e) {\n"
-        "      var box = chart.getBoundingClientRect();\n"
-        f"      var x = (e.clientX - box.left) / box.width * {width};\n"
-        f"      var i = Math.round((x - {left}) / ({right} - {left}) * (pts.length - 1));\n"
-        "      i = Math.max(0, Math.min(pts.length - 1, i));\n"
-        "      hover.textContent = line(pts[i]);\n"
+        "    wraps.forEach(function (w) {\n"
+        "      var chart = w.querySelector('svg');\n"
+        "      var n = Number(w.getAttribute('data-months'));\n"
+        "      var span = n > 0 ? pts.slice(-n) : pts;\n"
+        "      if (!chart || span.length < 2) { return; }\n"
+        "      chart.addEventListener('mousemove', function (e) {\n"
+        "        var box = chart.getBoundingClientRect();\n"
+        f"        var x = (e.clientX - box.left) / box.width * {width};\n"
+        f"        var i = Math.round((x - {left}) / ({right} - {left}) * (span.length - 1));\n"
+        "        i = Math.max(0, Math.min(span.length - 1, i));\n"
+        "        hover.textContent = line(span[i]);\n"
+        "      });\n"
         "    });\n"
         "  }).catch(function () { hover.textContent = 'read-out not available'; });\n"
         "})();\n"
@@ -106,10 +143,31 @@ def _chart_section(history: Any, edges: Sequence[float] | None, names: Sequence[
         for p in history.points
     ]
     try:
-        chart = svg.render_svg(points, edges=edges, names=names, standing_line=standing_line)
+        full = svg.render_svg(points, edges=edges, names=names, standing_line=standing_line)
     except ValueError:
         return f'<p class="muted">Chart {NOT_AVAILABLE}.</p>'
-    return chart.rstrip("\n")
+    offered: list[tuple[str, str, int, str]] = [("max", "Max", 0, full.rstrip("\n"))]
+    for key, label, months in SPANS:
+        if months == 0 or len(points) <= months:
+            continue
+        try:
+            span_chart = svg.render_svg(points[-months:], edges=edges, names=names, standing_line=standing_line)
+        except ValueError:
+            continue
+        offered.append((key, label, months, span_chart.rstrip("\n")))
+    lines = ['<div id="spans" role="group" aria-label="Time span">']
+    for key, label, _months, _chart in offered:
+        pressed = "true" if key == "max" else "false"
+        lines.append(f'<button type="button" data-span="{_e(key)}" aria-pressed="{pressed}">{_e(label)}</button>')
+    lines.append("</div>")
+    for key, _label, months, chart in offered:
+        hidden = "" if key == "max" else " hidden"
+        lines.append(
+            f'<div class="span" id="span-{_e(key)}" data-span="{_e(key)}" data-months="{_e(months)}"{hidden}>'
+        )
+        lines.append(chart)
+        lines.append("</div>")
+    return "\n".join(lines)
 
 
 def _freshness_section(status: Any) -> str:
