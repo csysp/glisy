@@ -151,14 +151,21 @@ None of these steps has been run. They need the host the owner chooses and happe
    docker compose up -d --build
    ```
 
-4. Put Tailscale Serve in front of `127.0.0.1:8080` with the `tailscale serve` command of the installed version, then add the tailnet name to `GLI_ALLOWED_HOSTS` in the host environment (for example `127.0.0.1:*,localhost:*,<your-tailnet-name>`; a name with no port matches a Host header that carries none). Restart the service after changing it.
+4. Put Tailscale Serve in front of `127.0.0.1:8080` with the `tailscale serve` command of the installed version, then add the Host the clients will send, with its port, to `GLI_ALLOWED_HOSTS` in the host environment (for example `127.0.0.1:*,localhost:*,<your-tailnet-name>:8443`; an entry with a port matches only that port, an entry with no port matches only a Host header that carries none). Restart the service after changing it. On the OpenClaw host port 443 was already held by the gateway's own Serve listener (`foreground listener already exists for port 443`), so GLI uses `sudo tailscale serve --bg --https=8443 http://127.0.0.1:8080`; the port-443 address then answers with the gateway, not GLI (K172).
 5. Run the MCP smoke against the running service from a repository checkout:
 
    ```sh
    uv run python scripts/mcp_smoke.py --url http://127.0.0.1:8080/mcp
    ```
 
-6. Register the endpoint with OpenClaw using `openclaw mcp add`, pointing at `https://<your-tailnet-name>/mcp`, with an include filter so ordinary agents see the seven read tools only and an approval prompt on `gli_run`, then run `openclaw mcp doctor --probe`. Check the exact option names with the installed version; they are not verified here. Install [SKILL.md](SKILL.md) as the skill file.
+6. Register the endpoint with OpenClaw using `openclaw mcp add`, pointing at `https://<your-tailnet-name>:8443/mcp`. OpenClaw 2026.12.6 refuses to edit its MCP config while its gateway runs (`mcp add` and `mcp doctor` with probing are offline-only there), so register with its no-probe option and test through an agent (K172). Two entries keep the run tool apart; the commands are in the block below. Check the exact option names with the installed version. Install [SKILL.md](SKILL.md) as the skill file.
+
+   ```sh
+   openclaw mcp add gli --no-probe --transport streamable-http --url https://<your-tailnet-name>:8443/mcp --include gli_latest,gli_history,gli_components,gli_explain,gli_recompute,gli_status,gli_methodology
+    openclaw mcp add gli-run --no-probe --transport streamable-http --url https://<your-tailnet-name>:8443/mcp --header "Authorization=Bearer $(cat <token-file>)" --include gli_run --approval prompt
+   ```
+
+   The second line starts with a space so a shell with `HISTCONTROL=ignorespace` keeps it out of its history. OpenClaw stores the header in its own config file.
 7. The one live backfill and the canary, once the FRED key exists. The owner chose `us_pit` on 2026-12-12 (K171); `latest` also exists and every output labels the basis, but the two cannot share one store, so the choice is made on a fresh store. The order matters, and the service must not be started before the backfill, because its scheduler would store current rows for the US series first and `us_pit` would then refuse the store. Run the backfill with the recorded history: the live PBOC pages hold only about 22 months of China M2 and total assets, and a print needs a 120-month window, so without `--recorded-history` every month is "not computable". The recorded history is read from the repository checkout (mount it read-only into the container), and the run was observed on the OpenClaw host to store 153 prints and verify with 0 mismatches (K171). Start the service afterwards and run `gli run --force` once to add the live rows. The canary is opt-in and reports shapes only.
 
    ```sh
