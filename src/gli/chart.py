@@ -27,6 +27,9 @@ from gli import svg
 PAGE_TITLE = "GLI v1.0"
 NOT_AVAILABLE = "not available"
 SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'"
+# Matches the scheduler's default 15-minute tick; the page is rendered per request with no-store, so a
+# reload shows the latest print.
+RELOAD_MS = 15 * 60 * 1000
 
 # (key, button label, months); 0 months means every point. One year is the smallest span (owner, 2026-12-12).
 SPANS: tuple[tuple[str, str, int], ...] = (("max", "Max", 0), ("10y", "10y", 120), ("5y", "5y", 60), ("1y", "1y", 12))
@@ -62,7 +65,7 @@ def _e(value: object) -> str:
 
 
 def _script(nonce: str) -> str:
-    """The span toggle and hover read-out: same-origin ``fetch('/v1/history')``, text via ``textContent`` only."""
+    """Span toggle (kept in ``location.hash``), hover read-out and reload: same-origin fetch, ``textContent`` only."""
     left, right, width = svg.LEFT, svg.WIDTH - svg.RIGHT, svg.WIDTH
     body = (
         "(function () {\n"
@@ -79,9 +82,20 @@ def _script(nonce: str) -> str:
         "      b.setAttribute('aria-pressed', b.getAttribute('data-span') === key ? 'true' : 'false');\n"
         "    });\n"
         "  }\n"
+        "  function pick() {\n"
+        "    var h = location.hash;\n"
+        "    var found = 'max';\n"
+        "    if (h.indexOf('#span=') !== 0) { return found; }\n"
+        "    var key = h.slice('#span='.length);\n"
+        "    wraps.forEach(function (w) { if (w.getAttribute('data-span') === key) { found = key; } });\n"
+        "    return found;\n"
+        "  }\n"
         "  buttons.forEach(function (b) {\n"
-        "    b.addEventListener('click', function () { show(b.getAttribute('data-span')); });\n"
+        "    b.addEventListener('click', function () { location.hash = 'span=' + b.getAttribute('data-span'); });\n"
         "  });\n"
+        "  window.addEventListener('hashchange', function () { show(pick()); });\n"
+        "  show(pick());\n"
+        f"  window.setTimeout(function () {{ location.reload(); }}, {RELOAD_MS});\n"
         "  fetch('/v1/history').then(function (r) { return r.json(); }).then(function (d) {\n"
         "    var pts = d.points || [];\n"
         "    pts.forEach(function (p) {\n"
