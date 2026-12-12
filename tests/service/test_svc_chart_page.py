@@ -741,7 +741,7 @@ def test_labels_never_crowd_on_a_very_long_history(count):
 
 
 def _mark_label_xs(periods: list[str]) -> list[float]:
-    return [float(formula_x(m.index, len(periods))) for m in chart.markers(periods) if m.label is not None]
+    return [float(formula_x(m.position, len(periods))) for m in chart.markers(periods) if m.label is not None]
 
 
 def test_a_hostile_ref_period_gives_no_marker():

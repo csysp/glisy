@@ -94,9 +94,9 @@ def _period(text: str) -> tuple[int, int] | None:
 
 
 class Marker(NamedTuple):
-    """One vertical marker: the point index, its ``YYYY-MM`` and the label (``None`` for a minor line)."""
+    """One vertical marker: the point position, its ``YYYY-MM`` and the label (``None`` for a minor line)."""
 
-    index: int
+    position: int
     month: str
     label: str | None
 
@@ -170,7 +170,7 @@ def overlay_svg(periods: Sequence[str]) -> str:
         f'font-family="sans-serif" font-size="{MARK_FONT_SIZE}">'
     ]
     for marker in found:
-        x = _mark_n(xs[marker.index])
+        x = _mark_n(xs[marker.position])
         css = "mark" if marker.label is not None else "mark-minor"
         opacity = MARK_OPACITY if marker.label is not None else MINOR_OPACITY
         out.append(
@@ -182,7 +182,7 @@ def overlay_svg(periods: Sequence[str]) -> str:
         if marker.label is None:
             continue
         out.append(
-            f'<text class="mark-label" data-month="{_e(marker.month)}" x="{_mark_n(xs[marker.index])}" '
+            f'<text class="mark-label" data-month="{_e(marker.month)}" x="{_mark_n(xs[marker.position])}" '
             f'y="{_mark_n(MARK_LABEL_Y)}" text-anchor="middle" fill="{MARK_TEXT_FILL}">{_e(marker.label)}</text>'
         )
     out.append("</svg>")
