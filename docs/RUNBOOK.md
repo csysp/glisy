@@ -159,12 +159,15 @@ None of these steps has been run. They need the host the owner chooses and happe
    ```
 
 6. Register the endpoint with OpenClaw using `openclaw mcp add`, pointing at `https://<your-tailnet-name>/mcp`, with an include filter so ordinary agents see the seven read tools only and an approval prompt on `gli_run`, then run `openclaw mcp doctor --probe`. Check the exact option names with the installed version; they are not verified here. Install [SKILL.md](SKILL.md) as the skill file.
-7. The one live backfill and the canary, once the FRED key exists. Which vintage policy the backfill stores, `latest` or `us_pit`, is an open owner item (K126); both exist and every output labels the basis. `us_pit` refuses a store that already holds current rows for a US series without their ALFRED rows, so the order matters. The canary is opt-in and reports shapes only.
+7. The one live backfill and the canary, once the FRED key exists. The owner chose `us_pit` on 2026-12-12 (K171); `latest` also exists and every output labels the basis, but the two cannot share one store, so the choice is made on a fresh store. The order matters, and the service must not be started before the backfill, because its scheduler would store current rows for the US series first and `us_pit` would then refuse the store. Run the backfill with the recorded history: the live PBOC pages hold only about 22 months of China M2 and total assets, and a print needs a 120-month window, so without `--recorded-history` every month is "not computable". The recorded history is read from the repository checkout (mount it read-only into the container), and the run was observed on the OpenClaw host to store 153 prints and verify with 0 mismatches (K171). Start the service afterwards and run `gli run --force` once to add the live rows. The canary is opt-in and reports shapes only.
 
    ```sh
-   gli backfill --policy us_pit
-   gli backfill --policy latest
+   gli backfill --policy us_pit --recorded-history <repo-root>
+   gli verify
+   gli run --force
    GLI_CANARY=1 gli canary
    ```
+
+   With the compose file this is `docker compose run --rm -v "$PWD":/repo:ro gli backfill --policy us_pit --recorded-history /repo`, run before `docker compose up -d`.
 
 8. Point `GLI_WEBHOOK_URL_FILE` at the receiver and check that a heartbeat arrives after a run.
