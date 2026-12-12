@@ -5,7 +5,9 @@ HTML5 document: the latest official point, the inline SVG charts of the official
 table, the last run and the standing line. The page draws one chart per offered span (Max, 10y, 5y, 1y;
 a span only when the history holds more months than the span) with the same ``svg.render_svg`` the
 stored charts use; ``svg.py`` is not changed by the page, so every stored chart still re-renders
-identically. A few lines of same-origin vanilla JavaScript call ``/v1/history`` for a hover read-out and
+identically. Each span chart carries a page-level marker overlay (a second inline svg drawn over the
+chart, pointer events off) with month and year markers chosen by the number of months shown; the chart
+svg itself is still ``svg.render_svg`` output, unchanged. A few lines of same-origin vanilla JavaScript call ``/v1/history`` for a hover read-out and
 write text with ``textContent`` only.
 
 The page loads nothing external: no script source, no font, no image, no stylesheet link, no inline
@@ -19,8 +21,9 @@ event-handler attribute. Every string that came from the store or from a data so
 from __future__ import annotations
 
 import html
+import re
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 from gli import svg
 
@@ -48,7 +51,24 @@ td.num{text-align:right}
 #spans{margin:.25rem 0 .5rem}
 #spans button{font:inherit;margin-right:.25rem}
 #spans button[aria-pressed="true"]{font-weight:bold}
+div.span{position:relative}
+div.span svg{display:block}
+svg.marks{position:absolute;left:0;top:0;pointer-events:none}
 """
+
+MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+MARK_FONT_SIZE = 10
+MARK_LABEL_Y = svg.TOP - 10  # above the plot area, clear of the chart's own axis labels
+MARK_TEXT_FILL = "#52606d"
+MARK_OPACITY = "0.45"
+MINOR_OPACITY = "0.25"
+MIN_LINE_GAP = 16.0  # viewBox units an unlabelled line needs from its neighbour to be drawn
+MAX_YEAR_LABELS = 12
+YEAR_STEPS = (1, 2, 5, 10)
+# The span sizes (12, 60, 120): the 1y, 5y and 10y charts get exactly their rules; Max takes the rule of
+# the smallest span that holds it (K174, R2).
+MARK_RULE_MONTHS = tuple(sorted(months for _key, _label, months in SPANS if months))
+_PERIOD = re.compile(r"([0-9]{4})-([0-9]{2})")
 
 
 def page_csp(nonce: str) -> str:
@@ -62,6 +82,111 @@ def page_csp(nonce: str) -> str:
 
 def _e(value: object) -> str:
     return html.escape(str(value), quote=True)
+
+
+def _period(text: str) -> tuple[int, int] | None:
+    """``(year, month)`` of a ``YYYY-MM`` reference period written with ASCII digits, else ``None``."""
+    found = _PERIOD.fullmatch(text)
+    if found is None:
+        return None
+    year, month = int(found.group(1)), int(found.group(2))
+    return (year, month) if 1 <= month <= 12 else None
+
+
+class Marker(NamedTuple):
+    """One vertical marker: the point index, its ``YYYY-MM`` and the label (``None`` for a minor line)."""
+
+    index: int
+    month: str
+    label: str | None
+
+
+def markers(periods: Sequence[str]) -> list[Marker]:
+    """The markers of a chart that shows ``periods``, in index order; the rule follows the month count."""
+    count = len(periods)
+    if count == 0:
+        return []
+    step = (svg.WIDTH - svg.RIGHT - svg.LEFT) / (count - 1) if count > 1 else 0.0
+    parsed = [(index, _period(text)) for index, text in enumerate(periods)]
+    found = [(index, ym) for index, ym in parsed if ym is not None]
+    out: list[Marker] = []
+
+    def add(index: int, year: int, month: int, label: str | None) -> None:
+        out.append(Marker(index, f"{year:04d}-{month:02d}", label))
+
+    if count <= MARK_RULE_MONTHS[0]:  # monthly: every month labelled
+        for index, (year, month) in found:
+            name = MONTH_NAMES[month - 1]
+            label = f"{name} {year:04d}" if not out or month == 1 else name
+            add(index, year, month, label)
+    elif count <= MARK_RULE_MONTHS[1]:  # quarterly: every quarter start labelled
+        for index, (year, month) in found:
+            if month in (1, 4, 7, 10):
+                add(index, year, month, f"{year:04d}" if month == 1 else MONTH_NAMES[month - 1])
+    elif count <= MARK_RULE_MONTHS[2]:  # yearly: Januaries labelled, Julys as lines when they fit
+        for index, (year, month) in found:
+            if month == 1:
+                add(index, year, month, f"{year:04d}")
+            elif month == 7 and 6 * step >= MIN_LINE_GAP:
+                add(index, year, month, None)
+    else:  # year step: the smallest step of 1, 2, 5, 10 years that gives at most 12 labels
+        januaries = [(index, year) for index, (year, month) in found if month == 1]
+        chosen = YEAR_STEPS[-1]
+        for candidate in YEAR_STEPS:
+            if sum(1 for _index, year in januaries if year % candidate == 0) <= MAX_YEAR_LABELS:
+                chosen = candidate
+                break
+        for index, year in januaries:
+            if year % chosen == 0:
+                add(index, year, 1, f"{year:04d}")
+            elif 12 * step >= MIN_LINE_GAP:
+                add(index, year, 1, None)
+    return out
+
+
+def _mark_xs(count: int) -> list[float]:
+    # Mirrors svg._xs: svg.py is frozen by ``gli verify``; the tests compare these x with the chart's own.
+    left, right = float(svg.LEFT), float(svg.WIDTH - svg.RIGHT)
+    if count == 1:
+        return [(left + right) / 2.0]
+    return [left + index * (right - left) / (count - 1) for index in range(count)]
+
+
+def _mark_n(value: float) -> str:
+    text = f"{value:.2f}"
+    return "0.00" if text == "-0.00" else text
+
+
+def overlay_svg(periods: Sequence[str]) -> str:
+    """The marker layer for a chart showing ``periods``: one inline svg, or ``""`` when there is no marker."""
+    found = markers(periods)
+    if not found:
+        return ""
+    xs = _mark_xs(len(periods))
+    width, height = svg.WIDTH, svg.HEIGHT
+    out = [
+        f'<svg class="marks" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+        f'width="{width}" height="{height}" aria-hidden="true" pointer-events="none" '
+        f'font-family="sans-serif" font-size="{MARK_FONT_SIZE}">'
+    ]
+    for marker in found:
+        x = _mark_n(xs[marker.index])
+        css = "mark" if marker.label is not None else "mark-minor"
+        opacity = MARK_OPACITY if marker.label is not None else MINOR_OPACITY
+        out.append(
+            f'<line class="{css}" data-month="{_e(marker.month)}" x1="{x}" y1="{_mark_n(svg.TOP)}" '
+            f'x2="{x}" y2="{_mark_n(svg.BOTTOM)}" stroke="{svg.AXIS_STROKE}" stroke-width="1" '
+            f'stroke-opacity="{opacity}"/>'
+        )
+    for marker in found:
+        if marker.label is None:
+            continue
+        out.append(
+            f'<text class="mark-label" data-month="{_e(marker.month)}" x="{_mark_n(xs[marker.index])}" '
+            f'y="{_mark_n(MARK_LABEL_Y)}" text-anchor="middle" fill="{MARK_TEXT_FILL}">{_e(marker.label)}</text>'
+        )
+    out.append("</svg>")
+    return "\n".join(out)
 
 
 def _script(nonce: str) -> str:
@@ -146,7 +271,9 @@ def _chart_section(history: Any, edges: Sequence[float] | None, names: Sequence[
         full = svg.render_svg(points, edges=edges, names=names, standing_line=standing_line)
     except ValueError:
         return f'<p class="muted">Chart {NOT_AVAILABLE}.</p>'
-    offered: list[tuple[str, str, int, str]] = [("max", "Max", 0, full.rstrip("\n"))]
+    offered: list[tuple[str, str, int, str, str]] = [
+        ("max", "Max", 0, full.rstrip("\n"), overlay_svg([p.ref_period for p in points]))
+    ]
     for key, label, months in SPANS:
         if months == 0 or len(points) <= months:
             continue
@@ -154,18 +281,21 @@ def _chart_section(history: Any, edges: Sequence[float] | None, names: Sequence[
             span_chart = svg.render_svg(points[-months:], edges=edges, names=names, standing_line=standing_line)
         except ValueError:
             continue
-        offered.append((key, label, months, span_chart.rstrip("\n")))
+        shown = [p.ref_period for p in points[-months:]]
+        offered.append((key, label, months, span_chart.rstrip("\n"), overlay_svg(shown)))
     lines = ['<div id="spans" role="group" aria-label="Time span">']
-    for key, label, _months, _chart in offered:
+    for key, label, _months, _chart, _overlay in offered:
         pressed = "true" if key == "max" else "false"
         lines.append(f'<button type="button" data-span="{_e(key)}" aria-pressed="{pressed}">{_e(label)}</button>')
     lines.append("</div>")
-    for key, _label, months, chart in offered:
+    for key, _label, months, chart, overlay in offered:
         hidden = "" if key == "max" else " hidden"
         lines.append(
             f'<div class="span" id="span-{_e(key)}" data-span="{_e(key)}" data-months="{_e(months)}"{hidden}>'
         )
         lines.append(chart)
+        if overlay:
+            lines.append(overlay)
         lines.append("</div>")
     return "\n".join(lines)
 

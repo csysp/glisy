@@ -89,7 +89,7 @@ def test_the_page_shows_the_chart_the_freshness_table_and_the_standing_line(db, 
     assert response.headers["content-type"].startswith("text/html")
     text = response.text
     assert text.startswith("<!DOCTYPE html>") and '<html lang="en">' in text
-    assert "<svg" in text and text.count("</svg>") == 1
+    assert "<svg" in text and text.count("</svg>") == 2 and text.count('<svg class="marks"') == 1
     assert text.count('class="band"') == 5  # four edges, five bands
     assert f'<p class="standing">{disclaimer.STANDING_LINE}</p>' in text
     assert "/v1/history" in text
@@ -334,13 +334,29 @@ WRAPPER = re.compile(
 BUTTON = re.compile(r'<button type="button" data-span="([^"]+)" aria-pressed="(true|false)">([^<]*)</button>')
 
 
+def split_wrapper_body(body: str) -> tuple[str, str]:
+    """``(chart svg text, overlay text)`` of a wrapper body; the overlay is ``""`` when absent."""
+    cut = body.index("</svg>") + len("</svg>")
+    chart_part, rest = body[:cut], body[cut:]
+    if rest:
+        assert rest.startswith('\n<svg class="marks" ') and rest.endswith("</svg>")
+        assert rest.count("<svg") == 1 and rest.count("</svg>") == 1
+        rest = rest[1:]
+    return chart_part, rest
+
+
 def wrappers(text: str) -> list[tuple[str, int, bool, str]]:
-    """``(key, months, hidden, svg text)`` of every span wrapper, in page order."""
+    """``(key, months, hidden, chart svg text)`` of every span wrapper, in page order."""
     out = []
     for ident, key, months, hidden, body in WRAPPER.findall(text):
         assert ident == key
-        out.append((key, int(months), bool(hidden), body))
+        out.append((key, int(months), bool(hidden), split_wrapper_body(body)[0]))
     return out
+
+
+def overlays(text: str) -> dict[str, str]:
+    """Key to the marker overlay text of every span wrapper (``""`` when it has none)."""
+    return {key: split_wrapper_body(body)[1] for _ident, key, _months, _hidden, body in WRAPPER.findall(text)}
 
 
 def buttons(text: str) -> list[tuple[str, str]]:
@@ -385,7 +401,7 @@ def test_a_span_is_offered_only_when_the_history_has_more_months_than_the_span(d
         assert hidden is (key != "max")
         assert body.startswith("<svg ") and body.endswith("</svg>")
     assert buttons(text) == [(key, "true" if key == "max" else "false") for key in expected]
-    assert text.count("</svg>") == len(expected)
+    assert text.count("</svg>") == 2 * len(expected)
 
 
 def test_each_span_chart_holds_only_its_last_months(db, repo_root):
@@ -427,7 +443,7 @@ def test_the_max_chart_is_byte_identical_to_the_old_single_chart_on_the_real_wor
     found = wrappers(text)
     assert [w[0] for w in found] == ["max"]
     assert found[0][3] == expected
-    assert text.count("</svg>") == 1 and text.count('class="band"') == 5
+    assert text.count("</svg>") == 2 and text.count('<svg class="marks"') == 1 and text.count('class="band"') == 5
 
 
 def test_a_span_whose_chart_cannot_be_rendered_is_left_out(db, repo_root, monkeypatch):
@@ -536,3 +552,112 @@ def test_hostile_strings_on_a_long_history_appear_only_in_escaped_form(db, repo_
 
 def test_the_long_page_loads_nothing_external_and_has_no_inline_handlers(db, repo_root):
     assert_nothing_external(long_page(db, repo_root, 130).text)
+
+
+# -- vertical month and year markers: a separate overlay svg over each span chart (K174) ---------------
+
+MARK_LINE = re.compile(
+    r'<line class="(mark|mark-minor)" data-month="([0-9]{4}-[0-9]{2})" x1="([0-9.]+)" y1="([0-9.]+)" '
+    r'x2="([0-9.]+)" y2="([0-9.]+)"'
+)
+MARK_LABEL = re.compile(
+    r'<text class="mark-label" data-month="([0-9]{4}-[0-9]{2})" x="([0-9.]+)" y="([0-9.]+)" '
+    r'text-anchor="middle" fill="#52606d">([^<]*)</text>'
+)
+OVERLAY_OPEN = (
+    f'<svg class="marks" xmlns="{SVG_NAMESPACE}" viewBox="0 0 {svg.WIDTH} {svg.HEIGHT}" '
+    f'width="{svg.WIDTH}" height="{svg.HEIGHT}" aria-hidden="true" pointer-events="none" '
+    'font-family="sans-serif" font-size="10">'
+)
+
+
+def month_list(count: int, year: int = 2014, month: int = 1) -> list[str]:
+    """``count`` monthly ``YYYY-MM`` strings from ``year`` and ``month``."""
+    out = []
+    for i in range(count):
+        total = year * 12 + (month - 1) + i
+        out.append(f"{total // 12}-{total % 12 + 1:02d}")
+    return out
+
+
+def chart_xs(chart_svg: str) -> list[str]:
+    """The x strings of the chart's own points: the back-test polyline pairs, then the live pairs."""
+    xs: list[str] = []
+    for name in ("backtest", "live"):
+        for points in re.findall(rf'<polyline class="{name}" points="([^"]*)"', chart_svg):
+            xs.extend(pair.split(",")[0] for pair in points.split())
+    return xs
+
+
+def formula_x(i: int, n: int) -> str:
+    """The x the chart gives point ``i`` of ``n``: ``svg._xs`` written out, two decimals."""
+    left, right = float(svg.LEFT), float(svg.WIDTH - svg.RIGHT)
+    value = (left + right) / 2.0 if n == 1 else left + i * (right - left) / (n - 1)
+    return f"{value:.2f}"
+
+
+def parse_overlay(overlay: str) -> tuple[list[tuple], list[tuple]]:
+    lines = MARK_LINE.findall(overlay)
+    labels = MARK_LABEL.findall(overlay)
+    assert overlay.count("<line ") == len(lines) and overlay.count("<text ") == len(labels)
+    return lines, labels
+
+
+def check_overlay_on_chart(overlay: str, chart_svg: str, periods: list[str]) -> None:
+    n = len(periods)
+    xs = chart_xs(chart_svg)
+    assert len(xs) == n
+    assert overlay.startswith('<svg class="marks" ') and overlay.endswith("</svg>")
+    lines, labels = parse_overlay(overlay)
+    assert lines
+    label_by_month = {month: (x, y) for month, x, y, _text in labels}
+    assert len(label_by_month) == len(labels)
+    for css, month, x1, y1, x2, y2 in lines:
+        index = periods.index(month)
+        assert x1 == x2 == xs[index] == formula_x(index, n)
+        assert y1 == f"{svg.TOP:.2f}" and y2 == f"{svg.BOTTOM:.2f}"
+        if css == "mark":
+            assert label_by_month[month][0] == x1
+        else:
+            assert month not in label_by_month
+    assert sorted(label_by_month) == sorted(month for css, month, *_rest in lines if css == "mark")
+
+
+@pytest.mark.parametrize("count", [1, 12, 60, 120, 130])
+def test_every_marker_line_sits_on_the_x_of_the_chart_point_of_its_month(db, repo_root, count):
+    periods = month_list(count)
+    text = long_page(db, repo_root, count).text
+    charts = {key: body for key, _months, _hidden, body in wrappers(text)}
+    found = overlays(text)
+    assert set(found) == set(charts)
+    for key, months, _hidden, _body in wrappers(text):
+        shown = periods if months == 0 else periods[-months:]
+        assert found[key], key
+        check_overlay_on_chart(found[key], charts[key], shown)
+
+
+def test_the_overlay_follows_the_chart_inside_each_wrapper_and_the_chart_is_unchanged(db, repo_root):
+    count = 130
+    ops = make_ops(db, repo_root, operations=long_history_operations(count))
+    history = ops.call("history", {})
+    methodology = ops.call("methodology", {})
+    text = long_page(db, repo_root, count).text
+    bodies = {key: body for _ident, key, _months, _hidden, body in WRAPPER.findall(text)}
+    for body in bodies.values():
+        chart_part, overlay = split_wrapper_body(body)
+        assert body == f"{chart_part}\n{overlay}"
+        assert chart_part.startswith("<svg xmlns=") and 'role="img"' in chart_part.split(">", 1)[0]
+        assert overlay.startswith(OVERLAY_OPEN)
+    assert split_wrapper_body(bodies["max"])[0] == old_chart(history, methodology)
+
+
+def test_the_real_world_overlay_marks_the_four_months(db, repo_root):
+    text = get(db, repo_root, "/").text
+    (chart_part,) = [body for _key, _months, _hidden, body in wrappers(text)]
+    overlay = overlays(text)["max"]
+    lines, labels = parse_overlay(overlay)
+    assert [css for css, *_rest in lines] == ["mark"] * 4
+    assert [month for _css, month, *_rest in lines] == ["2026-07", "2026-08", "2026-09", "2026-10"]
+    assert [label for *_rest, label in labels] == ["Jul 2026", "Aug", "Sep", "Oct"]
+    assert [x1 for _css, _month, x1, *_rest in lines] == chart_xs(chart_part)
+    assert text.count("</svg>") == 2 and text.count('<svg class="marks"') == 1 and text.count('class="band"') == 5
