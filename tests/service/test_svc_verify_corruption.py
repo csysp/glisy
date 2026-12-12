@@ -139,6 +139,80 @@ def test_an_altered_methodology_body_is_named_with_the_file_mismatch(work, repo_
     assert {f["print_id"] for f in found if f.get("field") == "recompute"} == set(print_ids(work))
 
 
+# -- every compared column and digest field is checked, and an extra digest row is named ------------
+
+
+def _first_series(db, print_id):
+    raw = sqlite3.connect(db)
+    try:
+        return raw.execute(
+            "SELECT series_id FROM print_series WHERE print_id = ? AND first_obs IS NOT NULL "
+            "AND max_known_at IS NOT NULL ORDER BY series_id LIMIT 1",
+            (print_id,),
+        ).fetchone()[0]
+    finally:
+        raw.close()
+
+
+def _fields_for(out, target):
+    return {f["field"] for f in findings(out) if f.get("print_id") == target}
+
+
+def test_a_changed_band_is_named(work, repo_root):
+    target = print_ids(work)[0]
+    damage(work, [("UPDATE print SET band = band || '_x' WHERE print_id = ?", (target,))])
+    code, out, _err = verify(work, repo_root)
+    assert code == 1 and "band" in _fields_for(out, target)
+
+
+def test_a_flipped_degraded_flag_is_named(work, repo_root):
+    target = print_ids(work)[0]
+    damage(work, [("UPDATE print SET degraded = 1 - degraded WHERE print_id = ?", (target,))])
+    code, out, _err = verify(work, repo_root)
+    assert code == 1 and "degraded" in _fields_for(out, target)
+
+
+def test_a_changed_fresh_weight_share_is_named(work, repo_root):
+    target = print_ids(work)[0]
+    damage(work, [("UPDATE print SET fresh_weight_share = fresh_weight_share * 0.5 + 0.01 WHERE print_id = ?", (target,))])
+    code, out, _err = verify(work, repo_root)
+    assert code == 1 and "fresh_weight_share" in _fields_for(out, target)
+
+
+@pytest.mark.parametrize(
+    "column, value",
+    [("max_known_at", "'1999-01-01'"), ("first_obs", "'1999-01'"), ("source_keys", "'[\"tampered\"]'")],
+)
+def test_each_digest_field_alone_is_checked(work, repo_root, column, value):
+    target = print_ids(work)[1]
+    sid = _first_series(work, target)
+    damage(work, [(f"UPDATE print_series SET {column} = {value} WHERE print_id = ? AND series_id = ?", (target, sid))])
+    code, out, _err = verify(work, repo_root)
+    assert code == 1
+    hit = [f for f in findings(out) if f.get("print_id") == target and f["field"] == f"print_series.{sid}"]
+    assert hit and column in hit[0]["expected"], findings(out)
+
+
+def test_an_extra_digest_row_is_named(work, repo_root):
+    target = print_ids(work)[1]
+    damage(
+        work,
+        [
+            (
+                "INSERT INTO print_series (print_id, series_id, n_rows, first_obs, last_obs, max_known_at, max_obs_id,"
+                " series_digest, source_keys) VALUES (?, 'not_a_series', 0, NULL, NULL, NULL, NULL, 'x', '[]')",
+                (target,),
+            )
+        ],
+    )
+    code, out, _err = verify(work, repo_root)
+    assert code == 1
+    assert [
+        f for f in findings(out)
+        if f.get("print_id") == target and f["field"] == "print_series.not_a_series" and f["expected"] == "unexpected digest row"
+    ]
+
+
 # -- the tolerance ------------------------------------------------------------------
 
 
