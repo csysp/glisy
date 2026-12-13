@@ -13,8 +13,8 @@ write text with ``textContent`` only.
 ``page_html(context=...)`` may add hidden context layers (a major index rebased to 100 at the first month of
 each span, on a right-hand scale of its own, in a third svg with the chart's own viewBox) and the switcher
 that shows one of them; with nothing to offer the page is the same bytes as without ``context``. Every label
-of a layer comes from the fixed strings in ``CONTEXT_TEXT`` (the FRED and ECB sources) or from numbers that
-passed validation: a name, label or citation inside a context object is never printed.
+of a layer comes from the fixed strings in ``CONTEXT_TEXT`` or from numbers that passed validation: a name,
+label or citation inside a context object is never printed.
 
 The page loads nothing external: no script source, no font, no image, no stylesheet link, no inline
 event-handler attribute. Every string that came from the store or from a data source is passed through
@@ -90,8 +90,8 @@ class ContextText(NamedTuple):
     source: str
 
 
-# Registry order. The names and sources equal ``fred_context.SERIES`` and ``ecb_context.SERIES``; the citation
-# lacks its URL (the page prints no URL and no double slash).
+# Registry order. The names and sources equal ``fred_context.SERIES``; the citation lacks its URL (the page
+# prints no URL and no double slash).
 CONTEXT_TEXT: dict[str, ContextText] = {
     "sp500": ContextText(
         name="S&P 500",
@@ -104,15 +104,6 @@ CONTEXT_TEXT: dict[str, ContextText] = {
         basis="month-end close",
         limit="no earlier month of this series is stored",
         source="Nasdaq, Inc., NASDAQ Composite [NASDAQCOM], retrieved from FRED, Federal Reserve Bank of St. Louis",
-    ),
-    "eurostoxx50": ContextText(
-        name="EURO STOXX 50",
-        basis="monthly average of the historical close",
-        limit="no earlier month of this series is stored",
-        source=(
-            "European Central Bank, ECB Data Portal, series FM.M.U2.EUR.DS.EI.DJES50I.HSTA "
-            "(EURO STOXX 50 Equity Index, provided by DataStream)"
-        ),
     ),
 }
 CONTEXT_STROKE = "#2b6cb0"
