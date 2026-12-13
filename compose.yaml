@@ -19,6 +19,7 @@ services:
       GLI_RUN_TOKEN_FILE: /run/secrets/gli_run_token
       GLI_FRED_API_KEY_FILE: /run/secrets/gli_fred_api_key
       GLI_ALLOWED_HOSTS: "${GLI_ALLOWED_HOSTS:-127.0.0.1:*,localhost:*}"
+      GLI_CONTEXT: "${GLI_CONTEXT:-0}"
       # Optional webhook (add the two secrets below and their top-level entries):
       # GLI_WEBHOOK_URL_FILE: /run/secrets/gli_webhook_url
       # GLI_WEBHOOK_SECRET_FILE: /run/secrets/gli_webhook_secret
