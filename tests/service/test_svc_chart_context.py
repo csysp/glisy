@@ -18,7 +18,16 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-from svc_context import RUN_AT, context_transport, seed_context, standard_bodies
+from svc_context import (
+    ALL_KEYS,
+    RUN_AT,
+    context_transport,
+    seed_context,
+    seed_yahoo,
+    standard_bodies,
+    yahoo_body,
+    yahoo_doc,
+)
 from svc_stores import METHODOLOGY, context
 from svc_support import FakeClock
 from svc_surfaces import rest_call, rest_client
@@ -343,7 +352,7 @@ def test_garbage_and_foreign_files_leave_the_series_out_and_log_the_exception_ty
     with caplog.at_level(logging.WARNING, logger="gli.context"):
         assert view.page_series(settings_for(db)) == ()
     lines = [r.getMessage() for r in caplog.records if r.name == "gli.context"]
-    assert len(lines) == 2
+    assert len(lines) == len(ALL_KEYS)
     for line in lines:
         assert line.endswith(("DatabaseError", "OperationalError", "ContextStoreError")) or "Error" in line
         assert str(tmp_path) not in line and "gli.db" not in line and "not a database" not in line
@@ -353,7 +362,7 @@ def test_garbage_and_foreign_files_leave_the_series_out_and_log_the_exception_ty
     with caplog.at_level(logging.WARNING, logger="gli.context"):
         assert view.page_series(settings_for(db)) == ()
     lines = [r.getMessage() for r in caplog.records if r.name == "gli.context"]
-    assert len(lines) == 2 and all(str(tmp_path) not in line for line in lines)
+    assert len(lines) == len(ALL_KEYS) and all(str(tmp_path) not in line for line in lines)
 
 
 def test_a_broken_context_file_does_not_fail_the_page(db, repo_root):
@@ -941,15 +950,16 @@ def test_clicks_write_the_whole_state_and_hashchange_applies_it(node_state):
 
 
 def test_the_fixed_strings_equal_the_registry():
-    from gli.context import fred_context
-
-    assert list(chart.CONTEXT_TEXT) == list(fred_context.SERIES)
-    for key, series in fred_context.SERIES.items():
+    assert list(chart.CONTEXT_TEXT) == list(view.REGISTRY)
+    for key, series in view.REGISTRY.items():
         words = chart.CONTEXT_TEXT[key]
         assert words.name == series.label
         assert words.source == series.citation.split("; https://")[0]
         assert "https://" not in words.source and "//" not in words.source
-        assert words.basis == "month-end close" and series.basis.startswith("month-end close")
+        if isinstance(series, fred_context.ContextSeries):
+            assert words.basis == "month-end close" and series.basis.startswith("month-end close")
+        else:
+            assert words.basis == series.basis
     assert "ten years" in chart.CONTEXT_TEXT["sp500"].limit
     assert "10 years" in (fred_context.SERIES["sp500"].history_note or "")
 
@@ -1008,7 +1018,7 @@ def test_get_root_offers_two_layers_two_legends_and_three_buttons(seeded_both, r
 
 def test_the_context_script_holds_no_series_key_and_keeps_its_pin():
     script = chart._script("n", context=True)
-    for key in ("sp500", "nasdaqcom"):
+    for key in ALL_KEYS:
         assert key not in script
     assert sha(script) == "4bec74e04dcb67962e7f3fa7749988da5d5a3a225c4308a7ca15379590c733eb"
     assert sha(chart.CONTEXT_STYLE) == "4daf71db91ba1dcbeb132c7ff73f9adf0dfda7cd198a7676695eab5b605d5e82"
@@ -1144,7 +1154,7 @@ def test_the_hook_over_legacy_ecb_rows_asks_the_fred_host_only_and_leaves_them_b
 
 def test_legacy_ecb_absence_no_module_no_fixed_text_and_the_fred_host_only():
     assert importlib.util.find_spec("gli.context.ecb_context") is None
-    assert list(chart.CONTEXT_TEXT) == list(fred_context.SERIES) == ["sp500", "nasdaqcom"]
+    assert list(chart.CONTEXT_TEXT) == list(view.REGISTRY) == ALL_KEYS
     assert OLD_KEY not in chart.CONTEXT_TEXT
     assert fred_context.ALLOWED_HOSTS == frozenset({FRED_HOST})
     assert not [name for name in vars(refresh) if "ecb" in name.lower()]
@@ -1154,3 +1164,71 @@ def test_legacy_ecb_key_in_a_caller_object_gives_the_pinned_page_bytes():
     for count in (13, 130):
         stray = ramp(months_from(count), base=100.0, step=2.0, key=OLD_KEY)
         assert sha(render(count, context=[stray])) == PAGE_HASHES[count], count
+
+
+# -- the Yahoo series (K187): S&P 500 Equal Weight through the real route ------------------------------------------
+
+YAHOO_LEGEND_TEXT = (
+    "S&amp;P 500 Equal Weight: monthly close as served by Yahoo, rebased to 100 at 2026-07, on its own right-hand "
+    "scale. Context only: not a forecast and not part of the index. "
+    "Source: S&amp;P Dow Jones Indices LLC, S&amp;P 500 Equal Weight Index (price index) [^SP500EW], via Yahoo Finance."
+)
+SWATCH = '<span class="ctx-swatch">&#9632;</span> '
+
+
+@pytest.fixture
+def seeded_yahoo(db):
+    seed_context(db, bodies={"SP500": standard_bodies()["SP500"]})
+    outcomes = seed_yahoo(db, bodies={"^SP500EW": standard_bodies()["^SP500EW"]})
+    assert [(o.key, o.status) for o in outcomes] == [("sp500ew", "ok")]
+    return db
+
+
+def test_get_root_offers_the_yahoo_layer_after_the_fred_layer_yahoo_overlay(seeded_yahoo, repo_root):
+    response = get(seeded_yahoo, repo_root, "/", {"GLI_CONTEXT": "1"})
+    assert response.status_code == 200
+    text = response.text
+    body = wrapper_bodies(text)["max"]
+    assert list(layers_of(body)) == ["sp500", "sp500ew"]
+    legends = legends_of(body)
+    assert list(legends) == ["sp500", "sp500ew"]
+    assert legends["sp500"] == SWATCH + LEGEND_TEXT
+    assert legends["sp500ew"] == SWATCH + YAHOO_LEGEND_TEXT
+    assert BUTTON.findall(text) == [
+        ("none", "true", "None"),
+        ("sp500", "false", "S&amp;P 500"),
+        ("sp500ew", "false", "S&amp;P 500 Equal Weight"),
+    ]
+    plain = wrapper_bodies(get(seeded_yahoo, repo_root, "/").text)["max"]
+    assert first_svg(plain) == first_svg(body)
+    assert marker_svg(plain) == marker_svg(body) != ""
+    assert_nothing_external(text)
+    assert text.count("<script") == 1 and text.count("</script>") == 1
+    assert text.count("<style") == 1 and text.count("</style>") == 1
+    assert chart.page_csp("abc") == PAGE_CSP_PINNED
+
+
+def test_the_yahoo_series_is_read_by_the_view_as_first_of_month_bars_yahoo_overlay(seeded_yahoo):
+    series = view.read(seeded_yahoo, "sp500ew")
+    assert series is not None
+    assert (series.first_period, series.last_period) == ("2013-12", "2026-11")
+    assert series.basis == "monthly close as served by Yahoo"
+    assert all(p.obs_date == p.ref_period + "-01" for p in series.points)
+    assert [s.key for s in view.page_series(settings_for(seeded_yahoo))] == ["sp500", "sp500ew"]
+    stored = ctx_rows(seeded_yahoo, "SELECT DISTINCT basis FROM ctx_observation WHERE series_key = ?", ("sp500ew",))
+    assert stored == [("monthly close as served by Yahoo",)]
+
+
+def test_a_hostile_meta_text_in_the_body_never_reaches_the_page_yahoo_overlay(db, repo_root):
+    document = yahoo_doc(
+        "^SP500EW", first="2007-01", last="2026-12", base_value=100.0, step=0.8, instrument_type="INDEX"
+    )
+    meta = document["chart"]["result"][0]["meta"]
+    for name in ("longName", "shortName", "exchangeName", "symbol"):
+        meta[name] = "<script>alert(1)</script>HOSTILE"
+    seed_context(db, bodies={"SP500": standard_bodies()["SP500"]})
+    outcomes = seed_yahoo(db, bodies={"^SP500EW": yahoo_body(document)})
+    assert [(o.key, o.status) for o in outcomes] == [("sp500ew", "ok")]
+    text = get(db, repo_root, "/", {"GLI_CONTEXT": "1"}).text
+    assert "alert(1)" not in text and "HOSTILE" not in text
+    assert legends_of(wrapper_bodies(text)["max"])["sp500ew"] == SWATCH + YAHOO_LEGEND_TEXT

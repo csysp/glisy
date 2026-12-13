@@ -8,10 +8,12 @@ root and no real index level appears anywhere. Helpers do not import test module
 from __future__ import annotations
 
 import datetime as dt
+import json
 import sqlite3
+import zoneinfo
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import httpx2
 from svc_stores import context as make_context
@@ -24,6 +26,12 @@ from gli.httpclient import PoliteClient
 from gli.redact import canonical_url
 
 CSV_TYPE = "text/csv; charset=utf-8"
+JSON_TYPE = "application/json;charset=utf-8"
+YAHOO_HOST = "query1.finance.yahoo.com"
+YAHOO_PATH = "/v8/finance/chart/"
+# a literal list, independent of the registries under test
+ALL_KEYS = ["sp500", "nasdaqcom", "sp500ew"]
+NEW_YORK = zoneinfo.ZoneInfo("America/New_York")
 
 
 def _day(value: str | dt.date) -> dt.date:
@@ -99,6 +107,89 @@ def month_ends(rows: Iterable[tuple[str, float | None]]) -> dict[str, tuple[str,
     return out
 
 
+def ny_epoch(year: int, month: int, day: int, hour: int = 0, minute: int = 0) -> int:
+    """The epoch second of a New York wall-clock time."""
+    return int(dt.datetime(year, month, day, hour, minute, tzinfo=NEW_YORK).timestamp())
+
+
+def _months(first: str, last: str) -> list[tuple[int, int]]:
+    year, month = (int(part) for part in first.split("-"))
+    end_year, end_month = (int(part) for part in last.split("-"))
+    out: list[tuple[int, int]] = []
+    while (year, month) <= (end_year, end_month):
+        out.append((year, month))
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return out
+
+
+def yahoo_doc(
+    symbol: str,
+    *,
+    first: str,
+    last: str,
+    base_value: float,
+    step: float,
+    instrument_type: str,
+    adj_first_ratio: float = 1.0,
+) -> dict:
+    """A synthetic Yahoo chart document: one bar per month at New York midnight on the first, then a live row.
+
+    The close of bar ``i`` is ``base_value + step * i``; the live row (day 8 of the last month, 21:40 UTC)
+    carries the last close plus 7.0 so a test can tell it from the bar. ``adjclose`` equals ``close`` when
+    ``adj_first_ratio`` is 1.0, else it is the close times a ratio that rises linearly from
+    ``adj_first_ratio`` at the first bar to 1.0 at the last. Every number is a synthetic ramp.
+    """
+    months = _months(first, last)
+    stamps = [ny_epoch(year, month, 1) for year, month in months]
+    closes = [base_value + step * i for i in range(len(months))]
+    n = len(months)
+    ratios = [adj_first_ratio + (1.0 - adj_first_ratio) * (i / (n - 1) if n > 1 else 1.0) for i in range(n)]
+    adjusted = [c * r for c, r in zip(closes, ratios, strict=True)]
+    last_year, last_month = months[-1]
+    live_stamp = int(dt.datetime(last_year, last_month, 8, 21, 40, tzinfo=dt.UTC).timestamp())
+    stamps.append(live_stamp)
+    live_close = closes[-1] + 7.0
+    closes.append(live_close)
+    adjusted.append(live_close)
+    return {
+        "chart": {
+            "result": [
+                {
+                    "meta": {
+                        "currency": "USD",
+                        "symbol": symbol,
+                        "instrumentType": instrument_type,
+                        "exchangeName": "SYN",
+                        "longName": f"Synthetic {symbol}",
+                        "shortName": f"Synth {symbol}",
+                        "timezone": "EST",
+                        "gmtoffset": -18000,
+                        "regularMarketPrice": live_close,
+                    },
+                    "timestamp": stamps,
+                    "indicators": {
+                        "quote": [
+                            {
+                                "open": [c - 1.0 for c in closes],
+                                "high": [c + 1.0 for c in closes],
+                                "low": [c - 2.0 for c in closes],
+                                "close": closes,
+                                "volume": [1000 + i for i in range(len(closes))],
+                            }
+                        ],
+                        "adjclose": [{"adjclose": adjusted}],
+                    },
+                }
+            ],
+            "error": None,
+        }
+    }
+
+
+def yahoo_body(doc: object) -> bytes:
+    return json.dumps(doc).encode("utf-8")
+
+
 def _cut_before(body: bytes, cosd: str) -> bytes:
     lines = body.split(b"\n")
     day = cosd.encode("ascii")
@@ -112,18 +203,30 @@ def context_transport(
     ignore_cosd: bool = False,
     status: Mapping[str, int] | None = None,
     log: list[str] | None = None,
+    agents: list[str] | None = None,
 ) -> httpx2.MockTransport:
-    """Serve ``/graph/fredgraph.csv`` by the ``id`` query value; 599 for anything else.
+    """Serve ``/graph/fredgraph.csv`` by the ``id`` query value and ``/v8/finance/chart/<symbol>`` by the
+    percent-decoded symbol, both from ``bodies``; 599 for anything else.
 
     ``cosd`` is honoured (earlier rows dropped) unless ``ignore_cosd``. Every canonical request
-    URL is appended to ``log``. ``status`` forces a status for an id.
+    URL is appended to ``log`` and every user-agent header to ``agents``. ``status`` forces a status
+    for an id or a symbol.
     """
     forced = dict(status or {})
 
     def handle(request: httpx2.Request) -> httpx2.Response:
         if log is not None:
             log.append(canonical_url(str(request.url)))
+        if agents is not None:
+            agents.append(request.headers.get("user-agent", ""))
         parts = urlsplit(str(request.url))
+        if parts.path.startswith(YAHOO_PATH):
+            symbol = unquote(parts.path[len(YAHOO_PATH) :])
+            if symbol not in bodies and symbol not in forced:
+                return httpx2.Response(599, content=b"no fixture")
+            if symbol in forced:
+                return httpx2.Response(forced[symbol], content=bodies.get(symbol, b"error"))
+            return httpx2.Response(200, content=bodies[symbol], headers={"content-type": JSON_TYPE})
         query = parse_qs(parts.query)
         fred_id = (query.get("id") or [""])[0]
         if parts.path != "/graph/fredgraph.csv" or fred_id not in bodies and fred_id not in forced:
@@ -153,11 +256,13 @@ def combined_transport(inner: httpx2.MockTransport, context: httpx2.MockTranspor
     return httpx2.MockTransport(handle)
 
 
-def polite_client(transport: httpx2.MockTransport, clock: FakeClock) -> PoliteClient:
-    """The client the runner builds, with no pause between calls."""
+def polite_client(
+    transport: httpx2.MockTransport, clock: FakeClock, hosts: Iterable[str] | None = None
+) -> PoliteClient:
+    """The client the runner builds, with no pause between calls (default hosts: the FRED host)."""
     return PoliteClient(
         transport,
-        allowed_hosts=fred_context.ALLOWED_HOSTS,
+        allowed_hosts=fred_context.ALLOWED_HOSTS if hosts is None else hosts,
         pause_s=0.0,
         sleep=clock.sleep,
         monotonic=clock.monotonic,
@@ -197,13 +302,19 @@ def failing_transport(factory) -> httpx2.MockTransport:
 
 
 def standard_bodies() -> dict[str, bytes]:
-    """Synthetic bodies for both series: the S&P ten-year window and the long Nasdaq history."""
+    """A synthetic body for every registered series: the S&P ten-year window, the long Nasdaq history
+    and the Yahoo documents (keyed by symbol)."""
     return {
         "SP500": synthetic_fredgraph(
             "SP500", "2016-12-12", "2026-12-08", base_value=100.0, step=0.5, blanks=("2019-05-31",)
         ),
         "NASDAQCOM": synthetic_fredgraph(
             "NASDAQCOM", "1971-02-05", "2026-12-08", base_value=50.0, step=0.01, dots=("2020-02-12",)
+        ),
+        "^SP500EW": yahoo_body(
+            yahoo_doc(
+                "^SP500EW", first="2007-01", last="2026-12", base_value=100.0, step=0.8, instrument_type="INDEX"
+            )
         ),
     }
 
@@ -233,3 +344,29 @@ def seed_context(db: Path, *, bodies: Mapping[str, bytes] | None = None, now: dt
     settings = load_settings({"GLI_CONTEXT": "1"}, db=db, methodology=Path(METHODOLOGY))
     ctx = make_context(FakeClock(now), transport=context_transport(bodies if bodies is not None else standard_bodies()))
     return refresh.refresh_all(settings, ctx, force=True)
+
+
+def seed_yahoo(
+    db: Path,
+    *,
+    bodies: Mapping[str, bytes] | None = None,
+    now: dt.datetime = RUN_AT,
+    status: Mapping[str, int] | None = None,
+) -> list:
+    """Fill the context file beside ``db`` with the Yahoo series only (forced, one client over the Yahoo host).
+
+    Writes only ``store.context_path(db)``; ``bodies`` default to ``standard_bodies()``.
+    """
+    from gli.context import store, yahoo_context
+
+    clock = FakeClock(now)
+    transport = context_transport(bodies if bodies is not None else standard_bodies(), status=status)
+    conn = store.open_writer(store.context_path(db))
+    try:
+        with polite_client(transport, clock, hosts=yahoo_context.ALLOWED_HOSTS) as client:
+            return [
+                yahoo_context.refresh_series(conn, client, key, now=clock.now(), force=True)
+                for key in yahoo_context.SERIES
+            ]
+    finally:
+        conn.close()

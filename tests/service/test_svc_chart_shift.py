@@ -1053,7 +1053,7 @@ def test_a_series_whose_months_lie_outside_every_window_gives_no_layer_and_the_p
 
 
 def test_the_overlay_buttons_are_those_of_the_spans_and_no_window_holds_a_button(page154):
-    assert re.findall(r'data-ctx="([^"]*)"', page154) == ["none", *KEYS]
+    assert re.findall(r'data-ctx="([^"]*)"', page154) == ["none", *SERIES_KEYS]
     assert "<button" not in windows_block(page154) and "<select" not in windows_block(page154)
 
 
