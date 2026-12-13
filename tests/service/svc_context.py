@@ -167,7 +167,10 @@ def standard_ecb() -> bytes:
 
 
 def _cut_ecb_before(body: bytes, start: str) -> bytes:
-    lines = body.decode("utf-8").split("\n")
+    try:
+        lines = body.decode("utf-8").split("\n")
+    except UnicodeDecodeError:
+        return body
     kept = [lines[0]]
     for line in lines[1:]:
         cells = next(csv.reader([line]), [])
@@ -225,14 +228,21 @@ def context_transport(
     return httpx2.MockTransport(handle)
 
 
-def combined_transport(inner: httpx2.MockTransport, context: httpx2.MockTransport) -> httpx2.MockTransport:
-    """Answer a context FRED id from ``context`` and every other request from ``inner``."""
+def combined_transport(
+    inner: httpx2.MockTransport, context: httpx2.MockTransport, *, with_ecb: bool = False
+) -> httpx2.MockTransport:
+    """Answer a context FRED id from ``context`` and every other request from ``inner``.
+
+    With ``with_ecb`` the ECB flow path of the context series is answered from ``context`` as well.
+    """
     ids = {series.fred_id for series in fred_context.SERIES.values()}
 
     def handle(request: httpx2.Request) -> httpx2.Response:
         parts = urlsplit(str(request.url))
         fred_id = (parse_qs(parts.query).get("id") or [""])[0]
         if parts.path == "/graph/fredgraph.csv" and fred_id in ids:
+            return context.handle_request(request)
+        if with_ecb and parts.hostname == ECB_HOST and parts.path.startswith(ECB_PATH):
             return context.handle_request(request)
         return inner.handle_request(request)
 
@@ -313,13 +323,21 @@ def run_gli(
     return code, ctx.stdout.getvalue(), ctx.stderr.getvalue()  # type: ignore[attr-defined]
 
 
-def seed_context(db: Path, *, bodies: Mapping[str, bytes] | None = None, now: dt.datetime = RUN_AT) -> list:
+def seed_context(
+    db: Path,
+    *,
+    bodies: Mapping[str, bytes] | None = None,
+    now: dt.datetime = RUN_AT,
+    ecb: bytes | None = None,
+) -> list:
     """Fill the context file beside the store ``db`` through ``refresh_all`` with synthetic ``bodies``.
 
-    Writes only ``store.context_path(db)``. A series with no body answers 599 and keeps no observation.
+    Writes only ``store.context_path(db)``. A series with no body answers 599 and keeps no observation
+    (the ECB series has one only when ``ecb`` is given).
     """
     settings = load_settings({"GLI_CONTEXT": "1"}, db=db, methodology=Path(METHODOLOGY))
-    ctx = make_context(FakeClock(now), transport=context_transport(bodies if bodies is not None else standard_bodies()))
+    transport = context_transport(bodies if bodies is not None else standard_bodies(), ecb=ecb)
+    ctx = make_context(FakeClock(now), transport=transport)
     return refresh.refresh_all(settings, ctx, force=True)
 
 
