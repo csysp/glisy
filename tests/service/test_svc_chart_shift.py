@@ -19,7 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-from svc_context import seed_ecb
+from svc_context import seed_context, standard_bodies
 from svc_stores import METHODOLOGY, context
 from svc_support import FakeClock
 from svc_surfaces import rest_client
@@ -39,15 +39,19 @@ SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 NODE = shutil.which("node")
 
 # The pins of this change, in one place. The HEAD page hashes are those of f22f349 (sha256 of the page of
-# ``render(count[, context=...])`` below); the plain and context script and style hashes are unchanged.
+# ``render(count[, context=...])`` below); the plain and context script and style hashes are unchanged. The
+# "two" values (the two FRED series, the ramps of ``two_series``) were observed in the planning session of quick
+# 261213-mha with the pre-shift code of f22f349 extracted by git archive; the strip tests reproduce them from the
+# current tree. The "plain" values are unchanged. The earlier three-series values are not kept: no code can
+# produce them any more.
 HEAD_PAGE_HASHES = {
     "plain": {
         13: "31ae09ec4bd9ae8208c99ca419ba4f419e0461268210dbe3a1fcbaccdb788fe5",
         130: "4477d8b85e055093101972d49a5029e9df03295371cc5af05a0f4d96a693cefa",
     },
-    "three": {
-        13: "1460ce695e8a6f8ec1184c7b2f4f29bb9cbcb76c1ff91b745a837230499613cf",
-        130: "c944f53e2b26b8334dff1dd6170cbc88536079503661dc9c843c9564cfb95f87",
+    "two": {
+        13: "05d749dffdff419b8070069059e1ec85923ef47419c9ac99b43af1fb8dcac9fe",
+        130: "c7fc19492123a5dbb7c895815c40c66fd523da2371a432d42f8a2b3fd0ff96e2",
     },
 }
 SHORT_PAGE_HASHES = {
@@ -62,11 +66,11 @@ HEAD_WRAPPER_HASHES = {
         "5y": "80e12f22e37365a16e9ec11388e5689f396dddd522299b88899d48deeacf9022",
         "1y": "496c6d331d467d66e5b7fbb3e1748af527bf4a87997806e9d7ac86d9da1e138e",
     },
-    "three": {
-        "max": "3077760710b6078267f1875d1c5c4993ac3cd2e27cda762af712c79ce1a7f566",
-        "10y": "4e2cea676c07b025173ea0bdaa91517d4ecb5aa9cb2d37150020a247ac318cb5",
-        "5y": "98dfa88c0953769cf35acc6d5f3078cb467015185e46eff80cb9ade483218d3f",
-        "1y": "0ed81c2119617fe5ba48ac74dc4a93ef2c4e4f38b8525af7f1a240954a61b43a",
+    "two": {
+        "max": "fbb637aa920dfe838b5131eaede468c5126e94b72b361ac8c2cc601960ec40b8",
+        "10y": "7e9a69e99068fc85939dd5a45b3888b96f47f7f68e0b739def358723ba7b32fc",
+        "5y": "ef4eed3c369fc1a49e3a3bcf5eee3f06fcfa5d1a117d8368f9df206a36f9b74b",
+        "1y": "2addc7af176826c0c5d78ea905d017f0147b4a018c5d7d8e3a9e242bd8f7096d",
     },
 }
 # Observed after the last edit of the shift script (not planner values); the plain and context variants are unchanged.
@@ -305,12 +309,11 @@ def ramp(periods, *, base=100.0, step=1.0, key=None):
     return view.MonthlySeries(key, "label", "basis", "citation", None, points)
 
 
-def three_series() -> list:
+def two_series() -> list:
     keys = list(chart.CONTEXT_TEXT)
     return [
         ramp(months_from(120, 2016, 12), base=100.0, step=3.0, key=keys[0]),
         ramp(months_from(156, 2013, 12), base=50.0, step=1.5, key=keys[1]),
-        ramp(months_from(156, 2013, 12), base=100.0, step=0.5, key=keys[2]),
     ]
 
 
@@ -971,14 +974,14 @@ def direct_body(points, periods, offset, context) -> str:
 
 @pytest.fixture(scope="module")
 def page154() -> str:
-    return render(154, context=three_series())
+    return render(154, context=two_series())
 
 
 def test_every_window_of_a_154_month_history_equals_the_direct_calls(page154):
     history = fake_history(154)
     points = direct_points(history)
     periods = [p.ref_period for p in points]
-    context_series = three_series()
+    context_series = two_series()
     windows = windows_of(page154)
     assert len(windows) == 142
     seen = {key: 0 for key in KEYS}
@@ -987,11 +990,11 @@ def test_every_window_of_a_154_month_history_equals_the_direct_calls(page154):
         assert body == direct_body(points, periods, offset, context_series), offset
         for key in layers_of(body):
             seen[key] += 1
-    assert seen[KEYS[1]] == seen[KEYS[2]] == 142 and 0 < seen[KEYS[0]] < 142
+    assert seen[KEYS[1]] == 142 and 0 < seen[KEYS[0]] < 142
 
 
 def test_sample_windows_match_the_formulas_with_the_overlay_rebased_at_their_first_month_with_a_value(page154):
-    context_series = {s.key: s for s in three_series()}
+    context_series = {s.key: s for s in two_series()}
     periods = months_from(154)
     windows = windows_of(page154)
     for offset in (0, 70, 141):
@@ -1021,7 +1024,7 @@ def test_a_series_that_starts_or_ends_inside_a_window_says_so_with_the_fixed_sen
     key = KEYS[1]
     series = ramp(months_from(60, 2016, 9), key=key)  # 2016-09 to 2021-08
     periods = months_from(154)
-    text = render(154, context=[series, ramp(months_from(156, 2013, 12), key=KEYS[2])])
+    text = render(154, context=[series, ramp(months_from(156, 2013, 12), key=KEYS[0])])
     windows = windows_of(text)
     start = periods.index("2016-06")  # the window 2016-06 to 2017-05 starts before the line
     legend = legends_of(windows[start][2])[key]
@@ -1037,10 +1040,10 @@ def test_a_series_that_starts_or_ends_inside_a_window_says_so_with_the_fixed_sen
 
 def test_a_series_with_one_month_in_a_window_has_no_layer_there_and_the_others_stay():
     thin = ramp(months_from(13, 2013, 1), key=KEYS[1])  # 2013-01 to 2014-01: one month in the first window
-    full = ramp(months_from(156, 2013, 12), key=KEYS[2])
+    full = ramp(months_from(156, 2013, 12), key=KEYS[0])
     windows = windows_of(render(40, context=[thin, full]))
     assert KEYS[1] not in layers_of(windows[0][2])
-    assert all(list(layers_of(body)) == [KEYS[2]] for _m, _s, body in windows)
+    assert all(list(layers_of(body)) == [KEYS[0]] for _m, _s, body in windows)
 
 
 def test_a_series_whose_months_lie_outside_every_window_gives_no_layer_and_the_plain_page():
@@ -1069,7 +1072,7 @@ def test_only_the_one_year_span_has_windows_and_max_is_the_renderer_output_over_
 
 def test_the_eight_wrapper_bodies_of_the_130_month_page_are_the_pinned_values_with_and_without_context():
     assert head_wrapper_hashes(render(130)) == HEAD_WRAPPER_HASHES["plain"]
-    assert head_wrapper_hashes(render(130, context=three_series())) == HEAD_WRAPPER_HASHES["three"]
+    assert head_wrapper_hashes(render(130, context=two_series())) == HEAD_WRAPPER_HASHES["two"]
 
 
 def test_the_labels_of_every_window_and_of_the_latest_year_keep_the_monthly_rule(page154):
@@ -1081,10 +1084,10 @@ def test_the_labels_of_every_window_and_of_the_latest_year_keep_the_monthly_rule
 
 
 @pytest.mark.parametrize("count", [13, 130])
-def test_strip_removing_the_additions_recovers_the_head_page_with_three_series(count):
-    text = render(count, context=three_series())
+def test_strip_removing_the_additions_recovers_the_head_page_with_two_series(count):
+    text = render(count, context=two_series())
     assert text != strip_shift(text)
-    assert sha(strip_shift(text)) == HEAD_PAGE_HASHES["three"][count]
+    assert sha(strip_shift(text)) == HEAD_PAGE_HASHES["two"][count]
 
 
 @pytest.mark.parametrize("count", [13, 130])
@@ -1095,9 +1098,9 @@ def test_a_context_with_nothing_usable_leaves_a_shifted_page_equal_to_the_page_w
 
 
 def test_through_the_store_the_window_holds_the_seeded_layer_and_the_other_wrappers_are_unchanged(db, repo_root):
-    outcome = seed_ecb(db)
-    assert outcome.status == "ok"
-    key = KEYS[2]
+    outcomes = seed_context(db, bodies={"NASDAQCOM": standard_bodies()["NASDAQCOM"]})
+    assert outcomes[1].status == "ok"
+    key = KEYS[1]
     operations = long_history_operations(13)
     layered = get(db, repo_root, "/", operations=operations, env={"GLI_CONTEXT": "1"}).text
     plain = get(db, repo_root, "/", operations=operations).text
@@ -1370,14 +1373,14 @@ def test_through_get_the_shifted_page_has_one_script_one_style_and_the_pinned_po
 
 def test_the_page_at_154_months_stays_under_the_byte_budget(page154):
     size = len(page154.encode("utf-8"))
-    print(f"page bytes with three series: {size}")
+    print(f"page bytes with two series: {size}")
     assert size < 1_600_000
     assert page154.count('<div class="span win"') == 142
     plain = render(154)
     plain_size = len(plain.encode("utf-8"))
     print(f"page bytes without context: {plain_size}")
     assert plain_size < 1_000_000 and plain.count('<div class="span win"') == 142
-    assert '<div id="windows"' not in render(12) and '<div id="windows"' not in render(12, context=three_series())
+    assert '<div id="windows"' not in render(12) and '<div id="windows"' not in render(12, context=two_series())
 
 
 # -- the pins, observed after the last script edit -------------------------------------------------------------
