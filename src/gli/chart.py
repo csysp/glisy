@@ -11,7 +11,7 @@ svg itself is still ``svg.render_svg`` output, unchanged. A few lines of same-or
 write text with ``textContent`` only.
 
 For the one-year and five-year spans the page also carries hidden shifted windows (a view of stored history) and
-one control group per span: a start-month read-out, a Latest button, an input of type range and a fixed note. The
+one control group per span (the five-year span moves in yearly steps): a start-month read-out, a Latest button, an input of type range and a fixed note. The
 range has one position per window plus the latest one; dragging only previews (it toggles which pre-rendered
 window is hidden), and the position is written to ``location.hash`` when the drag is released. Every window is
 drawn by the same ``svg.render_svg`` call as the span charts (a one-year window starts at every stored month, a
@@ -178,7 +178,9 @@ class ShiftSpec(NamedTuple):
 
 
 # The shiftable spans (K183, then the scroll bar): the start offsets of a span are 0, step, 2 * step, ... counted
-# from the first stored month, so an offered start stays valid when months are added at the end.
+# from the first stored month, so an offered start stays valid when months are added at the end (anchored at the
+# latest month, every start would move at each print). The one-year span offers every month; the five-year span
+# offers every twelfth month, because a start at every month would add about 18 KB of page per month of history.
 SHIFT_SPANS: tuple[ShiftSpec, ...] = (
     ShiftSpec(
         key="1y",
@@ -188,6 +190,15 @@ SHIFT_SPANS: tuple[ShiftSpec, ...] = (
         caption="Start month:",
         latest="Latest year",
         note="Shifted window: a view of stored history, not the latest year.",
+    ),
+    ShiftSpec(
+        key="5y",
+        months=60,
+        step=12,
+        name="five year",
+        caption="Start month (yearly steps):",
+        latest="Latest five years",
+        note="Shifted window: a view of stored history, not the latest five years.",
     ),
 )
 

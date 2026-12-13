@@ -401,7 +401,8 @@ def test_a_span_is_offered_only_when_the_history_has_more_months_than_the_span(d
         assert hidden is (key != "max")
         assert body.startswith("<svg ") and body.endswith("</svg>")
     assert buttons(text) == [(key, "true" if key == "max" else "false") for key in expected]
-    windows = count - 12 if count > 12 else 0  # one hidden one-year window per earlier start month
+    windows = (count - 12 if count > 12 else 0) + (len(range(0, count - 60, 12)) if count > 60 else 0)
+    # one hidden one-year window per earlier start month, one hidden five-year window per earlier yearly start
     assert text.count("</svg>") == 2 * len(expected) + 2 * windows
 
 

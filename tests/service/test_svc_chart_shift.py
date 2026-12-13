@@ -342,12 +342,16 @@ def two_series() -> list:
 
 
 def test_the_shift_constants_and_the_style_suffix():
-    assert [(s.key, s.months, s.step) for s in chart.SHIFT_SPANS][:1] == [("1y", 12, 1)]
+    assert [(s.key, s.months, s.step) for s in chart.SHIFT_SPANS] == [("1y", 12, 1), ("5y", 60, 12)]
+    assert ("5y", "5y", 60) in chart.SPANS
     assert ("1y", "1y", 12) in chart.SPANS
     assert not hasattr(chart, "SHIFT_KEY") and not hasattr(chart, "SHIFT_MONTHS")
     first = chart.SHIFT_SPANS[0]
     assert (first.name, first.caption, first.latest) == ("one year", "Start month:", "Latest year")
     assert first.note == "Shifted window: a view of stored history, not the latest year."
+    second = chart.SHIFT_SPANS[1]
+    assert (second.name, second.caption, second.latest) == ("five year", "Start month (yearly steps):", "Latest five years")
+    assert second.note == "Shifted window: a view of stored history, not the latest five years."
     assert chart.SHIFT_STYLE.count("\n") == 5
     assert chart.SHIFT_STYLE == (
         ".shift{margin:.25rem 0 .5rem}\n"
@@ -603,6 +607,12 @@ def test_the_script_and_labels_of_the_served_page_drive_the_one_window_of_the_tr
 
 STARTS = ["2014-01", "2014-02", "2014-03", "2014-04"]  # the last is the latest year
 LABELS = window_labels(STARTS)
+STARTS_5Y = ["2014-01", "2015-01", "2016-01", "2016-08"]  # yearly steps, then a shorter last step to the latest
+LABELS_5Y = window_labels(STARTS_5Y, 60)
+GROUPS = [
+    {"span": "1y", "months": 12, "labels": LABELS},
+    {"span": "5y", "months": 60, "labels": LABELS_5Y},
+]
 SERIES_KEYS = list(chart.CONTEXT_TEXT)[:2]
 SPAN_ROWS = [["max", 0], ["10y", 120], ["5y", 60], ["1y", 12]]
 
@@ -862,7 +872,7 @@ def run_node(folder: Path, with_ctx: bool, script: str | None = None, **cfg_part
     source.write_text(script or script_body(chart._script("n", context=with_ctx, shift=True)), encoding="utf-8")
     harness.write_text(HARNESS, encoding="utf-8")
     cfg = {
-        "groups": [{"span": "1y", "months": 12, "labels": LABELS}],
+        "groups": GROUPS,
         "spans": SPAN_ROWS,
         "ctx": with_ctx,
         "ctxKeys": SERIES_KEYS,
@@ -887,7 +897,14 @@ def scenario(name: str, hash_text: str, *ops: dict) -> dict:
 
 
 HOVER_PERIODS = months_from(154)
-RELOAD_HASHES = ["#span=1y&from=2014-02", "#span=1y", "#span=1y&from=2013-12"]
+RELOAD_HASHES = [
+    "#span=1y&from=2014-02",
+    "#span=1y",
+    "#span=1y&from=2013-12",
+    "#span=5y&from=2015-01",
+    "#span=5y",
+    "#span=5y&from=2014-02",
+]
 LAST = len(STARTS) - 1
 
 
@@ -930,32 +947,85 @@ def release_scenarios(with_ctx: bool) -> list[dict]:
     ]
 
 
+def five_scenarios(with_ctx: bool) -> list[dict]:
+    key = SERIES_KEYS[0]
+    release = {"op": "change", "span": "5y"}
+    hashes = [
+        "#span=5y",
+        "#span=5y&from=2015-01",
+        "#span=5y&from=2016-08",
+        "#span=5y&from=2014-02",
+        "#span=10y&from=2015-01",
+        "#span=max&from=2015-01",
+        "#span=1y&from=2015-01",
+        "#span=5y&from=2015-01&from=2016-01",
+        "#span=5y&from=2015-01&x=1",
+        "#span=5y&from=2014-01&",
+        "#span=5y&from=2015-01&ctx=<img src=x>",
+        f"#span=5y&ctx={key}&from=2015-01",
+        f"#span=5y&from=2015-01&ctx={key}",
+    ]
+    always = [
+        *hash_scenarios(hashes),
+        scenario("five span click from a shifted window", "#span=5y&from=2015-01", {"op": "spanbtn", "key": "1y"}),
+        scenario("five latest button", "#span=5y&from=2015-01", {"op": "latest", "span": "5y"}),
+        scenario("five release at a start", "#span=5y", *drag("5y", [0]), release),
+        scenario("five release at the latest start", "#span=5y&from=2015-01", *drag("5y", [3]), release),
+        scenario("five twenty input events", "#span=5y", *drag("5y", [i % 4 for i in range(20)])),
+    ]
+    if not with_ctx:
+        return always
+    return [
+        *always,
+        scenario("five overlay click keeps the start", "#span=5y&from=2015-01", {"op": "ctxbtn", "index": 1}),
+        scenario("five span click keeps the series", f"#span=5y&from=2015-01&ctx={key}", {"op": "spanbtn", "key": "max"}),
+        scenario("five latest keeps the series", f"#span=5y&from=2015-01&ctx={key}", {"op": "latest", "span": "5y"}),
+        scenario("five release keeps the series", f"#span=5y&from=2016-01&ctx={key}", *drag("5y", [1]), release),
+    ]
+
+
 @pytest.fixture(scope="module", params=["noctx", "ctx"])
 def node_state(request, tmp_path_factory):
     if NODE is None:
         pytest.skip("node is not installed")
     with_ctx = request.param == "ctx"
-    wrappers = ["max", "10y", "5y", "1y", *["win-1y-" + start for start in STARTS[:-1]]]
+    wrappers = [
+        "max",
+        "10y",
+        "5y",
+        "1y",
+        *["win-1y-" + start for start in STARTS[:-1]],
+        *["win-5y-" + start for start in STARTS_5Y[:-1]],
+    ]
     series = {key: SERIES_KEYS for key in wrappers} if with_ctx else {}
     state = run_node(
         tmp_path_factory.mktemp("node-run"),
         with_ctx,
         series=series,
-        scenarios=hash_scenarios(hostile_hashes()) + release_scenarios(with_ctx),
+        scenarios=hash_scenarios(hostile_hashes()) + release_scenarios(with_ctx) + five_scenarios(with_ctx),
         reloads=RELOAD_HASHES,
         hover=HOVER_PERIODS,
     )
     return with_ctx, state
 
 
-def group_state(**kwargs) -> dict:
-    """The stub state of the 1y group when the span is not in view (hidden, at the latest position)."""
-    base = {"hidden": True, "value": str(LAST), "read": LABELS[-1], "valuetext": None, "latest": True, "noteHidden": True}
+def group_state(span: str = "1y", **kwargs) -> dict:
+    """The stub state of a group when its span is not in view (hidden, at the latest position)."""
+    labels = LABELS if span == "1y" else LABELS_5Y
+    base = {
+        "hidden": True,
+        "value": str(len(labels) - 1),
+        "read": labels[-1],
+        "valuetext": None,
+        "latest": True,
+        "noteHidden": True,
+    }
     return base | kwargs
 
 
 def snap(with_ctx: bool, **kwargs):
-    group = group_state(**kwargs.pop("group", {}))
+    one = group_state("1y", **kwargs.pop("group", {}))
+    five = group_state("5y", **kwargs.pop("group5", {}))
     base = {
         "wraps": ["max"],
         "pressedSpan": ["max"],
@@ -963,20 +1033,21 @@ def snap(with_ctx: bool, **kwargs):
         "pressedCtx": ["none"] if with_ctx else [],
         "disabled": [],
         "noteHidden": True,
-        "groups": {"1y": group},
+        "groups": {"1y": one, "5y": five},
     }
     base.update(kwargs)
     return base
 
 
-def at_position(p: int) -> dict:
+def at_position(p: int, span: str = "1y") -> dict:
     """The group state when the window of position ``p`` is in view."""
-    last = p == LAST
+    labels = LABELS if span == "1y" else LABELS_5Y
+    last = p == len(labels) - 1
     return {
         "hidden": False,
         "value": str(p),
-        "read": LABELS[p],
-        "valuetext": LABELS[p],
+        "read": labels[p],
+        "valuetext": labels[p],
         "latest": last,
         "noteHidden": last,
     }
@@ -1064,6 +1135,96 @@ def test_hashchange_applies_a_shifted_window_and_the_way_back(node_state):
     assert state["hashchange back to the latest year"]["snap"] == snap(
         with_ctx, wraps=["1y"], pressedSpan=["1y"], group=at_position(LAST)
     )
+
+
+def test_a_five_year_hash_shows_its_own_group_alone_and_a_shifted_start_shows_only_that_window(node_state):
+    with_ctx, state = node_state
+    latest = state["hash #span=5y"]["snap"]
+    assert latest == snap(with_ctx, wraps=["5y"], pressedSpan=["5y"], group5=at_position(3, "5y"))
+    assert latest["groups"]["1y"]["hidden"] is True and latest["groups"]["5y"]["hidden"] is False
+    assert state["hash #span=5y&from=2016-08"]["snap"] == latest  # the latest start means no from
+    shifted = state["hash #span=5y&from=2015-01"]["snap"]
+    assert shifted == snap(with_ctx, wraps=["win-5y-2015-01"], pressedSpan=["5y"], group5=at_position(1, "5y"))
+    group = shifted["groups"]["5y"]
+    assert group["read"] == group["valuetext"] == LABELS_5Y[1] == "2015-01 to 2019-12"
+    assert group["latest"] is False and group["noteHidden"] is False
+    assert shifted["groups"]["1y"]["hidden"] is True
+    assert "not the latest five years" in chart.SHIFT_SPANS[1].note
+
+
+def test_a_start_that_is_not_a_five_year_start_or_belongs_to_another_span_resets_to_max_and_none(node_state):
+    with_ctx, state = node_state
+    key = SERIES_KEYS[0]
+    for hash_text in (
+        "#span=5y&from=2014-02",
+        "#span=10y&from=2015-01",
+        "#span=max&from=2015-01",
+        "#span=1y&from=2015-01",
+        "#span=5y&from=2015-01&from=2016-01",
+        "#span=5y&from=2015-01&x=1",
+        "#span=5y&from=2014-01&",
+        "#span=5y&from=2015-01&ctx=<img src=x>",
+        f"#span=5y&ctx={key}&from=2015-01",
+    ):
+        run = state["hash " + hash_text]
+        assert run["snap"] == snap(with_ctx), hash_text
+        assert run["writes"] == 0 and run["hash"] == hash_text
+    assert state["hash #span=1y&from=2014-01"]["snap"]["wraps"] == ["win-1y-2014-01"]  # a 1y start is valid for 1y
+
+
+def test_the_five_year_buttons_write_the_whole_state(node_state):
+    with_ctx, state = node_state
+    pairs = {name: (run["hash"], run["writes"]) for name, run in state.items() if name.startswith("five ")}
+    assert pairs["five span click from a shifted window"] == ("#span=1y", 1)
+    assert pairs["five latest button"] == ("#span=5y", 1)
+    assert pairs["five release at a start"] == ("#span=5y&from=2014-01", 1)
+    assert pairs["five release at the latest start"] == ("#span=5y", 1)
+    if with_ctx:
+        key = SERIES_KEYS[0]
+        assert pairs["five overlay click keeps the start"] == (f"#span=5y&from=2015-01&ctx={key}", 1)
+        assert pairs["five span click keeps the series"] == (f"#span=max&ctx={key}", 1)
+        assert pairs["five latest keeps the series"] == (f"#span=5y&ctx={key}", 1)
+        assert pairs["five release keeps the series"] == (f"#span=5y&from=2015-01&ctx={key}", 1)
+        shown = state[f"hash #span=5y&from=2015-01&ctx={key}"]["snap"]
+        assert shown["wraps"] == ["win-5y-2015-01"] and shown["pressedCtx"] == [key]
+        assert shown["visible"] == [f"layer:win-5y-2015-01:{key}", f"legend:win-5y-2015-01:{key}"]
+
+
+def test_a_five_year_drag_only_toggles_and_leaves_the_other_group_hidden(node_state):
+    with_ctx, state = node_state
+    run = state["five twenty input events"]
+    assert len(run["events"]) == 20 and run["writes"] == 0 and run["hash"] == "#span=5y"
+    for event in run["events"]:
+        assert event["created"] == 0 and event["appended"] == 0 and event["hashWrites"] == 0
+        assert event["read"] == 1 and event["valuetext"] == 1
+        assert len([w for w in event["hidden"] if w["kind"] == "wrap"]) <= 2
+        layers = [w["key"] for w in event["hidden"] if w["kind"] == "layer"]
+        assert all(key == "5y" or key.startswith("win-5y-") for key in layers)
+        assert with_ctx or layers == []
+    assert run["snap"]["wraps"] == ["5y"] and run["snap"]["groups"]["5y"] == at_position(3, "5y")
+    assert run["snap"]["groups"]["1y"]["hidden"] is True
+
+
+def test_the_reload_keeps_a_shifted_five_year_window_and_an_unknown_start_resets(node_state):
+    with_ctx, state = node_state
+    shifted = state["reload #span=5y&from=2015-01"]
+    assert shifted["delay"] == chart.RELOAD_MS and shifted["timers"] == 1 and shifted["reloads"] == 1
+    assert shifted["same"] is True and shifted["hash"] == "#span=5y&from=2015-01"
+    assert shifted["snapshot"]["wraps"] == ["win-5y-2015-01"] and shifted["snapshot"]["groups"]["5y"] == at_position(1, "5y")
+    latest = state["reload #span=5y"]
+    assert latest["same"] is True and latest["hash"] == "#span=5y" and latest["snapshot"]["wraps"] == ["5y"]
+    unknown = state["reload #span=5y&from=2014-02"]
+    assert unknown["reloads"] == 1 and unknown["hash"] == "#span=5y&from=2014-02" and unknown["snapshot"] == snap(with_ctx)
+
+
+def test_no_shift_string_uses_forecasting_wording(page154):
+    markup = "".join("".join(parts) for parts in GROUP.findall(page154))
+    for spec in chart.SHIFT_SPANS:
+        for text in (spec.note, spec.caption, spec.latest, spec.name):
+            assert text in markup or text == spec.name
+            for word in ("forecast", "predict", "expect"):
+                assert word not in text.lower()
+    assert "a view of stored history" in markup and markup.count("Shifted window: a view of stored history, not the latest") == 2
 
 
 def test_the_overlay_buttons_keep_the_start_and_the_series_survives_every_move(node_state):
@@ -1155,16 +1316,19 @@ def direct_points(history) -> list[svg.ChartPoint]:
     return chart_points(history)
 
 
-def direct_body(points, periods, offset, context) -> str:
-    """The window body from direct calls of the three public functions over ``points[offset:offset + 12]``."""
-    shown = periods[offset : offset + 12]
-    parts = [svg.render_svg(points[offset : offset + 12], edges=EDGES, names=NAMES, standing_line="S").rstrip("\n")]
+def direct_body(points, periods, offset, context, months: int = 12) -> str:
+    """The window body from direct calls of the three public functions over ``points[offset:offset + months]``."""
+    shown = periods[offset : offset + months]
+    parts = [svg.render_svg(points[offset : offset + months], edges=EDGES, names=NAMES, standing_line="S").rstrip("\n")]
     overlay = chart.overlay_svg(shown)
     if overlay:
         parts.append(overlay)
     for record in chart.context_layers(shown, context):
         parts += [record.layer, record.legend]
     return "\n".join(parts)
+
+
+FIVE_OFFSETS_154 = [0, 12, 24, 36, 48, 60, 72, 84]  # the 5y starts of 154 months: a step of 12 from the first month
 
 
 @pytest.fixture(scope="module")
@@ -1191,6 +1355,11 @@ def test_every_window_of_a_154_month_history_equals_the_direct_calls(page154):
         for key in layers_of(body):
             seen[key] += 1
     assert seen[KEYS[1]] == 142 and 0 < seen[KEYS[0]] < 142
+    five = windows_of(page154, "5y")
+    assert [month for month, _s, _b in five] == [periods[o] for o in FIVE_OFFSETS_154]
+    for offset, (month, start, body) in zip(FIVE_OFFSETS_154, five, strict=True):
+        assert (month, start) == (periods[offset], periods[offset])
+        assert body == direct_body(points, periods, offset, context_series, 60), offset
 
 
 def test_sample_windows_match_the_formulas_with_the_overlay_rebased_at_their_first_month_with_a_value(page154):
@@ -1257,14 +1426,18 @@ def test_the_overlay_buttons_are_those_of_the_spans_and_no_window_holds_a_button
     assert "<button" not in windows_block(page154) and "<select" not in windows_block(page154)
 
 
-def test_only_the_one_year_span_has_windows_and_max_is_the_renderer_output_over_every_point(page154):
-    assert page154.count('data-from="') == 142
+def test_only_the_one_year_and_five_year_spans_have_windows_and_max_is_the_renderer_output_over_every_point(page154):
+    assert page154.count('data-from="') == 142 + 8
     wrapper_tags = re.findall(r'<div class="span[^"]*"[^>]*>', page154)
-    assert len(wrapper_tags) == 142 + 4
+    assert len(wrapper_tags) == 142 + 8 + 4
     for tag in wrapper_tags:
         assert ("data-from=" in tag) is ('class="span win"' in tag)
         if "data-from=" in tag:
-            assert 'data-span="1y"' in tag and 'data-months="12"' in tag
+            assert ('data-span="1y"' in tag and 'data-months="12"' in tag) or (
+                'data-span="5y"' in tag and 'data-months="60"' in tag
+            )
+    for key in ("max", "10y"):
+        assert f'<div class="span" id="span-{key}"' in page154 and f'id="win-{key}-' not in page154
     points = direct_points(fake_history(154))
     expected = svg.render_svg(points, edges=EDGES, names=NAMES, standing_line="S").rstrip("\n")
     assert first_svg(wrapper_bodies(page154)["max"]) == expected
@@ -1461,6 +1634,18 @@ def test_the_hover_of_a_window_reads_the_twelve_months_that_start_at_its_period(
     assert hover["lines"] == 154
 
 
+def test_the_hover_of_a_five_year_window_reads_the_sixty_months_that_start_at_its_period(node_state):
+    _with_ctx, state = node_state
+    hover = state["hover"]
+    for start in STARTS_5Y[:-1]:
+        index = HOVER_PERIODS.index(start)
+        assert hover["win-5y-" + start] == [hover_line(HOVER_PERIODS[index]), hover_line(HOVER_PERIODS[index + 59])]
+    assert hover["win-5y-2015-01"] == [hover_line("2015-01"), hover_line("2019-12")]
+    assert hover["5y"] == [hover_line(HOVER_PERIODS[94]), hover_line(HOVER_PERIODS[153])]
+    assert hover["10y"] == [hover_line(HOVER_PERIODS[34]), hover_line(HOVER_PERIODS[153])]
+    assert hover["max"] == [hover_line(HOVER_PERIODS[0]), hover_line(HOVER_PERIODS[153])]
+
+
 GAP_STARTS = ["2014-01", "2014-02", "2014-05", "2014-06"]  # offered starts need not be consecutive months
 
 
@@ -1487,6 +1672,184 @@ def test_a_release_writes_the_start_of_the_position_among_the_offered_starts(nod
         expected = "#span=1y" if p == len(GAP_STARTS) - 1 else f"#span=1y&from={start}"
         assert (run["hash"], run["writes"]) == (expected, 1)
         assert run["snap"]["groups"]["1y"]["read"] == window_labels(GAP_STARTS)[p]
+
+
+# -- the five year span: the starts, the group, the samples, the labels, the stability of the starts --------------------
+
+MONTH_ABBREVIATIONS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def five_year_offsets(count: int) -> list[int]:
+    """The start offsets of the five year windows: 0, 12, 24 ... below the offset of the latest window."""
+    return [offset for offset in range(count - 60) if offset % 12 == 0]
+
+
+@pytest.mark.parametrize("count", [60, 61, 72, 73, 120, 121, 130, 154])
+def test_the_five_year_starts_are_a_step_of_twelve_months_from_the_first_stored_month(count):
+    text = render(count)
+    periods = months_from(count)
+    offsets = five_year_offsets(count)
+    assert len(offsets) == {60: 0, 61: 1, 72: 1, 73: 2, 120: 5, 121: 6, 130: 6, 154: 8}[count]
+    assert [month for month, _start, _body in windows_of(text, "5y")] == [periods[o] for o in offsets]
+    assert ("5y" in groups_of(text)) is bool(offsets)
+    if offsets:
+        labels, _lines = groups_of(text)["5y"]
+        assert labels == [f"{periods[o]} to {periods[o + 59]}" for o in offsets] + [f"{periods[-60]} to {periods[-1]}"]
+    else:
+        assert 'id="shift-5y' not in text and 'data-span="5y" data-from' not in text
+
+
+def test_the_five_year_group_follows_the_one_year_group_and_holds_one_range_of_nine_positions(page154):
+    assert list(groups_of(page154)) == ["1y", "5y"]
+    labels, lines = groups_of(page154)["5y"]
+    assert len(labels) == 9 and labels[0] == "2014-01 to 2018-12" and labels[-1] == "2021-11 to 2026-10"
+    assert [label[:7] for label in labels[:-1]] == [
+        "2014-01", "2015-01", "2016-01", "2017-01", "2018-01", "2019-01", "2020-01", "2021-01"
+    ]
+    assert lines == [
+        '<label for="shift-5y-range" class="muted">Start month (yearly steps):</label>',
+        '<span class="shift-read" aria-hidden="true">2021-11 to 2026-10</span>',
+        '<button type="button" class="shift-latest">Latest five years</button>',
+        '<input type="range" id="shift-5y-range" min="0" max="8" step="1" value="8" autocomplete="off">',
+        '<p class="shift-note muted" aria-live="polite" hidden>'
+        "Shifted window: a view of stored history, not the latest five years.</p>",
+    ]
+    one_labels, one_lines = groups_of(page154)["1y"]
+    assert len(one_labels) == 143 and 'max="142" step="1" value="142"' in one_lines[3]
+    opening = (
+        '<div class="shift" id="shift-5y" role="group" aria-label="Shift the five year window" data-span="5y" '
+        f'data-windows="{",".join(labels)}" hidden>\n'
+    )
+    assert page154.count(opening) == 1
+    first = page154.index('<div class="shift" id="shift-1y"')
+    assert first < page154.index(opening) < page154.index('<div id="overlays"') < page154.index('<div id="windows">')
+    assert page154.index(opening) == page154.index("</div>\n", first) + len("</div>\n")  # the groups are consecutive
+    order = re.findall(r'<div class="span win" id="win-(1y|5y)-', windows_block(page154))
+    assert order == ["1y"] * 142 + ["5y"] * 8
+    assert page154.count('type="range"') == 2
+
+
+def tick_label(value: float) -> str:
+    """Scale-end text of at most five characters, written out from the rule of K178."""
+    if value < 1:
+        return f"{value:.2f}"
+    if value < 10:
+        return f"{value:.1f}"
+    if value < 1000:
+        return f"{value:.0f}"
+    if value < 10000:
+        return f"{value / 1000:.1f}k"
+    return f"{value / 1000:.0f}k"
+
+
+def rebased_values(shown: list[str], series) -> list[float]:
+    levels = {p.ref_period: p.value for p in series.points}
+    inside = [p for p in shown if p in levels]
+    return [levels[p] / levels[inside[0]] * 100.0 for p in inside]
+
+
+def test_sample_five_year_windows_match_the_formulas_with_the_overlay_rebased_at_their_first_month(page154):
+    context_series = {s.key: s for s in two_series()}
+    periods = months_from(154)
+    windows = windows_of(page154, "5y")
+    for index in (0, 3, 7):  # the first window, the one at offset 36 and the last (offset 84)
+        offset = FIVE_OFFSETS_154[index]
+        month, start, body = windows[index]
+        shown = periods[offset : offset + 60]
+        assert (month, start) == (shown[0], shown[0])
+        drawn = first_svg(body)
+        assert re.findall(r'class="axis-label"[^>]*>([^<]*)<', drawn) == [shown[0], shown[-1]]
+        (backtest,) = re.findall(r'<polyline class="backtest" points="([^"]*)"', drawn)
+        assert "polyline class=\"live\"" not in drawn
+        pairs = backtest.split()
+        assert len(pairs) == 60
+        for j, pair in enumerate(pairs):
+            x = f"{48 + j * 648 / 59:.2f}"
+            y = f"{212 - float(((offset + j) * 7) % 101) / 100 * 184:.2f}"
+            assert pair == f"{x},{y}", (offset, j)
+        layers, legends = layers_of(body), legends_of(body)
+        assert list(layers) == list(legends) == [k for k in KEYS if k in layers]
+        for key, series in context_series.items():
+            levels = {p.ref_period for p in series.points}
+            inside = [p for p in shown if p in levels]
+            if len(inside) < 2:
+                assert key not in layers
+                continue
+            expected, first, last = expected_line(shown, series)
+            (line,) = polylines(layers[key])
+            assert line == expected and len(line) == len(inside)
+            assert f"rebased to 100 at {first}," in legends[key]
+            assert (first, last) == (inside[0], inside[-1])
+            values = rebased_values(shown, series)
+            assert re.findall(r'class="ctx-label"[^>]*>([^<]*)<', layers[key]) == [
+                tick_label(max(values)),
+                tick_label(min(values)),
+            ]
+    first_body = windows[0][2]
+    assert KEYS[0] in layers_of(first_body) and KEYS[1] in layers_of(first_body)
+    assert "The chart starts earlier than the line: its source keeps only ten years of daily history." in (
+        legends_of(first_body)[KEYS[0]]
+    )  # the first series starts in 2016-12, inside the first window
+    assert "The chart starts earlier" not in legends_of(windows[3][2])[KEYS[0]]
+    assert "The chart starts earlier" not in legends_of(first_body)[KEYS[1]]
+    (line,) = polylines(layers_of(first_body)[KEYS[1]])
+    assert line[0][1] == "204.00" and line[-1][1] == "36.00"  # a rising ramp runs from the bottom to the top
+
+
+def test_a_series_that_starts_or_ends_inside_a_five_year_window_says_so_with_the_fixed_sentences():
+    key = KEYS[1]
+    series = ramp(months_from(80, 2016, 9), key=key)  # 2016-09 to 2023-04
+    periods = months_from(154)
+    windows = windows_of(render(154, context=[series, ramp(months_from(156, 2013, 12), key=KEYS[0])]), "5y")
+    by_start = {month: body for month, _s, body in windows}
+    body = by_start["2016-01"]  # the window 2016-01 to 2020-12 starts before the line
+    legend = legends_of(body)[key]
+    assert "rebased to 100 at 2016-09, on its own right-hand scale." in legend
+    assert " The chart starts earlier than the line: no earlier month of this series is stored." in legend
+    (line,) = polylines(layers_of(body)[key])
+    assert line[0][0] == formula_x(periods.index("2016-09") - periods.index("2016-01"), 60) and len(line) == 52
+    body = by_start["2019-01"]  # the window 2019-01 to 2023-12 ends after the line (last month 2023-04)
+    legend = legends_of(body)[key]
+    assert " The line ends at 2023-04: no later month of this series is stored." in legend
+    assert "The chart starts earlier" not in legend
+    assert " The line ends at 2023-04: no later month of this series is stored." in legends_of(by_start["2021-01"])[key]
+
+
+def test_the_labels_of_every_five_year_window_and_of_the_latest_five_years_keep_the_quarterly_rule(page154):
+    periods = months_from(154)
+    cases = [(periods[o : o + 60], body) for o, (_m, _s, body) in zip(FIVE_OFFSETS_154, windows_of(page154, "5y"), strict=True)]
+    cases.append((periods[-60:], wrapper_bodies(page154)["5y"]))
+    for shown, body in cases:
+        expected = []
+        for period in shown:
+            year, month = int(period[:4]), int(period[5:])
+            if month in (1, 4, 7, 10):
+                expected.append(str(year) if month == 1 else MONTH_ABBREVIATIONS[month - 1])
+        assert re.findall(r'<text class="mark-label" [^>]*>([^<]*)</text>', body) == expected, shown[0]
+        xs = [float(x) for x in re.findall(r'<text class="mark-label" data-month="[^"]*" x="([0-9.]+)"', body)]
+        assert all(b - a >= 30.0 for a, b in zip(xs, xs[1:], strict=False))
+
+
+def offered_starts(count: int, key: str) -> list[str]:
+    labels, _lines = groups_of(render(count))[key]
+    return [label[:7] for label in labels]
+
+
+def test_the_five_year_starts_stay_valid_when_months_are_added():
+    base = offered_starts(154, "5y")
+    assert len(base) == 9
+    for count in (155, 160, 166, 170):
+        later = offered_starts(count, "5y")
+        assert later[: len(base) - 1] == base[:-1], count  # every earlier start is still offered, in the same place
+        assert len(later) == len(five_year_offsets(count)) + 1
+
+
+def test_the_one_year_starts_at_one_more_month_are_those_before_plus_the_previous_latest_start():
+    for count in (30, 154):
+        before = offered_starts(count, "1y")
+        after = offered_starts(count + 1, "1y")
+        assert after[:-1] == before and len(after) == len(before) + 1
+        assert after[-1] == months_from(count + 1)[count + 1 - 12]  # the latest start of the longer history
 
 
 # -- hostile data and gaps ------------------------------------------------------------------------------------
@@ -1529,6 +1892,48 @@ def test_a_missing_month_gives_no_window_across_the_gap_and_the_starts_stay_in_o
     assert 0 < len(found) < len(periods) - 12
 
 
+def test_a_hostile_middle_period_gives_no_five_year_window_that_covers_it_and_the_lists_agree():
+    periods = months_from(100)
+    periods[20] = '<img src=x onerror=alert(1)>"&'
+    text = page_of(history_with(periods))
+    assert "<img" not in text.replace("&lt;img", "")
+    offered = [o for o in range(0, 40, 12) if o + 60 <= 20 or o > 20]
+    assert offered == [24, 36]
+    found = windows_of(text, "5y")
+    assert [m for m, _s, _b in found] == [periods[o] for o in offered]
+    labels, lines = groups_of(text)["5y"]
+    assert [label[:7] for label in labels] == [periods[o] for o in offered] + [periods[40]]
+    assert f'max="{len(offered)}"' in lines[3] and f'value="{len(offered)}"' in lines[3]
+    one = [o for o in range(88) if o + 12 <= 20 or o > 20]
+    assert [m for m, _s, _b in windows_of(text)] == [periods[o] for o in one]
+    assert text.count("<script") == 1
+
+
+def test_a_missing_month_gives_no_five_year_window_across_the_gap():
+    periods = months_from(100)
+    del periods[20]
+    text = page_of(history_with(periods))
+    offered = [
+        o
+        for o in range(0, len(periods) - 60, 12)
+        if periods[o : o + 60] == months_from(60, int(periods[o][:4]), int(periods[o][5:]))
+    ]
+    assert offered == [24, 36]
+    assert [m for m, _s, _b in windows_of(text, "5y")] == [periods[o] for o in offered]
+    labels, _lines = groups_of(text)["5y"]
+    assert [label[:7] for label in labels] == [periods[o] for o in offered] + [periods[-60]]
+
+
+def test_a_gap_inside_the_latest_sixty_months_but_outside_the_latest_twelve_gives_a_one_year_group_only():
+    periods = months_from(100)
+    del periods[70]
+    text = page_of(history_with(periods))
+    assert list(groups_of(text)) == ["1y"]
+    assert windows_of(text, "5y") == [] and len(windows_of(text)) > 0
+    assert 'id="shift-5y' not in text and 'id="win-5y-' not in text
+    assert 'data-span="5y"' in text  # the five year span itself is still drawn, without its shift
+
+
 def test_a_hostile_last_period_gives_the_page_without_any_shift_code():
     periods = months_from(130)
     periods[-1] = '"><script>alert(2)</script>'
@@ -1563,6 +1968,23 @@ def test_hostile_reference_display_band_and_context_strings_never_reach_a_window
     assert text.count("<script") == 1 and text.count("</script>") == 1 and text.count("<style") == 1
 
 
+def test_hostile_strings_never_reach_a_five_year_window_a_label_or_an_attribute():
+    history = fake_history(100)
+    hostile = '<b>x</b>"&\'<img src=x onerror=alert(3)>'
+    history.points[50].display = hostile
+    history.points[50].band = hostile
+    key = KEYS[1]
+    points = tuple(view.MonthlyPoint(p, p + "-28", 100.0 + i) for i, p in enumerate(months_from(100)))
+    series = view.MonthlySeries(key, hostile, hostile, hostile, hostile, points)
+    text = page_of(history, context=[series])
+    for raw in (hostile, "<b>x</b>", "alert(3)</", "<img"):
+        assert raw not in text
+    assert windows_of(text, "5y") and layers_of(windows_block(text))
+    markup = windows_block(text) + "".join("".join(parts) for parts in GROUP.findall(text))
+    assert "alert" not in markup and "&lt;" not in markup
+    assert text.count("<script") == 1 and text.count("</script>") == 1 and text.count("<style") == 1
+
+
 def assert_nothing_external(text: str) -> None:
     assert "http://" not in text.replace(SVG_NAMESPACE, "")
     assert "https://" not in text
@@ -1579,7 +2001,7 @@ def test_the_shifted_page_keeps_the_page_rules(page154):
     assert page154.count("<script") == 1 and page154.count("</script>") == 1
     assert page154.count("<style") == 1 and page154.count("</style>") == 1
     assert chart.page_csp("abc") == PAGE_CSP_PINNED
-    shift_markup = "".join(GROUP.findall(page154)[0]) + windows_block(page154)
+    shift_markup = "".join("".join(parts) for parts in GROUP.findall(page154)) + windows_block(page154)
     assert "style=" not in shift_markup and "src=" not in shift_markup and "onclick" not in shift_markup
     assert not re.search(r"\son[a-z]+\s*=", shift_markup)
 
@@ -1599,16 +2021,20 @@ def test_through_get_the_shifted_page_has_one_script_one_style_and_the_pinned_po
 
 
 def test_the_page_at_154_months_stays_under_the_byte_budget(page154_five):
-    # The threshold with series was 1,600,000 with two series (K185); five series measure about 1.78 MB in the
-    # synthetic world (K187), so it is now 2,000,000 (the literal below). A regression guard on a fixed 154-month history, not a limit.
+    # The threshold with series was 1,600,000 with two series (K185); five series measured about 1.78 MB in the
+    # synthetic world before the windows of the five year span (K187), so it was 2,000,000 and stays 2,000,000 (the
+    # literal below) with 142 one year windows and 8 five year windows. A regression guard on a fixed 154-month
+    # history, not a limit: nothing is raised past 3,000,000 without the owner.
     size = len(page154_five.encode("utf-8"))
     print(f"page bytes with five series: {size}")
     assert size < 2_000_000
-    assert page154_five.count('<div class="span win"') == 142
+    assert page154_five.count('<div class="span win"') == 142 + 8
+    assert len(windows_of(page154_five)) == 142 and len(windows_of(page154_five, "5y")) == 8
     plain = render(154)
     plain_size = len(plain.encode("utf-8"))
     print(f"page bytes without context: {plain_size}")
-    assert plain_size < 1_000_000 and plain.count('<div class="span win"') == 142
+    assert plain_size < 1_000_000 and plain.count('<div class="span win"') == 142 + 8
+    assert len(windows_of(plain)) == 142 and len(windows_of(plain, "5y")) == 8
     assert '<div id="windows"' not in render(12) and '<div id="windows"' not in render(12, context=two_series())
 
 
@@ -1627,6 +2053,11 @@ def test_five_series_every_window_equals_the_direct_calls(page154_five):
     for offset, (month, start, body) in enumerate(windows):
         assert (month, start) == (periods[offset], periods[offset])
         assert body == direct_body(points, periods, offset, context_series), offset
+    five = windows_of(page154_five, "5y")
+    assert len(five) == 8
+    for offset, (month, start, body) in zip(FIVE_OFFSETS_154, five, strict=True):
+        assert (month, start) == (periods[offset], periods[offset])
+        assert body == direct_body(points, periods, offset, context_series, 60), offset
 
 
 # -- the pins, observed after the last script edit -------------------------------------------------------------
