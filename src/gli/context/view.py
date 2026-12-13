@@ -1,11 +1,16 @@
-"""Read side of the context store: month-end series ready to rebase (K176).
+"""Read side of the context store: monthly series ready to rebase (K176, K180).
 
-Month-end values are derived here, at read time, from the stored daily points: the month-end
-of a calendar month is its last stored observation. A month counts only once an observation
-of a later month is visible, so the month in progress never appears as a month-end. Nothing
-is padded or back-filled: the first month of a series is the first month that has a stored
-observation, and ``rebase`` starts from the first month at or after the requested period
-that has a value. These are pure functions with no clock and no network.
+Daily series (the two FRED closes): the month-end of a calendar month is its last stored
+observation, derived here at read time. A month counts only once an observation of a later
+month is visible, so the month in progress never appears as a month-end.
+
+Monthly series (the ECB EURO STOXX 50 average) are stored one value per month as published. A
+stored month counts only when it is earlier than the calendar month of the latest successful
+fetch (at or before ``as_of`` when given): a value the source prints for the month in progress
+is a running average, so it is not drawn, and the month appears once a later fetch still
+carries it. Nothing is padded or back-filled: the first month of a series is the first month
+that has a stored observation, and ``rebase`` starts from the first month at or after the
+requested period that has a value. These are pure functions with no clock and no network.
 """
 
 from __future__ import annotations
@@ -17,8 +22,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from gli.config import Settings
-from gli.context import store
-from gli.context.fred_context import SERIES
+from gli.context import ecb_context, fred_context, store
+
+REGISTRY: dict[str, fred_context.ContextSeries | ecb_context.EcbSeries] = {
+    **fred_context.SERIES,
+    **ecb_context.SERIES,
+}
 
 
 @dataclass(frozen=True)
@@ -46,18 +55,32 @@ class MonthlySeries:
         return self.points[-1].ref_period if self.points else None
 
 
+def _fetch_month(conn: sqlite3.Connection, key: str, as_of: str | None) -> str | None:
+    """The calendar month (``YYYY-MM``) of the latest successful fetch of ``key``, or None."""
+    sql = "SELECT MAX(fetched_at) FROM ctx_fetch WHERE series_key = ? AND parse_ok = 1"
+    params: list[str] = [key]
+    if as_of is not None:
+        sql += " AND fetched_at <= ?"
+        params.append(as_of)
+    row = conn.execute(sql, params).fetchone()
+    return None if row is None or row[0] is None else str(row[0])[:7]
+
+
 def monthly_series(conn: sqlite3.Connection, key: str, *, as_of: str | None = None) -> MonthlySeries:
-    """The completed month-ends of ``key`` visible at ``as_of`` (default: everything stored)."""
-    series = SERIES[key]
+    """The completed months of ``key`` visible at ``as_of`` (default: everything stored)."""
+    series = REGISTRY[key]
     rows = store.visible_rows(conn, key, as_of=as_of)
-    last_seen = rows[-1][0][:7] if rows else None
+    if key in ecb_context.SERIES:
+        edge = _fetch_month(conn, key, as_of)
+    else:
+        edge = rows[-1][0][:7] if rows else None
     by_month: dict[str, tuple[str, float]] = {}
     for date, value in rows:  # ascending, so the last write per month is its last observation
         by_month[date[:7]] = (date, value)
     points = tuple(
         MonthlyPoint(period, date, value)
         for period, (date, value) in sorted(by_month.items())
-        if last_seen is not None and period < last_seen
+        if edge is not None and period < edge
     )
     return MonthlySeries(
         key=key,
@@ -71,7 +94,7 @@ def monthly_series(conn: sqlite3.Connection, key: str, *, as_of: str | None = No
 
 def read(db_path: str | Path, key: str, *, as_of: str | None = None) -> MonthlySeries | None:
     """Monthly series from the context file beside ``db_path``; None when no such file exists."""
-    if key not in SERIES:
+    if key not in REGISTRY:
         raise KeyError(key)
     path = store.context_path(db_path)
     if not path.is_file():
@@ -103,7 +126,7 @@ def page_series(settings: Settings) -> tuple[MonthlySeries, ...]:
     if not settings.context_enabled:
         return ()
     found: list[MonthlySeries] = []
-    for key in SERIES:
+    for key in REGISTRY:
         try:
             series = read(settings.db_path, key)
         except Exception as exc:

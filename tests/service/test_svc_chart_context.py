@@ -7,6 +7,7 @@ formulas, never taken from the code under test.
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import json
 import logging
@@ -17,7 +18,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-from svc_context import seed_context, standard_bodies
+from svc_context import ecb_values, seed_context, seed_ecb, standard_bodies, synthetic_ecb_csv
 from svc_stores import METHODOLOGY, context
 from svc_support import FakeClock
 from svc_surfaces import rest_call, rest_client
@@ -26,8 +27,8 @@ from svc_worlds import combined_world, world_copy
 from gli import chart, svg
 from gli.api import build_app
 from gli.config import load_settings
+from gli.context import ecb_context, fred_context, view
 from gli.context import store as context_store
-from gli.context import view
 from gli.operations import OPERATIONS, Ops
 
 HOSTS = ("127.0.0.1:*",)
@@ -339,7 +340,7 @@ def test_garbage_and_foreign_files_leave_the_series_out_and_log_the_exception_ty
     with caplog.at_level(logging.WARNING, logger="gli.context"):
         assert view.page_series(settings_for(db)) == ()
     lines = [r.getMessage() for r in caplog.records if r.name == "gli.context"]
-    assert len(lines) == 2
+    assert len(lines) == 3
     for line in lines:
         assert line.endswith(("DatabaseError", "OperationalError", "ContextStoreError")) or "Error" in line
         assert str(tmp_path) not in line and "gli.db" not in line and "not a database" not in line
@@ -349,7 +350,7 @@ def test_garbage_and_foreign_files_leave_the_series_out_and_log_the_exception_ty
     with caplog.at_level(logging.WARNING, logger="gli.context"):
         assert view.page_series(settings_for(db)) == ()
     lines = [r.getMessage() for r in caplog.records if r.name == "gli.context"]
-    assert len(lines) == 2 and all(str(tmp_path) not in line for line in lines)
+    assert len(lines) == 3 and all(str(tmp_path) not in line for line in lines)
 
 
 def test_a_broken_context_file_does_not_fail_the_page(db, repo_root):
@@ -931,15 +932,20 @@ def test_clicks_write_the_whole_state_and_hashchange_applies_it(node_state):
 
 
 def test_the_fixed_strings_equal_the_registry():
-    from gli.context import fred_context
-
-    assert list(chart.CONTEXT_TEXT) == list(fred_context.SERIES)
+    assert list(chart.CONTEXT_TEXT) == [*fred_context.SERIES, *ecb_context.SERIES]
+    assert list(view.REGISTRY) == list(chart.CONTEXT_TEXT)
     for key, series in fred_context.SERIES.items():
         words = chart.CONTEXT_TEXT[key]
         assert words.name == series.label
         assert words.source == series.citation.split("; https://")[0]
         assert "https://" not in words.source and "//" not in words.source
         assert words.basis == "month-end close" and series.basis.startswith("month-end close")
+    for key, series in ecb_context.SERIES.items():
+        words = chart.CONTEXT_TEXT[key]
+        assert words.name == series.label
+        assert words.source == series.citation.split("; https://")[0]
+        assert "https://" not in words.source and "//" not in words.source
+        assert words.basis == series.basis == "monthly average of the historical close"
     assert "ten years" in chart.CONTEXT_TEXT["sp500"].limit
     assert "10 years" in (fred_context.SERIES["sp500"].history_note or "")
 
@@ -951,3 +957,152 @@ def test_the_page_rebase_equals_the_view_rebase():
     values = [v for _p, v in view.rebase(series.points, periods[0])]
     assert [t for _x, _y, t in labels(record.layer)] == [chart.tick_text(max(values)), chart.tick_text(min(values))]
     assert record.points == len(values)
+
+
+# -- slice 3: the ECB EURO STOXX 50 series ---------------------------------------------------------------------
+
+ECB_URL = (
+    "https://data-api.ecb.europa.eu/service/data/FM/M.U2.EUR.DS.EI.DJES50I.HSTA"
+    "?startPeriod=2013-12&format=csvdata"
+)
+ECB_LEGEND_TEXT = (
+    "EURO STOXX 50: monthly average of the historical close, rebased to 100 at 2026-07, "
+    "on its own right-hand scale. Context only: not a forecast and not part of the index. "
+    "Source: European Central Bank, ECB Data Portal, series FM.M.U2.EUR.DS.EI.DJES50I.HSTA "
+    "(EURO STOXX 50 Equity Index, provided by DataStream)."
+)
+LATER = dt.datetime(2027, 1, 5, 15, 0, 0, tzinfo=dt.UTC)
+
+
+@pytest.fixture
+def seeded_ecb(db):
+    outcome = seed_ecb(db)
+    assert (outcome.key, outcome.status, outcome.rows_seen, outcome.rows_new) == ("eurostoxx50", "ok", 156, 156)
+    return db
+
+
+def ctx_rows(db: Path, sql: str):
+    conn = context_store.open_reader(context_store.context_path(db))
+    try:
+        return conn.execute(sql).fetchall()
+    finally:
+        conn.close()
+
+
+def test_the_ecb_registry_entry_and_the_request_the_transport_sees(db):
+    assert list(ecb_context.SERIES) == ["eurostoxx50"]
+    series = ecb_context.SERIES["eurostoxx50"]
+    assert series.label == "EURO STOXX 50" and series.ecb_key == "M.U2.EUR.DS.EI.DJES50I.HSTA"
+    assert series.basis == "monthly average of the historical close" and series.history_note is None
+    assert series.citation.split("; https://")[0] == chart.CONTEXT_TEXT["eurostoxx50"].source
+    assert ecb_context.ALLOWED_HOSTS == frozenset({"data-api.ecb.europa.eu"})
+    log: list[str] = []
+    seed_ecb(db, log=log)
+    assert log == [ECB_URL]
+
+
+def test_the_ecb_fetch_stores_the_published_months_and_the_basis_only(seeded_ecb):
+    dates = [d for (d,) in ctx_rows(seeded_ecb, "SELECT obs_date FROM ctx_observation ORDER BY obs_date")]
+    assert dates[0] == "2013-12" and dates[-1] == "2026-11" and len(dates) == 156
+    assert all(re.fullmatch(r"[0-9]{4}-[0-9]{2}", d) for d in dates)
+    assert ctx_rows(seeded_ecb, "SELECT DISTINCT series_key, basis FROM ctx_observation") == [
+        ("eurostoxx50", "monthly average of the historical close")
+    ]
+    expected = ecb_values("2013-12", "2026-11", base_value=100.0, step=0.5)
+    stored = dict(ctx_rows(seeded_ecb, "SELECT obs_date, value FROM ctx_observation"))
+    assert stored == expected
+    assert ctx_rows(seeded_ecb, "SELECT COUNT(*) FROM ctx_raw_payload") == [(1,)]
+    assert ctx_rows(seeded_ecb, "SELECT request_redacted, parse_ok, rows_seen, rows_new FROM ctx_fetch") == [
+        (ECB_URL, 1, 156, 156)
+    ]
+
+
+def test_the_month_of_the_fetch_is_never_a_point_and_appears_after_a_later_fetch(db):
+    body = synthetic_ecb_csv("2013-12", "2026-12", base_value=100.0, step=0.5)  # holds the running month
+    assert seed_ecb(db, body).rows_new == 157
+    assert [d for (d,) in ctx_rows(db, "SELECT obs_date FROM ctx_observation WHERE obs_date = '2026-12'")] == ["2026-12"]
+    first = view.read(db, "eurostoxx50")
+    assert first is not None and first.last_period == "2026-11" and first.first_period == "2013-12"
+    restated = synthetic_ecb_csv("2013-12", "2026-12", base_value=100.0, step=0.5, overrides={"2026-12": 180.5})
+    outcome = seed_ecb(db, restated, now=LATER)
+    assert (outcome.status, outcome.rows_new) == ("ok", 1)
+    later = view.read(db, "eurostoxx50")
+    assert later is not None and later.last_period == "2026-12"
+    assert later.points[-1].value == 180.5 and later.points[-1].ref_period == "2026-12"
+    between = view.read(db, "eurostoxx50", as_of="2026-12-20T00:00:00Z")
+    assert between is not None and between.last_period == "2026-11"
+    assert between.points[-1].value == 100.0 + 0.5 * 155
+    conn = context_store.open_reader(context_store.context_path(db))
+    try:
+        assert view.monthly_series(conn, "eurostoxx50", as_of="2026-12-20T00:00:00Z").last_period == "2026-11"
+        assert view.monthly_series(conn, "eurostoxx50").last_period == "2026-12"
+    finally:
+        conn.close()
+
+
+def test_a_monthly_series_without_a_successful_fetch_has_no_point(db):
+    outcome = seed_ecb(db, b"not a csv body")
+    assert outcome.status == "failed"
+    series = view.read(db, "eurostoxx50")
+    assert series is not None and series.points == ()
+
+
+def test_get_root_draws_the_ecb_layer_on_the_max_span(seeded_ecb, repo_root):
+    response = get(seeded_ecb, repo_root, "/", {"GLI_CONTEXT": "1"})
+    assert response.status_code == 200
+    text = response.text
+    bodies = wrapper_bodies(text)
+    assert list(bodies) == ["max"]
+    body = bodies["max"]
+    layers = layers_of(body)
+    assert list(layers) == ["eurostoxx50"] and list(legends_of(body)) == ["eurostoxx50"]
+    assert 'data-series="eurostoxx50" hidden' in body
+    assert body.index("<svg ") == 0
+    assert body.index('<svg class="marks"') < body.index('<div class="ctx"')
+    assert body.index('<div class="ctx"') < body.index('<p class="ctx-legend"')
+    assert body.count("<svg") == 3 and body.count("</svg>") == 3
+    # written out from the generator and the formulas: four official months, rebased at the first
+    levels = ecb_values("2013-12", "2026-11", base_value=100.0, step=0.5)
+    shown = ["2026-07", "2026-08", "2026-09", "2026-10"]
+    values = [levels[m] / levels["2026-07"] * 100.0 for m in shown]
+    assert values[0] == 100.0 and values == sorted(values)
+    (line,) = polylines(layers["eurostoxx50"])
+    assert [x for x, _y in line] == [formula_x(i, 4) for i in range(4)]
+    lo, hi = min(values), max(values)
+    assert [y for _x, y in line] == [f"{204 - (v - lo) / (hi - lo) * 168:.2f}" for v in values]
+    assert line[0][1] == "204.00" and line[-1][1] == "36.00"
+    ys = [float(y) for _x, y in line]
+    assert ys == sorted(ys, reverse=True)
+    assert [(x, t) for x, _y, t in labels(layers["eurostoxx50"])] == [
+        ("718.00", chart.tick_text(hi)),
+        ("718.00", chart.tick_text(100.0)),
+    ]
+    assert legends_of(body)["eurostoxx50"] == f'<span class="ctx-swatch">&#9632;</span> {ECB_LEGEND_TEXT}'
+    buttons = re.findall(r'<button type="button" data-ctx="([^"]+)" aria-pressed="(true|false)">([^<]*)</button>', text)
+    assert buttons == [("none", "true", "None"), ("eurostoxx50", "false", "EURO STOXX 50")]
+    assert text.count("<script") == 1 and text.count("<style") == 1
+
+
+def test_ecb_data_never_reaches_rest_the_openapi_document_or_the_chart_and_marker_layers(seeded_ecb, repo_root):
+    env = {"GLI_CONTEXT": "1"}
+    with rest_client(make_app(seeded_ecb, repo_root, env)) as client:
+        status, openapi, _headers = rest_call(client, "GET", "/openapi.json")
+        assert status == 200
+        assert set(openapi["paths"]) == {op.path for op in OPERATIONS}
+        history = client.get("/v1/history")
+        assert history.status_code == 200
+        assert "stoxx" not in history.text.lower()
+    plain = get(seeded_ecb, repo_root, "/")
+    layered = get(seeded_ecb, repo_root, "/", env)
+    a, b = wrapper_bodies(plain.text)["max"], wrapper_bodies(layered.text)["max"]
+    assert first_svg(a) == first_svg(b)
+    assert marker_svg(a) == marker_svg(b) != ""
+    assert "stoxx" not in plain.text.lower()
+
+
+def test_the_ecb_context_file_with_the_setting_off_equals_a_page_with_no_context_file(world, db, repo_root, tmp_path):
+    populated = tmp_path / "with-ecb" / "gli.db"
+    populated.parent.mkdir()
+    world_copy(world, populated)
+    seed_ecb(populated)
+    assert normalised(get(populated, repo_root, "/")) == normalised(get(db, repo_root, "/"))
