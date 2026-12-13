@@ -40,6 +40,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from gli import __version__, auth, chart, disclaimer, mcp_server, prints, svg
+from gli.context import view as context_view
 from gli.errors import HTTP_STATUS, ErrorBody, GliError
 from gli.operations import Operation, Ops
 from gli.redact import SECRET_PARAMS
@@ -180,6 +181,7 @@ def _add_asset_routes(app: FastAPI, ops: Ops, scheduler: Any) -> None:
             names=None if methodology is None else methodology.band_names,
             standing_line=disclaimer.STANDING_LINE,
             nonce=nonce,
+            context=context_view.page_series(ops.settings),
         )
         return HTMLResponse(
             body,

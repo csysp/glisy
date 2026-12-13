@@ -10,6 +10,12 @@ chart, pointer events off) with month and year markers chosen by the number of m
 svg itself is still ``svg.render_svg`` output, unchanged. A few lines of same-origin vanilla JavaScript call ``/v1/history`` for a hover read-out and
 write text with ``textContent`` only.
 
+``page_html(context=...)`` may add hidden context layers (a major index rebased to 100 at the first month of
+each span, on a right-hand scale of its own, in a third svg with the chart's own viewBox) and the switcher
+that shows one of them; with nothing to offer the page is the same bytes as without ``context``. Every label
+of a layer comes from the fixed strings in ``CONTEXT_TEXT`` or from numbers that passed validation: a name,
+label or citation inside a context object is never printed.
+
 The page loads nothing external: no script source, no font, no image, no stylesheet link, no inline
 event-handler attribute. Every string that came from the store or from a data source is passed through
 ``html.escape(..., quote=True)``: text from a source is data, never markup. The ``<style>`` and the one
@@ -21,6 +27,7 @@ event-handler attribute. Every string that came from the store or from a data so
 from __future__ import annotations
 
 import html
+import math
 import re
 from collections.abc import Sequence
 from typing import Any, NamedTuple
@@ -69,6 +76,55 @@ YEAR_STEPS = (1, 2, 5, 10)
 # the smallest span that holds it (K174, R2).
 MARK_RULE_MONTHS = tuple(sorted(months for _key, _label, months in SPANS if months))
 _PERIOD = re.compile(r"([0-9]{4})-([0-9]{2})")
+
+
+class ContextText(NamedTuple):
+    """The fixed display strings of one context series (R4): nothing here comes from a context object."""
+
+    name: str
+    basis: str
+    limit: str
+    source: str
+
+
+# Registry order. The names and sources equal ``fred_context.SERIES``; the citation lacks its URL (the page
+# prints no URL and no double slash).
+CONTEXT_TEXT: dict[str, ContextText] = {
+    "sp500": ContextText(
+        name="S&P 500",
+        basis="month-end close",
+        limit="its source keeps only ten years of daily history",
+        source="S&P Dow Jones Indices LLC, S&P 500 [SP500], retrieved from FRED, Federal Reserve Bank of St. Louis",
+    ),
+    "nasdaqcom": ContextText(
+        name="Nasdaq Composite",
+        basis="month-end close",
+        limit="no earlier month of this series is stored",
+        source="Nasdaq, Inc., NASDAQ Composite [NASDAQCOM], retrieved from FRED, Federal Reserve Bank of St. Louis",
+    ),
+}
+CONTEXT_STROKE = "#2b6cb0"
+CONTEXT_LINE_WIDTH = "1.5"
+CONTEXT_FONT_SIZE = 9
+CONTEXT_INSET = 8
+CONTEXT_TOP = svg.TOP + CONTEXT_INSET
+CONTEXT_BOTTOM = svg.BOTTOM - CONTEXT_INSET
+CONTEXT_TICK = 4
+CONTEXT_LABEL_X = svg.WIDTH - 2
+CONTEXT_MIN_POINTS = 2
+CONTEXT_MAX_RAW = 1e12  # a raw level above this is not a plausible index level
+CONTEXT_MAX_REBASED = 1e30  # a rebased value above this is dropped, so a tick label never exceeds five characters
+CONTEXT_NOTE = "Not shown for this span: fewer than two months of data."
+CONTEXT_CLOSING_SENTENCE = " Context only: not a forecast and not part of the index."
+
+CONTEXT_STYLE = """\
+#overlays{margin:.25rem 0 .5rem}
+#overlays button{font:inherit;margin-right:.25rem}
+#overlays button[aria-pressed="true"]{font-weight:bold}
+div.ctx{position:absolute;left:0;top:0;width:100%;pointer-events:none}
+.ctx-legend{font-size:.85rem;margin:.25rem 0}
+.ctx-swatch{color:#2b6cb0}
+"""
 
 
 def page_csp(nonce: str) -> str:
@@ -189,38 +245,267 @@ def overlay_svg(periods: Sequence[str]) -> str:
     return "\n".join(out)
 
 
-def _script(nonce: str) -> str:
-    """Span toggle (kept in ``location.hash``), hover read-out and reload: same-origin fetch, ``textContent`` only."""
+def tick_text(value: float) -> str:
+    """ASCII text of at most five characters for a scale end."""
+    if value < 1:
+        return f"{value:.2f}"
+    if value < 10:
+        return f"{value:.1f}"
+    if value < 1000:
+        return f"{value:.0f}"
+    if value < 10000:
+        return f"{value / 1000:.1f}k"
+    if value < 1000000:
+        return f"{value / 1000:.0f}k"
+    return f"{value:.0e}"
+
+
+def _context_y(value: float, lows: float, highs: float) -> float:
+    """The y of a rebased value on the scale that spans ``lows`` to ``highs``; a flat series sits mid-scale."""
+    if highs == lows:
+        return (CONTEXT_TOP + CONTEXT_BOTTOM) / 2.0
+    return CONTEXT_BOTTOM - (value - lows) / (highs - lows) * (CONTEXT_BOTTOM - CONTEXT_TOP)
+
+
+class ContextLayer(NamedTuple):
+    """One usable series for one span: its hidden layer, its hidden legend and what was drawn."""
+
+    key: str
+    layer: str
+    legend: str
+    first: str
+    last: str
+    points: int
+
+
+def _context_level(value: object) -> float | None:
+    """The raw level as a float when it is a finite, positive, plausible number, else ``None``."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    try:
+        level = float(value)
+    except OverflowError:
+        return None
+    if not math.isfinite(level) or level <= 0.0 or level > CONTEXT_MAX_RAW:
+        return None
+    return level
+
+
+def _context_months(series: Any, index_of: dict[str, int]) -> list[tuple[int, str, float]]:
+    """``(index, period, level)`` of the months of ``series`` that are among the span's own, ascending."""
+    found: dict[int, tuple[str, float]] = {}
+    for point in getattr(series, "points", ()):
+        period = getattr(point, "ref_period", None)
+        if not isinstance(period, str) or period not in index_of:
+            continue
+        level = _context_level(getattr(point, "value", None))
+        index = index_of[period]
+        if level is not None and index not in found:
+            found[index] = (period, level)
+    return [(index, period, level) for index, (period, level) in sorted(found.items())]
+
+
+def _context_runs(drawn: list[tuple[int, str, float, float]]) -> list[list[tuple[int, float]]]:
+    """Runs of consecutive month indexes; a missing month starts a new run."""
+    runs: list[list[tuple[int, float]]] = []
+    previous = -2
+    for index, _period_text, _level, rebased in drawn:
+        if index != previous + 1:
+            runs.append([])
+        runs[-1].append((index, rebased))
+        previous = index
+    return runs
+
+
+def context_layers(periods: Sequence[str], context: Sequence[Any] | None) -> list[ContextLayer]:
+    """One record per usable context series for a chart that shows ``periods`` (the span's GLI months)."""
+    if not context:
+        return []
+    index_of: dict[str, int] = {}
+    for index, text in enumerate(periods):
+        if isinstance(text, str) and _period(text) is not None and text not in index_of:
+            index_of[text] = index
+    xs = _mark_xs(len(periods))
+    records: list[ContextLayer] = []
+    seen: set[str] = set()
+    for series in context:
+        key = getattr(series, "key", None)
+        if not isinstance(key, str) or key not in CONTEXT_TEXT or key in seen:
+            continue
+        months = _context_months(series, index_of)
+        if not months:
+            continue
+        base = months[0][2]
+        drawn = [(i, p, v, v / base * 100.0) for i, p, v in months]
+        drawn = [m for m in drawn if math.isfinite(m[3]) and m[3] <= CONTEXT_MAX_REBASED]
+        if len(drawn) < CONTEXT_MIN_POINTS:
+            continue
+        seen.add(key)
+        words = CONTEXT_TEXT[key]
+        lows = min(m[3] for m in drawn)
+        highs = max(m[3] for m in drawn)
+
+        def y_of(value: float, lows: float = lows, highs: float = highs) -> float:
+            return _context_y(value, lows, highs)
+
+        width, tall, right = svg.WIDTH, svg.HEIGHT, svg.WIDTH - svg.RIGHT
+        out = [
+            f'<svg class="ctx-layer" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {tall}" '
+            f'width="{width}" height="{tall}" aria-hidden="true" pointer-events="none" '
+            f'font-family="sans-serif" font-size="{CONTEXT_FONT_SIZE}">'
+        ]
+        for run in _context_runs(drawn):
+            if len(run) > 1:
+                pairs = " ".join(f"{_mark_n(xs[i])},{_mark_n(y_of(v))}" for i, v in run)
+                out.append(
+                    f'<polyline class="ctx-line" points="{pairs}" fill="none" stroke="{CONTEXT_STROKE}" '
+                    f'stroke-width="{CONTEXT_LINE_WIDTH}"/>'
+                )
+            else:
+                i, v = run[0]
+                out.append(
+                    f'<circle class="ctx-point" cx="{_mark_n(xs[i])}" cy="{_mark_n(y_of(v))}" r="2" '
+                    f'fill="{CONTEXT_STROKE}"/>'
+                )
+        out.append(
+            f'<line class="ctx-axis" x1="{_mark_n(right)}" y1="{_mark_n(CONTEXT_TOP)}" x2="{_mark_n(right)}" '
+            f'y2="{_mark_n(CONTEXT_BOTTOM)}" stroke="{CONTEXT_STROKE}" stroke-width="1"/>'
+        )
+        ends = [(lows, y_of(lows))] if highs == lows else [(highs, y_of(highs)), (lows, y_of(lows))]
+        for level, y in ends:
+            out.append(
+                f'<line class="ctx-tick" x1="{_mark_n(right)}" y1="{_mark_n(y)}" x2="{_mark_n(right + CONTEXT_TICK)}" '
+                f'y2="{_mark_n(y)}" stroke="{CONTEXT_STROKE}" stroke-width="1"/>'
+            )
+            out.append(
+                f'<text class="ctx-label" x="{_mark_n(CONTEXT_LABEL_X)}" y="{_mark_n(y + 3)}" text-anchor="end" '
+                f'fill="{CONTEXT_STROKE}">{_e(tick_text(level))}</text>'
+            )
+        out.append("</svg>")
+        first, last = drawn[0][1], drawn[-1][1]
+        sentence = f"{words.name}: {words.basis}, rebased to 100 at {first}, on its own right-hand scale."
+        if periods and first != periods[0]:
+            sentence += f" The chart starts earlier than the line: {words.limit}."
+        if periods and last != periods[-1]:
+            sentence += f" The line ends at {last}: no later month of this series is stored."
+        sentence += CONTEXT_CLOSING_SENTENCE + f" Source: {words.source}."
+        layer = f'<div class="ctx" data-series="{key}" hidden>\n' + "\n".join(out) + "\n</div>"
+        legend = (
+            f'<p class="ctx-legend" data-series="{key}" hidden><span class="ctx-swatch">&#9632;</span> '
+            f"{_e(sentence)}</p>"
+        )
+        records.append(ContextLayer(key, layer, legend, first, last, len(drawn)))
+    return records
+
+
+_SCRIPT_HEAD = (
+    "(function () {\n"
+    "  var list = document.getElementById('readout');\n"
+    "  var hover = document.getElementById('hover');\n"
+    "  var wraps = Array.prototype.slice.call(document.querySelectorAll('div.span'));\n"
+    "  var buttons = Array.prototype.slice.call(document.querySelectorAll('#spans button'));\n"
+    "  function line(p) {\n"
+    "    return p.ref_period + '  ' + p.display + '  ' + p.band + (p.backtest ? '  back-test' : '  live');\n"
+    "  }\n"
+)
+
+_SCRIPT_SPAN_ONLY = (
+    "  function show(key) {\n"
+    "    wraps.forEach(function (w) { w.hidden = w.getAttribute('data-span') !== key; });\n"
+    "    buttons.forEach(function (b) {\n"
+    "      b.setAttribute('aria-pressed', b.getAttribute('data-span') === key ? 'true' : 'false');\n"
+    "    });\n"
+    "  }\n"
+    "  function pick() {\n"
+    "    var h = location.hash;\n"
+    "    var found = 'max';\n"
+    "    if (h.indexOf('#span=') !== 0) { return found; }\n"
+    "    var key = h.slice('#span='.length);\n"
+    "    wraps.forEach(function (w) { if (w.getAttribute('data-span') === key) { found = key; } });\n"
+    "    return found;\n"
+    "  }\n"
+    "  buttons.forEach(function (b) {\n"
+    "    b.addEventListener('click', function () { location.hash = 'span=' + b.getAttribute('data-span'); });\n"
+    "  });\n"
+    "  window.addEventListener('hashchange', function () { show(pick()); });\n"
+    "  show(pick());\n"
+)
+
+# The state is the pair (span, series) in location.hash: #span=<key> or #span=<key>&ctx=<series>. Any part that
+# is not on the page's own whitelist (the span keys of the wrappers, the data-ctx values of the switcher)
+# sends the whole state back to Max and None.
+_SCRIPT_SPAN_AND_CTX = (
+    "  var picks = Array.prototype.slice.call(document.querySelectorAll('#overlays button'));\n"
+    "  var note = document.getElementById('ctx-note');\n"
+    "  function has(items, name, value) {\n"
+    "    return items.some(function (i) { return i.getAttribute(name) === value; });\n"
+    "  }\n"
+    "  function parse() {\n"
+    "    var state = { span: 'max', ctx: 'none' };\n"
+    "    var h = location.hash;\n"
+    "    if (h.indexOf('#span=') !== 0) { return state; }\n"
+    "    var parts = h.slice('#span='.length).split('&');\n"
+    "    if (parts.length > 2 || !has(wraps, 'data-span', parts[0])) { return state; }\n"
+    "    if (parts.length === 2) {\n"
+    "      if (parts[1].indexOf('ctx=') !== 0) { return state; }\n"
+    "      var series = parts[1].slice('ctx='.length);\n"
+    "      if (series !== 'none' && !has(picks, 'data-ctx', series)) { return state; }\n"
+    "      return { span: parts[0], ctx: series };\n"
+    "    }\n"
+    "    return { span: parts[0], ctx: 'none' };\n"
+    "  }\n"
+    "  function write(span, series) {\n"
+    "    location.hash = 'span=' + span + (series === 'none' ? '' : '&ctx=' + series);\n"
+    "  }\n"
+    "  function apply(state) {\n"
+    "    var current = null;\n"
+    "    wraps.forEach(function (w) {\n"
+    "      var chosen = w.getAttribute('data-span') === state.span;\n"
+    "      w.hidden = !chosen;\n"
+    "      if (chosen) { current = w; }\n"
+    "    });\n"
+    "    buttons.forEach(function (b) {\n"
+    "      b.setAttribute('aria-pressed', b.getAttribute('data-span') === state.span ? 'true' : 'false');\n"
+    "    });\n"
+    "    var here = [];\n"
+    "    if (current) {\n"
+    "      Array.prototype.slice.call(current.querySelectorAll('div.ctx')).forEach(function (d) {\n"
+    "        here.push(d.getAttribute('data-series'));\n"
+    "      });\n"
+    "    }\n"
+    "    var effective = here.indexOf(state.ctx) >= 0 ? state.ctx : 'none';\n"
+    "    Array.prototype.slice.call(document.querySelectorAll('[data-series]')).forEach(function (e) {\n"
+    "      e.hidden = e.getAttribute('data-series') !== effective;\n"
+    "    });\n"
+    "    picks.forEach(function (b) {\n"
+    "      var key = b.getAttribute('data-ctx');\n"
+    "      b.disabled = key !== 'none' && here.indexOf(key) < 0;\n"
+    "      b.setAttribute('aria-pressed', key === effective ? 'true' : 'false');\n"
+    "    });\n"
+    "    note.hidden = !(state.ctx !== 'none' && effective === 'none');\n"
+    "  }\n"
+    "  buttons.forEach(function (b) {\n"
+    "    b.addEventListener('click', function () { write(b.getAttribute('data-span'), parse().ctx); });\n"
+    "  });\n"
+    "  picks.forEach(function (b) {\n"
+    "    b.addEventListener('click', function () { write(parse().span, b.getAttribute('data-ctx')); });\n"
+    "  });\n"
+    "  window.addEventListener('hashchange', function () { apply(parse()); });\n"
+    "  apply(parse());\n"
+)
+
+
+def _script(nonce: str, context: bool = False) -> str:
+    """Span toggle (kept in ``location.hash``), hover read-out and reload: same-origin fetch, ``textContent`` only.
+
+    With ``context`` the state is the pair span and overlay series (``#span=5y&ctx=sp500``) and the overlay
+    buttons are wired; without it the text is the span-only script.
+    """
     left, right, width = svg.LEFT, svg.WIDTH - svg.RIGHT, svg.WIDTH
     body = (
-        "(function () {\n"
-        "  var list = document.getElementById('readout');\n"
-        "  var hover = document.getElementById('hover');\n"
-        "  var wraps = Array.prototype.slice.call(document.querySelectorAll('div.span'));\n"
-        "  var buttons = Array.prototype.slice.call(document.querySelectorAll('#spans button'));\n"
-        "  function line(p) {\n"
-        "    return p.ref_period + '  ' + p.display + '  ' + p.band + (p.backtest ? '  back-test' : '  live');\n"
-        "  }\n"
-        "  function show(key) {\n"
-        "    wraps.forEach(function (w) { w.hidden = w.getAttribute('data-span') !== key; });\n"
-        "    buttons.forEach(function (b) {\n"
-        "      b.setAttribute('aria-pressed', b.getAttribute('data-span') === key ? 'true' : 'false');\n"
-        "    });\n"
-        "  }\n"
-        "  function pick() {\n"
-        "    var h = location.hash;\n"
-        "    var found = 'max';\n"
-        "    if (h.indexOf('#span=') !== 0) { return found; }\n"
-        "    var key = h.slice('#span='.length);\n"
-        "    wraps.forEach(function (w) { if (w.getAttribute('data-span') === key) { found = key; } });\n"
-        "    return found;\n"
-        "  }\n"
-        "  buttons.forEach(function (b) {\n"
-        "    b.addEventListener('click', function () { location.hash = 'span=' + b.getAttribute('data-span'); });\n"
-        "  });\n"
-        "  window.addEventListener('hashchange', function () { show(pick()); });\n"
-        "  show(pick());\n"
-        f"  window.setTimeout(function () {{ location.reload(); }}, {RELOAD_MS});\n"
+        _SCRIPT_HEAD
+        + (_SCRIPT_SPAN_AND_CTX if context else _SCRIPT_SPAN_ONLY)
+        + f"  window.setTimeout(function () {{ location.reload(); }}, {RELOAD_MS});\n"
         "  fetch('/v1/history').then(function (r) { return r.json(); }).then(function (d) {\n"
         "    var pts = d.points || [];\n"
         "    pts.forEach(function (p) {\n"
@@ -258,9 +543,16 @@ def _latest_section(points: Sequence[Any]) -> str:
     )
 
 
-def _chart_section(history: Any, edges: Sequence[float] | None, names: Sequence[str] | None, standing_line: str) -> str:
+def _chart_section(
+    history: Any,
+    edges: Sequence[float] | None,
+    names: Sequence[str] | None,
+    standing_line: str,
+    context: Sequence[Any] | None = None,
+) -> tuple[str, tuple[str, ...]]:
+    """The chart block and the keys of the context series it offers (empty when the block is unchanged)."""
     if history is None or edges is None or names is None:
-        return f'<p class="muted">Chart {NOT_AVAILABLE}.</p>'
+        return f'<p class="muted">Chart {NOT_AVAILABLE}.</p>', ()
     points = [
         svg.ChartPoint(
             ref_period=p.ref_period, score=p.score, origin=p.origin, kind=p.kind, print_id=p.print_id
@@ -270,9 +562,10 @@ def _chart_section(history: Any, edges: Sequence[float] | None, names: Sequence[
     try:
         full = svg.render_svg(points, edges=edges, names=names, standing_line=standing_line)
     except ValueError:
-        return f'<p class="muted">Chart {NOT_AVAILABLE}.</p>'
-    offered: list[tuple[str, str, int, str, str]] = [
-        ("max", "Max", 0, full.rstrip("\n"), overlay_svg([p.ref_period for p in points]))
+        return f'<p class="muted">Chart {NOT_AVAILABLE}.</p>', ()
+    all_periods = [p.ref_period for p in points]
+    offered: list[tuple[str, str, int, str, str, list[ContextLayer]]] = [
+        ("max", "Max", 0, full.rstrip("\n"), overlay_svg(all_periods), context_layers(all_periods, context))
     ]
     for key, label, months in SPANS:
         if months == 0 or len(points) <= months:
@@ -282,13 +575,28 @@ def _chart_section(history: Any, edges: Sequence[float] | None, names: Sequence[
         except ValueError:
             continue
         shown = [p.ref_period for p in points[-months:]]
-        offered.append((key, label, months, span_chart.rstrip("\n"), overlay_svg(shown)))
+        offered.append((key, label, months, span_chart.rstrip("\n"), overlay_svg(shown), context_layers(shown, context)))
+    available: list[str] = []
+    for *_head, layers in offered:
+        for record in layers:
+            if record.key not in available:
+                available.append(record.key)
     lines = ['<div id="spans" role="group" aria-label="Time span">']
-    for key, label, _months, _chart, _overlay in offered:
+    for key, label, _months, _chart, _overlay, _layers in offered:
         pressed = "true" if key == "max" else "false"
         lines.append(f'<button type="button" data-span="{_e(key)}" aria-pressed="{pressed}">{_e(label)}</button>')
     lines.append("</div>")
-    for key, _label, months, chart, overlay in offered:
+    if available:
+        lines.append('<div id="overlays" role="group" aria-label="Index overlay">')
+        lines.append('<span class="muted">Overlay:</span>')
+        lines.append('<button type="button" data-ctx="none" aria-pressed="true">None</button>')
+        for key in available:
+            lines.append(
+                f'<button type="button" data-ctx="{key}" aria-pressed="false">{_e(CONTEXT_TEXT[key].name)}</button>'
+            )
+        lines.append("</div>")
+        lines.append(f'<p id="ctx-note" class="muted" hidden>{_e(CONTEXT_NOTE)}</p>')
+    for key, _label, months, chart, overlay, layers in offered:
         hidden = "" if key == "max" else " hidden"
         lines.append(
             f'<div class="span" id="span-{_e(key)}" data-span="{_e(key)}" data-months="{_e(months)}"{hidden}>'
@@ -296,8 +604,11 @@ def _chart_section(history: Any, edges: Sequence[float] | None, names: Sequence[
         lines.append(chart)
         if overlay:
             lines.append(overlay)
+        for record in layers:
+            lines.append(record.layer)
+            lines.append(record.legend)
         lines.append("</div>")
-    return "\n".join(lines)
+    return "\n".join(lines), tuple(available)
 
 
 def _freshness_section(status: Any) -> str:
@@ -341,10 +652,17 @@ def page_html(
     names: Sequence[str] | None,
     standing_line: str,
     nonce: str,
+    context: Sequence[Any] | None = None,
 ) -> str:
-    """The chart page. ``history`` and ``status`` are the operation results, or ``None`` when one failed."""
+    """The chart page. ``history`` and ``status`` are the operation results, or ``None`` when one failed.
+
+    ``context`` is an optional sequence of month-end series (``.key`` and ``.points`` with ``.ref_period``
+    and ``.value``); with nothing usable in it the page is the same bytes as without it.
+    """
     points = [] if history is None else list(history.points)
     latest = _latest_section(points) if history is not None else f'<p class="muted">Latest value {NOT_AVAILABLE}.</p>'
+    chart_block, offered = _chart_section(history, edges, names, standing_line, context)
+    style = STYLE + CONTEXT_STYLE if offered else STYLE
     parts = [
         "<!DOCTYPE html>",
         '<html lang="en">',
@@ -352,20 +670,20 @@ def page_html(
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         f"<title>{_e(PAGE_TITLE)}</title>",
-        f'<style nonce="{_e(nonce)}">\n{STYLE}</style>',
+        f'<style nonce="{_e(nonce)}">\n{style}</style>',
         "</head>",
         "<body>",
         f"<h1>{_e(PAGE_TITLE)} Global Liquidity Index</h1>",
         latest,
         "<h2>Official history</h2>",
-        _chart_section(history, edges, names, standing_line),
+        chart_block,
         '<p id="hover" class="muted" aria-live="polite">Hover the chart for a month.</p>',
         "<h2>Months</h2>",
         '<ol id="readout"></ol>',
         "<h2>Freshness</h2>",
         _freshness_section(status),
         f'<p class="standing">{_e(standing_line)}</p>',
-        _script(nonce),
+        _script(nonce, context=bool(offered)),
         "</body>",
         "</html>",
     ]

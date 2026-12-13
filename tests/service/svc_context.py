@@ -18,7 +18,8 @@ from svc_stores import context as make_context
 from svc_support import FakeClock
 
 from gli import cli
-from gli.context import fred_context
+from gli.config import load_settings
+from gli.context import fred_context, refresh
 from gli.httpclient import PoliteClient
 from gli.redact import canonical_url
 
@@ -222,3 +223,13 @@ def run_gli(
     args = ["run", "--json", *flags, "--db", str(db), "--methodology", str(Path(repo_root) / METHODOLOGY)]
     code = cli.main(args, ctx=ctx)
     return code, ctx.stdout.getvalue(), ctx.stderr.getvalue()  # type: ignore[attr-defined]
+
+
+def seed_context(db: Path, *, bodies: Mapping[str, bytes] | None = None, now: dt.datetime = RUN_AT) -> list:
+    """Fill the context file beside the store ``db`` through ``refresh_all`` with synthetic ``bodies``.
+
+    Writes only ``store.context_path(db)``. A series with no body answers 599 and keeps no observation.
+    """
+    settings = load_settings({"GLI_CONTEXT": "1"}, db=db, methodology=Path(METHODOLOGY))
+    ctx = make_context(FakeClock(now), transport=context_transport(bodies if bodies is not None else standard_bodies()))
+    return refresh.refresh_all(settings, ctx, force=True)
