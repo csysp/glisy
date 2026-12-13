@@ -91,7 +91,7 @@ Settings come from the environment. Secrets are read only from the variable or f
 | `GLI_ALLOWED_HOSTS` | comma-separated Host header allow-list, each `name`, `name:port` or `name:*` (default loopback only) |
 | `GLI_TICK_MINUTES` | scheduler tick in minutes, 1 to 1440 (default 15) |
 | `GLI_DEADMAN_DAYS` | days without a successful run before `deadman.overdue` is true, more than 0 and at most 60 (default 5) |
-| `GLI_CONTEXT` | `1` lets a run also fetch the chart page's context series (S&P 500 and Nasdaq Composite daily closes from FRED) into a separate store file beside the main one, at most once per UTC day; default off; they never enter an index value |
+| `GLI_CONTEXT` | `1` lets a run also fetch the chart page's context series (S&P 500, Nasdaq Composite and Nasdaq US 500 Large Cap Equal Weight daily closes from FRED; S&P 500 Equal Weight index and RSP monthly closes from Yahoo Finance, host query1.finance.yahoo.com, for this hook only) into a separate store file beside the main one, at most once per UTC day; default off; they never enter an index value |
 | `GLI_CANARY` | `1` opts in to `gli canary`; also marks the live canary tests |
 
 ## Exit codes
