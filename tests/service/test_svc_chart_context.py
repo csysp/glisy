@@ -35,12 +35,14 @@ HOSTS = ("127.0.0.1:*",)
 EDGES = (16.0, 31.0, 69.0, 84.0)
 NAMES = ("A", "B", "C", "D", "E")
 
-# sha256 of page_html(...) at HEAD 1afc155, per history length, and for no history (see the plan)
+# sha256 of page_html(...) at HEAD 1afc155, per history length, and for no history (see the plan). The 13 and 130
+# entries were re-pinned for the shift additions (windows, shift controls, style suffix, shift script); the HEAD
+# values live in test_svc_chart_shift.py as the proof that nothing else moved.
 PAGE_HASHES = {
     1: "106262168626eda39e4d01dc5846139e947227b57da13e84f22e42eca987662e",
     4: "5b0ae71eb17ded0fb3730d5616b4320eb177ad1386bf26684f4b5a1bb020b046",
-    13: "31ae09ec4bd9ae8208c99ca419ba4f419e0461268210dbe3a1fcbaccdb788fe5",
-    130: "4477d8b85e055093101972d49a5029e9df03295371cc5af05a0f4d96a693cefa",
+    13: "aef4642e4a2d09f06e20b1f6ce9e1d4c91ed9823d5da8551ff020210690b4100",
+    130: "5c6e46d13649f48d8262c9102f0e65ecf739bb72692a4d0999acdd302ace386c",
     0: "392938b186d333b1bd6fb186611a36f6c0db5cc17350f1f7d475649a08690873",
 }
 STYLE_HASH = "6c041664efff8c6c0abe5c82c9d31fee6a8d246b5b506b3769a2e8d5f129067a"
@@ -493,7 +495,13 @@ def test_a_series_with_no_span_at_all_has_no_button_no_layer_and_the_pinned_page
     outside = ramp(months_from(30, 1990, 1), key="sp500")
     text = page([outside])
     assert sha(text) == PAGE_HASHES[130]
-    assert "overlays" not in text and "ctx" not in text.replace("context", "")
+    # The one shift script serves pages with and without context (K183), so its text legitimately contains
+    # overlays and ctx; the claim (no overlay markup) is checked on everything outside the script element,
+    # and the overlay group element is refused on the full text.
+    assert 'id="overlays"' not in text
+    outside = re.sub(r"<script.*?</script>", "", text, flags=re.DOTALL)
+    assert "overlays" not in outside
+    assert "ctx" not in outside.replace("context", "") and "data-ctx" not in outside
 
 
 def test_a_missing_month_breaks_the_line_and_an_isolated_month_is_a_circle():
@@ -663,16 +671,16 @@ def test_a_page_with_both_series_keeps_the_page_rules():
 
 def test_the_style_grows_only_when_a_series_is_offered():
     style = re.search(r"<style nonce=\"n\">\n(.*?)</style>", page([sp_like()]), re.DOTALL).group(1)
-    assert style == chart.STYLE + chart.CONTEXT_STYLE
+    assert style == chart.STYLE + chart.CONTEXT_STYLE + chart.SHIFT_STYLE
     plain = re.search(r"<style nonce=\"n\">\n(.*?)</style>", page([]), re.DOTALL).group(1)
-    assert plain == chart.STYLE
+    assert plain == chart.STYLE + chart.SHIFT_STYLE
     assert "display" not in chart.CONTEXT_STYLE and "display:none" not in chart.CONTEXT_STYLE
     assert chart.CONTEXT_STYLE.count("\n") == 6
 
 
 def test_the_script_variant_is_used_exactly_when_a_series_is_offered():
-    assert chart._script("n", context=True) in page([sp_like()])
-    assert chart._script("n") in page([])
+    assert chart._script("n", context=True, shift=True) in page([sp_like()])
+    assert chart._script("n", shift=True) in page([])
     assert chart._script("n", context=True) != chart._script("n")
     assert chart._script("n") == chart._script("n", context=False)
     assert sha(chart._script("n")) == PLAIN_SCRIPT_HASH
