@@ -93,8 +93,12 @@ def stamp(when):
     return None if when is None else when.strftime(STAMP)
 
 
-def make_view(now, *, due=(), fetched=None, connectors=("fred", "ecb")):
-    """A ``StatusView`` with the given due items; ``fetched`` is a datetime, None, or one per connector."""
+def make_view(now, *, due=(), fetched=None, connectors=("fred", "ecb"), live_from="2026-11", **fields):
+    """A ``StatusView`` with the given due items; ``fetched`` is a datetime, None, or one per connector.
+
+    ``live_from`` is the live_from_period marker; the default is a populated store, ``None`` is a store
+    nobody has populated. Extra keyword arguments are forwarded to the view.
+    """
     series = [
         readops.SeriesStatus(
             series_id=f"S_{name}",
@@ -107,7 +111,7 @@ def make_view(now, *, due=(), fetched=None, connectors=("fred", "ecb")):
         for name in connectors
     ]
     items = [readops.DueView(kind=k, ref_period=p, asof_date=a, reason="week") for k, p, a in due]
-    return readops.StatusView(now=stamp(now), series=series, next_due=items)
+    return readops.StatusView(now=stamp(now), series=series, next_due=items, live_from_period=live_from, **fields)
 
 
 class Report:
@@ -186,9 +190,9 @@ def test_decide_refetches_a_connector_that_was_never_fetched():
     assert (decision.run, decision.reason) == (True, "refetch")
 
 
-def test_decide_runs_when_there_is_no_store_yet():
+def test_decide_holds_when_there_is_no_store_file():
     decision = decide(None, now=MONDAY, attempted=set(), min_refetch_hours=6)
-    assert decision == Decision(True, "no_store", frozenset())
+    assert decision == Decision(False, "no_store", frozenset())
 
 
 def test_decide_with_the_refetch_rule_off_stays_idle_for_attempted_items():
@@ -257,20 +261,25 @@ def test_a_connector_that_never_records_a_fetch_runs_once_per_interval_not_per_t
     assert len(calls) == 2
 
 
-def test_no_store_runs_once_and_is_then_held_back_for_the_interval(tmp_path):
+def test_a_missing_store_file_is_held_never_created_and_announced_once(tmp_path, caplog):
     clock = FakeClock(MONDAY)
     calls = []
-    settings = load_settings({}, db=tmp_path / "missing.db", methodology=METHODOLOGY)
+    db = tmp_path / "missing.db"
+    settings = load_settings({}, db=db, methodology=METHODOLOGY)
     scheduler = Scheduler(
         settings=settings,
         ctx=context(clock),
         tick_seconds=900,
         run=lambda: calls.append(1) or Report(),
     )
-    outcomes = drive(scheduler, clock, 4)  # the default read side finds no file and reports no store
-    assert outcomes[0].reason == "no_store"
-    assert [o.result for o in outcomes] == ["ran:ok", "skipped", "skipped", "skipped"]
-    assert len(calls) == 1
+    with caplog.at_level("WARNING", logger="gli.scheduler"):
+        outcomes = drive(scheduler, clock, 4)  # the default read side finds no file and reports no store
+    assert [(o.reason, o.result) for o in outcomes] == [("no_store", "skipped")] * 4
+    assert calls == []
+    assert not db.exists()
+    records = [r for r in caplog.records if r.name == "gli.scheduler" and r.levelname == "WARNING"]
+    assert len(records) == 1
+    assert "no store file" in records[0].getMessage() and "\n" not in records[0].getMessage()
 
 
 # -- overlap, Busy, host cron -------------------------------------------------------------------

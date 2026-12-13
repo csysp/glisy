@@ -15,6 +15,14 @@ sleep.
 Hot-loop guard: a due print that a run reported as not computable stays "due" in the status view. The
 set of due items this process has already attempted is kept, and an item in it does not trigger
 another run until the due set gains a new member or the refetch interval elapses.
+
+First-store hold: a store that has never been populated (no ``live_from_period`` marker, no run row of
+any trigger, no print), or no store file at all, is not populated by the scheduler. The first run of a
+store is an operator choice (``gli backfill`` with a vintage policy, or ``gli run``), because a
+scheduler run would store current rows for the US series and the ``us_pit`` backfill then refuses the
+store (K171 finding 1, ``backfill._check_pit_order``). The hold ends as soon as any one of the three
+signs exists. ``gli run`` and ``POST /v1/runs`` are not held. A held tick is recorded as skipped, marks
+no attempt and stamps no run time, so the first tick after the hold lifts decides and runs at once.
 """
 
 from __future__ import annotations
@@ -40,10 +48,22 @@ HISTORY_LIMIT = 500
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
 UNKNOWN_CONNECTOR = "unknown"
 
+# One fixed line per hold reason: no path, no key, no newline.
+HOLD_TEXT: dict[str, str] = {
+    "no_store": (
+        "scheduler: there is no store file yet, so none is created and no current rows are stored; "
+        "run `gli backfill --policy us_pit` first, or `gli run` once to start without a backfill"
+    ),
+    "empty_store": (
+        "scheduler: the store has no run, no print and no live_from_period yet, so no current rows are stored; "
+        "run `gli backfill --policy us_pit` first, or `gli run` once to start without a backfill"
+    ),
+}
+
 
 class Decision(NamedTuple):
     run: bool
-    reason: str  # due, refetch, no_store or idle
+    reason: str  # due, refetch, no_store, empty_store or idle
     due: frozenset[tuple[str, str, str]]
 
 
@@ -77,10 +97,21 @@ def _stale_connector(view: Any, *, now: dt.datetime, min_refetch_hours: float) -
     return any(fetched is None or (now - fetched) >= limit for fetched in newest.values())
 
 
+def _never_populated(view: Any) -> bool:
+    """True when the view shows no marker, no run row of any trigger and no print."""
+    return view.live_from_period is None and view.last_run is None and not view.prints_by_origin
+
+
 def decide(view: Any, *, now: dt.datetime, attempted: set | frozenset, min_refetch_hours: float) -> Decision:
-    """Whether a run is useful now, from a ``readops.StatusView`` (or None when there is no store yet)."""
+    """Whether a run is useful now, from a ``readops.StatusView`` (or None when there is no store yet).
+
+    No store (``no_store``) and a store nobody has populated (``empty_store``) hold: the first run is the
+    operator's choice (see the module docstring). Any sign of use lifts the hold.
+    """
     if view is None:
-        return Decision(True, "no_store", frozenset())
+        return Decision(False, "no_store", frozenset())
+    if _never_populated(view):
+        return Decision(False, "empty_store", frozenset())
     due = frozenset((d.kind, d.ref_period, d.asof_date) for d in view.next_due)
     if any(item not in attempted for item in due):
         return Decision(True, "due", due)
@@ -116,6 +147,7 @@ class Scheduler:
         self._wait = wait if wait is not None else self._wait_for_stop
         self._stop = asyncio.Event()
         self._last_run_at: dt.datetime | None = None
+        self._announced: str | None = None
         self.enabled = True
         self.attempted: set[tuple[str, str, str]] = set()
         self.history: list[TickOutcome] = []
@@ -158,6 +190,15 @@ class Scheduler:
             return False
         return (now - self._last_run_at) < dt.timedelta(hours=self._min_refetch_hours)
 
+    def _announce(self, decision: Decision) -> None:
+        """Log the hold line once per hold episode; any other decision ends the episode."""
+        if decision.run or decision.reason not in HOLD_TEXT:
+            self._announced = None
+            return
+        if self._announced != decision.reason:
+            LOG.warning("%s", HOLD_TEXT[decision.reason])
+            self._announced = decision.reason
+
     def _call_hook(self, hook: Callable[[Any], None] | None, value: Any) -> None:
         if hook is None:
             return
@@ -188,6 +229,7 @@ class Scheduler:
             )
             if decision.run and self._throttled(decision, now):
                 decision = Decision(False, "idle", decision.due)
+            self._announce(decision)
             if not decision.run:
                 return self._record(now, decision.reason, "skipped")
             self._last_run_at = now

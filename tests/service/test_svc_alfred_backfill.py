@@ -8,6 +8,7 @@ guard keeps every test off the network. The key is a sentinel built by the ``sen
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import json
 import logging
@@ -18,6 +19,8 @@ from pathlib import Path
 import httpx2
 import pytest
 import svc_synthetic
+import svc_worlds
+from svc_stores import context, file_digest
 from svc_support import FakeClock, FixtureTransport
 from test_svc_golden_store import (
     CLOCK_START,
@@ -33,6 +36,7 @@ from gli.config import load_settings
 from gli.connectors import fred
 from gli.connectors.base import FetchContext
 from gli.redact import canonical_url
+from gli.scheduler import Scheduler
 from gli.store import open_reader, open_writer, print_series_rows, snapshot
 from gli.store import prints as store_prints
 
@@ -295,6 +299,35 @@ def test_a_store_with_current_rows_and_no_vintages_is_refused_before_any_request
     assert "ALFRED vintages stored before" in ctx.stderr.getvalue()
     assert transport.requests == []
     assert sentinel_key not in ctx.stderr.getvalue() + ctx.stdout.getvalue()
+
+
+def test_a_scheduler_tick_on_a_fresh_store_leaves_the_us_pit_backfill_possible(repo_root, tmp_path, sentinel_key):
+    """K171 finding 1: the store `gli serve` creates, one scheduler tick, then the us_pit backfill."""
+    db = tmp_path / "gli.db"
+    open_writer(db).close()  # what `gli serve` does at start-up: a migrated store, nothing else
+    before = file_digest(db)
+    settings = load_settings({"GLI_FRED_KEYLESS_ROUTE": "1"}, db=db, methodology=repo_root / METHODOLOGY)
+    ctx = context(
+        FakeClock(svc_worlds.RUN1_AT),
+        env={"GLI_FRED_KEYLESS_ROUTE": "1"},
+        transport=svc_worlds.recorded_transport(repo_root, today=svc_worlds.RUN1_AT.date().isoformat()),
+    )
+    scheduler = Scheduler(settings=settings, ctx=ctx, tick_seconds=900)
+    outcome = asyncio.run(scheduler.tick())
+    conn = open_reader(db)
+    try:
+        run_rows = conn.execute("SELECT COUNT(*) FROM run").fetchone()[0]
+        observation_rows = conn.execute("SELECT COUNT(*) FROM observation").fetchone()[0]
+    finally:
+        conn.close()
+    facts = (outcome.reason, outcome.result, run_rows, observation_rows, file_digest(db) == before)
+
+    run = Run(repo_root, tmp_path, sentinel_key, {"GLI_FRED_API_KEY": sentinel_key}, extra=("--from", FROM, "--to", FROM))
+
+    assert facts == ("empty_store", "skipped", 0, 0, True), f"backfill exit {run.code}: {run.stderr}"
+    assert run.code == 0, run.stderr
+    assert run.report["prints_stored"] == 1
+    assert run.report["source_problems"] == []
 
 
 def test_a_key_file_with_mode_0600_works_like_the_environment_variable(repo_root, tmp_path, sentinel_key):
