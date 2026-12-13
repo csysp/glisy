@@ -30,7 +30,7 @@ JSON_TYPE = "application/json;charset=utf-8"
 YAHOO_HOST = "query1.finance.yahoo.com"
 YAHOO_PATH = "/v8/finance/chart/"
 # a literal list, independent of the registries under test
-ALL_KEYS = ["sp500", "nasdaqcom", "sp500ew"]
+ALL_KEYS = ["sp500", "nasdaqcom", "nasdaqus500ew", "sp500ew", "rsp"]
 NEW_YORK = zoneinfo.ZoneInfo("America/New_York")
 
 
@@ -243,17 +243,25 @@ def context_transport(
 
 
 def combined_transport(inner: httpx2.MockTransport, context: httpx2.MockTransport) -> httpx2.MockTransport:
-    """Answer a context FRED id from ``context`` and every other request from ``inner``."""
+    """Answer a context FRED id and every request to the Yahoo host from ``context``, the rest from ``inner``."""
     ids = {series.fred_id for series in fred_context.SERIES.values()}
 
     def handle(request: httpx2.Request) -> httpx2.Response:
         parts = urlsplit(str(request.url))
         fred_id = (parse_qs(parts.query).get("id") or [""])[0]
-        if parts.path == "/graph/fredgraph.csv" and fred_id in ids:
+        if (parts.path == "/graph/fredgraph.csv" and fred_id in ids) or parts.hostname == YAHOO_HOST:
             return context.handle_request(request)
         return inner.handle_request(request)
 
     return httpx2.MockTransport(handle)
+
+
+def request_target(url: str) -> str:
+    """The FRED id or the percent-decoded Yahoo symbol of a logged request URL."""
+    parts = urlsplit(url)
+    if parts.path.startswith(YAHOO_PATH):
+        return unquote(parts.path[len(YAHOO_PATH) :])
+    return (parse_qs(parts.query).get("id") or [""])[0]
 
 
 def polite_client(
@@ -311,9 +319,23 @@ def standard_bodies() -> dict[str, bytes]:
         "NASDAQCOM": synthetic_fredgraph(
             "NASDAQCOM", "1971-02-05", "2026-12-08", base_value=50.0, step=0.01, dots=("2020-02-12",)
         ),
+        "NASDAQNQUS500LCE": synthetic_fredgraph(
+            "NASDAQNQUS500LCE", "2017-06-22", "2026-12-08", base_value=70.0, step=0.01
+        ),
         "^SP500EW": yahoo_body(
             yahoo_doc(
                 "^SP500EW", first="2007-01", last="2026-12", base_value=100.0, step=0.8, instrument_type="INDEX"
+            )
+        ),
+        "RSP": yahoo_body(
+            yahoo_doc(
+                "RSP",
+                first="2003-05",
+                last="2026-12",
+                base_value=60.0,
+                step=0.5,
+                instrument_type="ETF",
+                adj_first_ratio=0.7,
             )
         ),
     }

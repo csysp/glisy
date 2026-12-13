@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import hashlib
+import json
 import sqlite3
 import zlib
 from pathlib import Path
@@ -585,3 +586,148 @@ def test_yahoo_overlay_one_fetch_per_utc_day_unless_forced(tmp_path):
     assert (second.status, second.code) == ("skipped", "today") and log2 == []
     third, log3 = fetch(tmp_path, body, clock=clock, force=True)
     assert third.status == "ok" and len(log3) == 1
+
+
+# -- RSP: the adjusted close and its restatements (K187) ---------------------------------
+
+RSP_KEY = "rsp"
+RSP_SYMBOL = "RSP"
+
+
+def rsp_doc(**kwargs):
+    base = {
+        "first": "2003-05",
+        "last": "2026-12",
+        "base_value": 60.0,
+        "step": 0.5,
+        "instrument_type": "ETF",
+        "adj_first_ratio": 0.7,
+    }
+    base.update(kwargs)
+    return ctxs.yahoo_doc(RSP_SYMBOL, **base)
+
+
+def adj_of(document) -> list:
+    return result_of(document)["indicators"]["adjclose"][0]["adjclose"]
+
+
+def rsp_fetch(tmp_path: Path, document, **kwargs):
+    body = body_of(document) if not isinstance(document, bytes) else document
+    return fetch(tmp_path, body, key=RSP_KEY, **kwargs)
+
+
+def rsp_rows(tmp_path: Path):
+    return observations(tmp_path, RSP_KEY)
+
+
+def test_rsp_the_generator_gives_the_owners_row_count_and_an_adjusted_series():
+    document = rsp_doc()
+    assert len(result_of(document)["timestamp"]) == 285  # 284 monthly bars and the live row
+    assert adj_of(document)[0] == pytest.approx(closes_of(document)[0] * 0.7)
+    assert adj_of(document)[-2] == closes_of(document)[-2]
+
+
+def test_rsp_the_value_is_the_adjusted_close_and_the_raw_payload_keeps_both_lists(tmp_path):
+    document = rsp_doc()
+    body = body_of(document)
+    outcome, log = rsp_fetch(tmp_path, document)
+    assert outcome.status == "ok" and outcome.rows_new == 157
+    assert log == ["https://query1.finance.yahoo.com/v8/finance/chart/RSP?range=max&interval=1d"]
+    rows = rsp_rows(tmp_path)
+    for date, value in rows:
+        k = bar_index(date[:7], "2003-05")
+        assert value == adj_of(document)[k]
+    early = rows[0]
+    k0 = bar_index(early[0][:7], "2003-05")
+    assert early[1] != closes_of(document)[k0]  # not read from close
+    ((raw,),) = rows_of(ctx_file(tmp_path), "SELECT body FROM ctx_raw_payload")
+    assert zlib.decompress(raw) == body
+    parsed = result_of(json.loads(zlib.decompress(raw)))
+    assert parsed["indicators"]["quote"][0]["close"] == closes_of(document)
+    assert parsed["indicators"]["adjclose"][0]["adjclose"] == adj_of(document)
+    bases = {b for (b,) in rows_of(ctx_file(tmp_path), "SELECT DISTINCT basis FROM ctx_observation")}
+    assert bases == {"monthly close as served by Yahoo, adjusted for dividends"}
+
+
+def test_rsp_a_dividend_restatement_is_a_new_vintage_and_the_earlier_view_is_reproducible(tmp_path):
+    clock = FakeClock(START)
+    first = rsp_doc()
+    rsp_fetch(tmp_path, first, clock=clock)
+    stamp = "2026-12-12T12:00:00Z"
+    clock.advance(days=30)
+    second = rsp_doc(last="2027-01")
+    # a dividend: every adjusted close before the latest bar is restated by 0.995
+    adj = adj_of(second)
+    for i in range(len(adj) - 3):
+        adj[i] = adj_of(first)[i] * 0.995
+    adj[-3] = adj_of(first)[-2]  # the 2026-12 bar is unchanged
+    outcome, _ = rsp_fetch(tmp_path, second, clock=clock)
+    # one new row per changed date: 156 restated dates (2013-12 .. 2026-11) and the new 2027-01
+    assert outcome.status == "ok" and outcome.rows_new == 156 + 1
+    now_view = view.read(tmp_path / "gli.db", RSP_KEY)
+    old_view = view.read(tmp_path / "gli.db", RSP_KEY, as_of=stamp)
+    assert now_view is not None and old_view is not None
+    k = bar_index("2013-12", "2003-05")
+    assert old_view.points[0].value == adj_of(first)[k]
+    assert now_view.points[0].value == adj_of(first)[k] * 0.995
+    assert old_view.last_period == "2026-11" and now_view.last_period == "2026-12"
+    assert len(rsp_rows(tmp_path)) == 157 + 157  # the first vintage, then the restated dates and January
+
+
+@pytest.mark.parametrize("factor, accepted", [(1.4, True), (2.0, False), (10.0, False), (100.0, False), (1000.0, False)])
+def test_rsp_a_rescaled_adjusted_series_is_accepted_only_below_the_restatement_bound(tmp_path, factor, accepted):
+    clock = FakeClock(START)
+    document = rsp_doc()
+    rsp_fetch(tmp_path, document, clock=clock)
+    before = rows_of(ctx_file(tmp_path), "SELECT * FROM ctx_observation ORDER BY obs_id")
+    clock.advance(days=1)
+    outcome, _ = rsp_fetch(tmp_path, scaled(document, factor), clock=clock)
+    if accepted:
+        assert outcome.status == "ok" and outcome.rows_new == 157
+        return
+    assert (outcome.status, outcome.code) == ("failed", "plausibility")
+    assert rows_of(ctx_file(tmp_path), "SELECT * FROM ctx_observation ORDER BY obs_id") == before
+
+
+def test_rsp_the_ratio_rule_is_what_quarantines_a_hundredfold_rescale(tmp_path, monkeypatch):
+    document = rsp_doc()
+    for name, bound in (("with-bound", None), ("without-bound", 1e9)):
+        folder = tmp_path / name
+        folder.mkdir()
+        clock = FakeClock(START)
+        rsp_fetch(folder, document, clock=clock)
+        clock.advance(days=1)
+        with monkeypatch.context() as patch:
+            if bound is not None:
+                patch.setattr(yahoo_context, "RESTATE_FACTOR", bound)
+            outcome, _ = rsp_fetch(folder, scaled(document, 100.0), clock=clock)
+        if bound is None:
+            assert (outcome.status, outcome.code) == ("failed", "plausibility")
+            ((text,),) = rows_of(
+                ctx_file(folder), "SELECT error_redacted FROM ctx_fetch WHERE parse_ok = 0 ORDER BY fetch_id DESC LIMIT 1"
+            )
+            assert "restated" in text
+        else:
+            assert outcome.status == "ok"  # the base unit-switch and ratio rules alone do not see it
+
+
+def test_rsp_a_body_without_the_adjusted_series_is_quarantined_never_read_from_close(tmp_path):
+    document = rsp_doc()
+    del result_of(document)["indicators"]["adjclose"]
+    body = body_of(document)
+    outcome, _ = rsp_fetch(tmp_path, body)
+    quarantined(tmp_path, outcome, body=body)
+
+
+def test_rsp_a_short_adjusted_series_is_quarantined(tmp_path):
+    document = rsp_doc()
+    adj_of(document).pop()
+    body = body_of(document)
+    outcome, _ = rsp_fetch(tmp_path, body)
+    quarantined(tmp_path, outcome, body=body)
+
+
+def test_rsp_an_index_labelled_body_is_quarantined_for_the_etf_series(tmp_path):
+    body = body_of(rsp_doc(instrument_type="INDEX"))
+    outcome, _ = rsp_fetch(tmp_path, body)
+    quarantined(tmp_path, outcome, body=body)

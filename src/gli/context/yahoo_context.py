@@ -1,7 +1,7 @@
 """Yahoo Finance monthly closes for the chart page overlay (K187 to K189).
 
 Series fetched here (see ``SERIES``): the S&P 500 Equal Weight index price series (Yahoo symbol
-``^SP500EW``). They come from the undocumented ``v8/finance/chart`` endpoint and are stored in the
+``^SP500EW``) and RSP, the Invesco S&P 500 Equal Weight ETF, read from its adjusted close. They come from the undocumented ``v8/finance/chart`` endpoint and are stored in the
 context store. This is not a connector of the index run: it is outside ``connectors.KNOWN`` and
 ``connectors.PRIMARY_ORDER`` and nothing it stores reaches a formula input, ``inputs_hash``, a print or
 ``gli verify``.
@@ -13,6 +13,13 @@ is stamped at New York midnight on the first of its month and the final row is a
 current month. The parser maps every bar to its New York month, drops the live row, and stores one value
 per month under the first of that month; the month in progress is stored too and is never read as a
 month (``view.monthly_series`` counts a month only once a later month exists).
+
+RSP's ``adjclose`` is dividend-adjusted back from the present: the owner's run shows it about 0.70 of
+``close`` in 2003 and equal to it in the latest rows, so every history value is restated whenever a
+dividend is paid. The overlay reads ``adjclose`` (never ``close``), the raw payload keeps both lists, and
+each restatement is a new stored row under the same first-of-month date with a later ``known_at``: the
+store is append-only, so an earlier view stays reproducible with ``as_of``. A restatement of a few percent
+is accepted; a change beyond ``RESTATE_FACTOR`` (a 10x, 100x or 1000x rescale, a split) is quarantined.
 
 What is unverified, and stated as such (K187): cookie or crumb behaviour from other networks, rate
 limits and error statuses, the terms text, the values of ``dataGranularity`` and ``validRanges``,
@@ -105,6 +112,23 @@ SERIES: Mapping[str, YahooSeries] = {
         ),
         value_field="close",
         instrument_type="INDEX",
+    ),
+    "rsp": YahooSeries(
+        key="rsp",
+        symbol="RSP",
+        label="RSP (S&P 500 equal-weight ETF, dividend-adjusted)",
+        basis="monthly close as served by Yahoo, adjusted for dividends",
+        citation=(
+            "Invesco S&P 500 Equal Weight ETF [RSP], via Yahoo Finance; "
+            "https://query1.finance.yahoo.com/v8/finance/chart/RSP"
+        ),
+        history_note=(
+            "The first monthly bar on Yahoo is 2003-05 (owner run, 2026-12-13); months before 2013-12 are not "
+            "stored. The adjusted close is restated by the source whenever a dividend is paid, and each "
+            "restatement is a new stored vintage."
+        ),
+        value_field="adjclose",
+        instrument_type="ETF",
     ),
 }
 

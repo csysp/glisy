@@ -1,6 +1,7 @@
 """FRED daily index closes for the chart page overlay (K175, K176).
 
-Two series, the S&P 500 (FRED ``SP500``) and the Nasdaq Composite (FRED ``NASDAQCOM``), are
+Three series, the S&P 500 (FRED ``SP500``), the Nasdaq Composite (FRED ``NASDAQCOM``) and the Nasdaq
+US 500 Large Cap Equal Weight index (FRED ``NASDAQNQUS500LCE``), are
 fetched from the key-free ``fredgraph.csv`` route and stored in the context store. This is
 not a connector of the index run: it is outside ``connectors.KNOWN`` and
 ``connectors.PRIMARY_ORDER`` and nothing it stores reaches a formula input, ``inputs_hash``,
@@ -86,6 +87,20 @@ SERIES: Mapping[str, ContextSeries] = {
             "Federal Reserve Bank of St. Louis; https://fred.stlouisfed.org/series/NASDAQCOM"
         ),
         history_note=None,
+    ),
+    "nasdaqus500ew": ContextSeries(
+        key="nasdaqus500ew",
+        fred_id="NASDAQNQUS500LCE",
+        label="Nasdaq US 500 Large Cap Equal Weight",
+        basis="month-end close of the daily value",
+        citation=(
+            "Nasdaq, Inc., Nasdaq US 500 Large Cap Equal Weight Index [NASDAQNQUS500LCE], retrieved from FRED, "
+            "Federal Reserve Bank of St. Louis; https://fred.stlouisfed.org/series/NASDAQNQUS500LCE"
+        ),
+        history_note=(
+            "Observed on FRED on 2026-12-13: the first observation is 2017-06-22 and a request with "
+            "cosd=2013-12-01 returned no earlier row."
+        ),
     ),
 }
 
