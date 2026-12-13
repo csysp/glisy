@@ -12,7 +12,7 @@ import datetime as dt
 import threading
 
 import pytest
-from svc_stores import context, file_digest
+from svc_stores import backfill_store, context, copy_store, file_digest
 from svc_support import FakeClock
 from svc_surfaces import cli_call
 from svc_worlds import combined_world, world_copy
@@ -21,7 +21,7 @@ from gli import readops, runner
 from gli.config import load_settings
 from gli.lock import single_run_lock
 from gli.scheduler import Decision, Scheduler, TickOutcome, decide
-from gli.store import open_reader
+from gli.store import open_reader, open_writer
 
 MONDAY = dt.datetime(2026, 12, 14, 14, 0, 0, tzinfo=dt.UTC)  # a Monday, 09:00 America/New_York
 NEXT_MONDAY = dt.datetime(2026, 12, 21, 13, 25, 0, tzinfo=dt.UTC)  # Monday 08:25 America/New_York (EST)
@@ -93,8 +93,12 @@ def stamp(when):
     return None if when is None else when.strftime(STAMP)
 
 
-def make_view(now, *, due=(), fetched=None, connectors=("fred", "ecb")):
-    """A ``StatusView`` with the given due items; ``fetched`` is a datetime, None, or one per connector."""
+def make_view(now, *, due=(), fetched=None, connectors=("fred", "ecb"), live_from="2026-11", **fields):
+    """A ``StatusView`` with the given due items; ``fetched`` is a datetime, None, or one per connector.
+
+    ``live_from`` is the live_from_period marker; the default is a populated store, ``None`` is a store
+    nobody has populated. Extra keyword arguments are forwarded to the view.
+    """
     series = [
         readops.SeriesStatus(
             series_id=f"S_{name}",
@@ -107,7 +111,7 @@ def make_view(now, *, due=(), fetched=None, connectors=("fred", "ecb")):
         for name in connectors
     ]
     items = [readops.DueView(kind=k, ref_period=p, asof_date=a, reason="week") for k, p, a in due]
-    return readops.StatusView(now=stamp(now), series=series, next_due=items)
+    return readops.StatusView(now=stamp(now), series=series, next_due=items, live_from_period=live_from, **fields)
 
 
 class Report:
@@ -186,9 +190,9 @@ def test_decide_refetches_a_connector_that_was_never_fetched():
     assert (decision.run, decision.reason) == (True, "refetch")
 
 
-def test_decide_runs_when_there_is_no_store_yet():
+def test_decide_holds_when_there_is_no_store_file():
     decision = decide(None, now=MONDAY, attempted=set(), min_refetch_hours=6)
-    assert decision == Decision(True, "no_store", frozenset())
+    assert decision == Decision(False, "no_store", frozenset())
 
 
 def test_decide_with_the_refetch_rule_off_stays_idle_for_attempted_items():
@@ -257,19 +261,145 @@ def test_a_connector_that_never_records_a_fetch_runs_once_per_interval_not_per_t
     assert len(calls) == 2
 
 
-def test_no_store_runs_once_and_is_then_held_back_for_the_interval(tmp_path):
+def test_a_missing_store_file_is_held_never_created_and_announced_once(tmp_path, caplog):
     clock = FakeClock(MONDAY)
     calls = []
-    settings = load_settings({}, db=tmp_path / "missing.db", methodology=METHODOLOGY)
+    db = tmp_path / "missing.db"
+    settings = load_settings({}, db=db, methodology=METHODOLOGY)
     scheduler = Scheduler(
         settings=settings,
         ctx=context(clock),
         tick_seconds=900,
         run=lambda: calls.append(1) or Report(),
     )
-    outcomes = drive(scheduler, clock, 4)  # the default read side finds no file and reports no store
-    assert outcomes[0].reason == "no_store"
-    assert [o.result for o in outcomes] == ["ran:ok", "skipped", "skipped", "skipped"]
+    with caplog.at_level("WARNING", logger="gli.scheduler"):
+        outcomes = drive(scheduler, clock, 4)  # the default read side finds no file and reports no store
+    assert [(o.reason, o.result) for o in outcomes] == [("no_store", "skipped")] * 4
+    assert calls == []
+    assert not db.exists()
+    records = [r for r in caplog.records if r.name == "gli.scheduler" and r.levelname == "WARNING"]
+    assert len(records) == 1
+    assert "no store file" in records[0].getMessage() and "\n" not in records[0].getMessage()
+
+
+# -- the first-store hold -----------------------------------------------------------------------
+
+
+def test_decide_holds_a_store_with_no_run_no_print_and_no_marker():
+    # a due item and never-fetched connectors would each run on a populated store
+    view = make_view(MONDAY, due=[NOWCAST_1214], fetched=None, live_from=None)
+    for hours in (6, 0):
+        decision = decide(view, now=MONDAY, attempted=set(), min_refetch_hours=hours)
+        assert decision == Decision(False, "empty_store", frozenset())
+
+
+SIGNS_OF_USE = {
+    "marker": dict(live_from="2026-11"),
+    "run_row": dict(
+        live_from=None,
+        last_run=readops.RunStatus(
+            run_id=1, trigger="backfill", started_at=MONDAY.strftime(STAMP), finished_at=None, status=None
+        ),
+    ),
+    "print": dict(live_from=None, prints_by_origin={"backfill": 1}),
+}
+
+
+@pytest.mark.parametrize("sign", sorted(SIGNS_OF_USE))
+def test_decide_lifts_the_hold_for_each_one_sign_of_use(sign):
+    view = make_view(MONDAY, fetched=None, **SIGNS_OF_USE[sign])
+    decision = decide(view, now=MONDAY, attempted=set(), min_refetch_hours=6)
+    assert decision == Decision(True, "refetch", frozenset())
+
+
+def test_a_held_tick_runs_nothing_and_the_tick_after_the_lift_runs_at_once():
+    clock = FakeClock(MONDAY)
+    calls = []
+    state = {"live_from": None}
+    scheduler = fake_scheduler(
+        clock,
+        view=lambda now: make_view(now, fetched=None, live_from=state["live_from"]),
+        run=lambda: calls.append(1) or Report(),
+    )
+    held = drive(scheduler, clock, 3)
+    assert [(o.reason, o.result) for o in held] == [("empty_store", "skipped")] * 3
+    assert calls == []
+    assert scheduler.attempted == set()
+
+    # a hold neither marks an attempt nor stamps the throttle: the six-hour default does not delay this run
+    state["live_from"] = "2026-11"
+    clock.advance(minutes=15)
+    lifted = asyncio.run(scheduler.tick())
+    assert (lifted.reason, lifted.result) == ("refetch", "ran:ok")
+    assert len(calls) == 1
+
+
+def test_the_hold_is_announced_once_in_one_line_and_again_after_it_lifted_and_returned(caplog):
+    clock = FakeClock(MONDAY)
+    state = {"live_from": None}
+    scheduler = fake_scheduler(
+        clock,
+        view=lambda now: make_view(now, fetched=None, live_from=state["live_from"]),
+        run=lambda: Report(),
+    )
+
+    def lines():
+        return [r.getMessage() for r in caplog.records if r.name == "gli.scheduler" and r.levelname == "WARNING"]
+
+    with caplog.at_level("WARNING", logger="gli.scheduler"):
+        drive(scheduler, clock, 3)
+        first = lines()
+        assert len(first) == 1
+        line = first[0]
+        assert "\n" not in line and len(line) < 300
+        assert "no run, no print and no live_from_period" in line
+        assert "gli backfill --policy us_pit" in line and "gli run" in line
+
+        state["live_from"] = "2026-11"  # lifted: this tick runs
+        clock.advance(minutes=15)
+        assert asyncio.run(scheduler.tick()).result == "ran:ok"
+        state["live_from"] = None  # the store returns to the held state
+        clock.advance(minutes=15)
+        drive(scheduler, clock, 2)
+    assert lines() == [line, line]
+
+
+def test_a_real_empty_store_is_held_and_left_byte_for_byte_alone(tmp_path, repo_root):
+    db = tmp_path / "gli.db"
+    open_writer(db).close()  # what `gli serve` does at start-up
+    before = file_digest(db)
+    calls = []
+    settings = load_settings({}, db=db, methodology=repo_root / METHODOLOGY)
+    scheduler = Scheduler(
+        settings=settings,
+        ctx=context(FakeClock(MONDAY)),
+        tick_seconds=900,
+        run=lambda: calls.append(1) or Report(),
+    )
+    assert asyncio.run(scheduler.tick()) == TickOutcome(MONDAY, "empty_store", "skipped")
+    assert calls == []
+    assert file_digest(db) == before
+    assert run_rows(db) == 0
+
+
+@pytest.fixture(scope="module")
+def backfilled(tmp_path_factory, repo_root):
+    """The runbook order: a store made by `gli backfill` alone, before the service starts."""
+    return copy_store(backfill_store(tmp_path_factory, repo_root), tmp_path_factory.mktemp("svc-backfilled") / "gli.db")
+
+
+def test_a_store_after_a_backfill_alone_is_not_held(backfilled, repo_root):
+    calls = []
+    settings = load_settings({}, db=backfilled, methodology=repo_root / METHODOLOGY)
+    scheduler = Scheduler(
+        settings=settings,
+        ctx=context(FakeClock(MONDAY)),
+        tick_seconds=900,
+        run=lambda: calls.append(1) or Report(),
+    )
+    outcome = asyncio.run(scheduler.tick())
+    assert outcome.reason != "empty_store"
+    assert outcome.result == "ran:ok"
     assert len(calls) == 1
 
 
