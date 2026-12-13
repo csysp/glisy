@@ -10,11 +10,13 @@ that has a value. These are pure functions with no clock and no network.
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from gli.config import Settings
 from gli.context import store
 from gli.context.fred_context import SERIES
 
@@ -90,3 +92,23 @@ def rebase(points: Sequence[MonthlyPoint], from_period: str) -> tuple[tuple[str,
     out = [(kept[0].ref_period, 100.0)]
     out.extend((p.ref_period, p.value / first * 100.0) for p in kept[1:])
     return tuple(out)
+
+
+def page_series(settings: Settings) -> tuple[MonthlySeries, ...]:
+    """The series the chart page may overlay, in registry order; never raises.
+
+    Empty unless the context setting is on. A missing file leaves a series out; any read error
+    leaves it out too and writes one log line that names only the exception type.
+    """
+    if not settings.context_enabled:
+        return ()
+    found: list[MonthlySeries] = []
+    for key in SERIES:
+        try:
+            series = read(settings.db_path, key)
+        except Exception as exc:
+            logging.getLogger("gli.context").warning("context series left out: %s", type(exc).__name__)
+            continue
+        if series is not None and series.points:
+            found.append(series)
+    return tuple(found)
