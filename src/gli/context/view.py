@@ -5,7 +5,8 @@ of a calendar month is its last stored observation. A month counts only once an 
 of a later month is visible, so the month in progress never appears as a month-end. Nothing
 is padded or back-filled: the first month of a series is the first month that has a stored
 observation, and ``rebase`` starts from the first month at or after the requested period
-that has a value. These are pure functions with no clock and no network.
+that has a value. A Yahoo series is stored one bar per New York month on the first of the month, so the
+month-end rule gives the bar itself. These are pure functions with no clock and no network.
 """
 
 from __future__ import annotations
@@ -17,8 +18,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from gli.config import Settings
-from gli.context import store
-from gli.context.fred_context import SERIES
+from gli.context import fred_context, store, yahoo_context
+
+# The FRED series first, then the Yahoo series: the order of the page's buttons, layers and legends.
+REGISTRY: dict[str, fred_context.ContextSeries | yahoo_context.YahooSeries] = {
+    **fred_context.SERIES,
+    **yahoo_context.SERIES,
+}
 
 
 @dataclass(frozen=True)
@@ -48,7 +54,7 @@ class MonthlySeries:
 
 def monthly_series(conn: sqlite3.Connection, key: str, *, as_of: str | None = None) -> MonthlySeries:
     """The completed month-ends of ``key`` visible at ``as_of`` (default: everything stored)."""
-    series = SERIES[key]
+    series = REGISTRY[key]
     rows = store.visible_rows(conn, key, as_of=as_of)
     last_seen = rows[-1][0][:7] if rows else None
     by_month: dict[str, tuple[str, float]] = {}
@@ -71,7 +77,7 @@ def monthly_series(conn: sqlite3.Connection, key: str, *, as_of: str | None = No
 
 def read(db_path: str | Path, key: str, *, as_of: str | None = None) -> MonthlySeries | None:
     """Monthly series from the context file beside ``db_path``; None when no such file exists."""
-    if key not in SERIES:
+    if key not in REGISTRY:
         raise KeyError(key)
     path = store.context_path(db_path)
     if not path.is_file():
@@ -103,7 +109,7 @@ def page_series(settings: Settings) -> tuple[MonthlySeries, ...]:
     if not settings.context_enabled:
         return ()
     found: list[MonthlySeries] = []
-    for key in SERIES:
+    for key in REGISTRY:
         try:
             series = read(settings.db_path, key)
         except Exception as exc:

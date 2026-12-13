@@ -90,8 +90,9 @@ class ContextText(NamedTuple):
     source: str
 
 
-# Registry order. The names and sources equal ``fred_context.SERIES``; the citation lacks its URL (the page
-# prints no URL and no double slash).
+# The registry order is the order of ``view.REGISTRY`` (the FRED series, then the Yahoo series); the names
+# and sources equal the registry's labels and citations, and a citation lacks its URL (the page prints no
+# URL and no double slash).
 CONTEXT_TEXT: dict[str, ContextText] = {
     "sp500": ContextText(
         name="S&P 500",
@@ -104,6 +105,27 @@ CONTEXT_TEXT: dict[str, ContextText] = {
         basis="month-end close",
         limit="no earlier month of this series is stored",
         source="Nasdaq, Inc., NASDAQ Composite [NASDAQCOM], retrieved from FRED, Federal Reserve Bank of St. Louis",
+    ),
+    "nasdaqus500ew": ContextText(
+        name="Nasdaq US 500 Large Cap Equal Weight",
+        basis="month-end close",
+        limit="its source starts in June 2017",
+        source=(
+            "Nasdaq, Inc., Nasdaq US 500 Large Cap Equal Weight Index [NASDAQNQUS500LCE], retrieved from FRED, "
+            "Federal Reserve Bank of St. Louis"
+        ),
+    ),
+    "sp500ew": ContextText(
+        name="S&P 500 Equal Weight",
+        basis="monthly close as served by Yahoo",
+        limit="no earlier month of this series is stored",
+        source="S&P Dow Jones Indices LLC, S&P 500 Equal Weight Index (price index) [^SP500EW], via Yahoo Finance",
+    ),
+    "rsp": ContextText(
+        name="RSP (S&P 500 equal-weight ETF, dividend-adjusted)",
+        basis="monthly close as served by Yahoo, adjusted for dividends",
+        limit="no earlier month of this series is stored",
+        source="Invesco S&P 500 Equal Weight ETF [RSP], via Yahoo Finance",
     ),
 }
 CONTEXT_STROKE = "#2b6cb0"

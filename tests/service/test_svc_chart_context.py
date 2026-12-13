@@ -18,7 +18,17 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-from svc_context import RUN_AT, context_transport, seed_context, standard_bodies
+from svc_context import (
+    ALL_KEYS,
+    RUN_AT,
+    YAHOO_HOST,
+    context_transport,
+    seed_context,
+    seed_yahoo,
+    standard_bodies,
+    yahoo_body,
+    yahoo_doc,
+)
 from svc_stores import METHODOLOGY, context
 from svc_support import FakeClock
 from svc_surfaces import rest_call, rest_client
@@ -27,7 +37,7 @@ from svc_worlds import combined_world, world_copy
 from gli import chart, svg
 from gli.api import build_app
 from gli.config import load_settings
-from gli.context import fred_context, refresh, view
+from gli.context import fred_context, refresh, view, yahoo_context
 from gli.context import store as context_store
 from gli.httpclient import PoliteClient
 from gli.operations import OPERATIONS, Ops
@@ -230,7 +240,7 @@ LEGEND_TEXT = (
 @pytest.fixture
 def seeded(db):
     outcomes = seed_context(db, bodies={"SP500": standard_bodies()["SP500"]})
-    assert [o.key for o in outcomes] == ["sp500", "nasdaqcom"]
+    assert [o.key for o in outcomes] == ALL_KEYS
     return db
 
 
@@ -318,10 +328,10 @@ def test_page_series_is_empty_when_the_setting_is_off_even_with_a_file(db):
     assert view.page_series(settings_for(db, on=False)) == ()
 
 
-def test_page_series_returns_both_series_in_registry_order(db):
+def test_page_series_returns_every_series_in_registry_order(db):
     seed_context(db)
     found = view.page_series(settings_for(db))
-    assert [s.key for s in found] == ["sp500", "nasdaqcom"]
+    assert [s.key for s in found] == ALL_KEYS
     assert all(s.points for s in found)
 
 
@@ -343,7 +353,7 @@ def test_garbage_and_foreign_files_leave_the_series_out_and_log_the_exception_ty
     with caplog.at_level(logging.WARNING, logger="gli.context"):
         assert view.page_series(settings_for(db)) == ()
     lines = [r.getMessage() for r in caplog.records if r.name == "gli.context"]
-    assert len(lines) == 2
+    assert len(lines) == len(ALL_KEYS)
     for line in lines:
         assert line.endswith(("DatabaseError", "OperationalError", "ContextStoreError")) or "Error" in line
         assert str(tmp_path) not in line and "gli.db" not in line and "not a database" not in line
@@ -353,7 +363,7 @@ def test_garbage_and_foreign_files_leave_the_series_out_and_log_the_exception_ty
     with caplog.at_level(logging.WARNING, logger="gli.context"):
         assert view.page_series(settings_for(db)) == ()
     lines = [r.getMessage() for r in caplog.records if r.name == "gli.context"]
-    assert len(lines) == 2 and all(str(tmp_path) not in line for line in lines)
+    assert len(lines) == len(ALL_KEYS) and all(str(tmp_path) not in line for line in lines)
 
 
 def test_a_broken_context_file_does_not_fail_the_page(db, repo_root):
@@ -941,17 +951,26 @@ def test_clicks_write_the_whole_state_and_hashchange_applies_it(node_state):
 
 
 def test_the_fixed_strings_equal_the_registry():
-    from gli.context import fred_context
-
-    assert list(chart.CONTEXT_TEXT) == list(fred_context.SERIES)
-    for key, series in fred_context.SERIES.items():
+    assert list(chart.CONTEXT_TEXT) == list(view.REGISTRY)
+    for key, series in view.REGISTRY.items():
         words = chart.CONTEXT_TEXT[key]
         assert words.name == series.label
         assert words.source == series.citation.split("; https://")[0]
         assert "https://" not in words.source and "//" not in words.source
-        assert words.basis == "month-end close" and series.basis.startswith("month-end close")
+        if isinstance(series, fred_context.ContextSeries):
+            assert words.basis == "month-end close" and series.basis.startswith("month-end close")
+        else:
+            assert words.basis == series.basis
     assert "ten years" in chart.CONTEXT_TEXT["sp500"].limit
     assert "10 years" in (fred_context.SERIES["sp500"].history_note or "")
+    assert "June 2017" in chart.CONTEXT_TEXT["nasdaqus500ew"].limit
+    assert "2017-06-22" in (fred_context.SERIES["nasdaqus500ew"].history_note or "")
+    rsp = chart.CONTEXT_TEXT["rsp"]
+    assert "dividend-adjusted" in rsp.name and "ETF" in rsp.name
+    assert rsp.name not in {words.name for key, words in chart.CONTEXT_TEXT.items() if key != "rsp"}
+    assert "dividend" in rsp.basis
+    for key in yahoo_context.SERIES:
+        assert chart.CONTEXT_TEXT[key].basis.startswith("monthly close as served by Yahoo")
 
 
 def test_the_page_rebase_equals_the_view_rebase():
@@ -973,31 +992,51 @@ NASDAQ_LEGEND_TEXT = (
 )
 
 
+NASDAQ_EQUAL_LEGEND_TEXT = (
+    "Nasdaq US 500 Large Cap Equal Weight: month-end close, rebased to 100 at 2026-07, on its own right-hand scale. "
+    "Context only: not a forecast and not part of the index. "
+    "Source: Nasdaq, Inc., Nasdaq US 500 Large Cap Equal Weight Index [NASDAQNQUS500LCE], retrieved from FRED, "
+    "Federal Reserve Bank of St. Louis."
+)
+RSP_LEGEND_TEXT = (
+    "RSP (S&amp;P 500 equal-weight ETF, dividend-adjusted): monthly close as served by Yahoo, adjusted for dividends, "
+    "rebased to 100 at 2026-07, on its own right-hand scale. "
+    "Context only: not a forecast and not part of the index. "
+    "Source: Invesco S&amp;P 500 Equal Weight ETF [RSP], via Yahoo Finance."
+)
+
+
 @pytest.fixture
-def seeded_both(db):
+def seeded_all(db):
     outcomes = seed_context(db)
-    assert [(o.key, o.status) for o in outcomes] == [("sp500", "ok"), ("nasdaqcom", "ok")]
+    assert [(o.key, o.status) for o in outcomes] == [(key, "ok") for key in ALL_KEYS]
     return db
 
 
-def test_get_root_offers_two_layers_two_legends_and_three_buttons(seeded_both, repo_root):
-    response = get(seeded_both, repo_root, "/", {"GLI_CONTEXT": "1"})
+def test_get_root_offers_five_layers_five_legends_and_six_buttons(seeded_all, repo_root):
+    response = get(seeded_all, repo_root, "/", {"GLI_CONTEXT": "1"})
     assert response.status_code == 200
     text = response.text
     body = wrapper_bodies(text)["max"]
-    assert list(layers_of(body)) == ["sp500", "nasdaqcom"]
+    assert list(layers_of(body)) == ALL_KEYS
     legends = legends_of(body)
-    assert list(legends) == ["sp500", "nasdaqcom"]
+    assert list(legends) == ALL_KEYS
     swatch = '<span class="ctx-swatch">&#9632;</span> '
     assert legends["sp500"] == swatch + LEGEND_TEXT
     assert legends["nasdaqcom"] == swatch + NASDAQ_LEGEND_TEXT
+    assert legends["nasdaqus500ew"] == swatch + NASDAQ_EQUAL_LEGEND_TEXT
+    assert legends["sp500ew"] == swatch + YAHOO_LEGEND_TEXT
+    assert legends["rsp"] == swatch + RSP_LEGEND_TEXT
     buttons = re.findall(r'<button type="button" data-ctx="([^"]+)" aria-pressed="(true|false)">([^<]*)</button>', text)
     assert buttons == [
         ("none", "true", "None"),
         ("sp500", "false", "S&amp;P 500"),
         ("nasdaqcom", "false", "Nasdaq Composite"),
+        ("nasdaqus500ew", "false", "Nasdaq US 500 Large Cap Equal Weight"),
+        ("sp500ew", "false", "S&amp;P 500 Equal Weight"),
+        ("rsp", "false", "RSP (S&amp;P 500 equal-weight ETF, dividend-adjusted)"),
     ]
-    plain = wrapper_bodies(get(seeded_both, repo_root, "/").text)["max"]
+    plain = wrapper_bodies(get(seeded_all, repo_root, "/").text)["max"]
     assert first_svg(plain) == first_svg(body)
     assert marker_svg(plain) == marker_svg(body) != ""
     assert_nothing_external(text)
@@ -1008,7 +1047,7 @@ def test_get_root_offers_two_layers_two_legends_and_three_buttons(seeded_both, r
 
 def test_the_context_script_holds_no_series_key_and_keeps_its_pin():
     script = chart._script("n", context=True)
-    for key in ("sp500", "nasdaqcom"):
+    for key in ALL_KEYS:
         assert key not in script
     assert sha(script) == "4bec74e04dcb67962e7f3fa7749988da5d5a3a225c4308a7ca15379590c733eb"
     assert sha(chart.CONTEXT_STYLE) == "4daf71db91ba1dcbeb132c7ff73f9adf0dfda7cd198a7676695eab5b605d5e82"
@@ -1102,7 +1141,7 @@ def test_legacy_ecb_rows_are_unknown_to_page_series_read_and_monthly_series(db, 
     seed_legacy_ecb_rows(db)
     with caplog.at_level(logging.WARNING, logger="gli.context"):
         found = view.page_series(settings_for(db))
-    assert [s.key for s in found] == ["sp500", "nasdaqcom"]
+    assert [s.key for s in found] == ALL_KEYS
     assert [r for r in caplog.records if r.name == "gli.context"] == []
     with pytest.raises(KeyError):
         view.read(db, OLD_KEY)
@@ -1116,7 +1155,7 @@ def test_legacy_ecb_rows_are_unknown_to_page_series_read_and_monthly_series(db, 
     assert len(rows) == 156 and rows[0] == ("2013-12", 100.0) and rows[-1] == ("2026-11", 100.0 + 0.5 * 155)
 
 
-def test_the_hook_over_legacy_ecb_rows_asks_the_fred_host_only_and_leaves_them_byte_identical(db, monkeypatch):
+def test_the_hook_over_legacy_ecb_rows_asks_the_fred_and_yahoo_hosts_only_and_leaves_them_byte_identical(db, monkeypatch):
     digest = seed_legacy_ecb_rows(db)
     queries = (
         ("SELECT * FROM ctx_fetch WHERE series_key = ? ORDER BY fetch_id", (OLD_KEY,)),
@@ -1136,15 +1175,15 @@ def test_the_hook_over_legacy_ecb_rows_asks_the_fred_host_only_and_leaves_them_b
     log: list[str] = []
     transport = context_transport(standard_bodies(), log=log)
     outcomes = refresh.refresh_all(settings_for(db), context(FakeClock(RUN_AT), transport=transport), force=True)
-    assert [(o.key, o.status) for o in outcomes] == [("sp500", "ok"), ("nasdaqcom", "ok")]
-    assert built == [frozenset({FRED_HOST})]
-    assert len(log) == 2 and {url.split("/")[2] for url in log} == {FRED_HOST}
+    assert [(o.key, o.status) for o in outcomes] == [(key, "ok") for key in ALL_KEYS]
+    assert built == [frozenset({FRED_HOST, YAHOO_HOST})]
+    assert len(log) == len(ALL_KEYS) and {url.split("/")[2] for url in log} == {FRED_HOST, YAHOO_HOST}
     assert [ctx_rows(db, sql, params) for sql, params in queries] == before
 
 
-def test_legacy_ecb_absence_no_module_no_fixed_text_and_the_fred_host_only():
+def test_legacy_ecb_absence_no_module_no_fixed_text_and_the_fred_host_unchanged():
     assert importlib.util.find_spec("gli.context.ecb_context") is None
-    assert list(chart.CONTEXT_TEXT) == list(fred_context.SERIES) == ["sp500", "nasdaqcom"]
+    assert list(chart.CONTEXT_TEXT) == list(view.REGISTRY) == ALL_KEYS
     assert OLD_KEY not in chart.CONTEXT_TEXT
     assert fred_context.ALLOWED_HOSTS == frozenset({FRED_HOST})
     assert not [name for name in vars(refresh) if "ecb" in name.lower()]
@@ -1154,3 +1193,129 @@ def test_legacy_ecb_key_in_a_caller_object_gives_the_pinned_page_bytes():
     for count in (13, 130):
         stray = ramp(months_from(count), base=100.0, step=2.0, key=OLD_KEY)
         assert sha(render(count, context=[stray])) == PAGE_HASHES[count], count
+
+
+# -- the Yahoo series (K187): S&P 500 Equal Weight through the real route ------------------------------------------
+
+YAHOO_LEGEND_TEXT = (
+    "S&amp;P 500 Equal Weight: monthly close as served by Yahoo, rebased to 100 at 2026-07, on its own right-hand "
+    "scale. Context only: not a forecast and not part of the index. "
+    "Source: S&amp;P Dow Jones Indices LLC, S&amp;P 500 Equal Weight Index (price index) [^SP500EW], via Yahoo Finance."
+)
+SWATCH = '<span class="ctx-swatch">&#9632;</span> '
+
+
+@pytest.fixture
+def seeded_yahoo(db):
+    seed_context(db, bodies={"SP500": standard_bodies()["SP500"]})
+    outcomes = seed_yahoo(db, bodies={"^SP500EW": standard_bodies()["^SP500EW"]})
+    assert [(o.key, o.status) for o in outcomes] == [("sp500ew", "ok"), ("rsp", "failed")]
+    return db
+
+
+def test_get_root_offers_the_yahoo_layer_after_the_fred_layer_yahoo_overlay(seeded_yahoo, repo_root):
+    response = get(seeded_yahoo, repo_root, "/", {"GLI_CONTEXT": "1"})
+    assert response.status_code == 200
+    text = response.text
+    body = wrapper_bodies(text)["max"]
+    assert list(layers_of(body)) == ["sp500", "sp500ew"]
+    legends = legends_of(body)
+    assert list(legends) == ["sp500", "sp500ew"]
+    assert legends["sp500"] == SWATCH + LEGEND_TEXT
+    assert legends["sp500ew"] == SWATCH + YAHOO_LEGEND_TEXT
+    assert BUTTON.findall(text) == [
+        ("none", "true", "None"),
+        ("sp500", "false", "S&amp;P 500"),
+        ("sp500ew", "false", "S&amp;P 500 Equal Weight"),
+    ]
+    plain = wrapper_bodies(get(seeded_yahoo, repo_root, "/").text)["max"]
+    assert first_svg(plain) == first_svg(body)
+    assert marker_svg(plain) == marker_svg(body) != ""
+    assert_nothing_external(text)
+    assert text.count("<script") == 1 and text.count("</script>") == 1
+    assert text.count("<style") == 1 and text.count("</style>") == 1
+    assert chart.page_csp("abc") == PAGE_CSP_PINNED
+
+
+def test_the_yahoo_series_is_read_by_the_view_as_first_of_month_bars_yahoo_overlay(seeded_yahoo):
+    series = view.read(seeded_yahoo, "sp500ew")
+    assert series is not None
+    assert (series.first_period, series.last_period) == ("2013-12", "2026-11")
+    assert series.basis == "monthly close as served by Yahoo"
+    assert all(p.obs_date == p.ref_period + "-01" for p in series.points)
+    assert [s.key for s in view.page_series(settings_for(seeded_yahoo))] == ["sp500", "sp500ew"]
+    stored = ctx_rows(seeded_yahoo, "SELECT DISTINCT basis FROM ctx_observation WHERE series_key = ?", ("sp500ew",))
+    assert stored == [("monthly close as served by Yahoo",)]
+
+
+def test_a_hostile_meta_text_in_the_body_never_reaches_the_page_yahoo_overlay(db, repo_root):
+    document = yahoo_doc(
+        "^SP500EW", first="2007-01", last="2026-12", base_value=100.0, step=0.8, instrument_type="INDEX"
+    )
+    meta = document["chart"]["result"][0]["meta"]
+    for name in ("longName", "shortName", "exchangeName", "symbol"):
+        meta[name] = "<script>alert(1)</script>HOSTILE"
+    seed_context(db, bodies={"SP500": standard_bodies()["SP500"]})
+    outcomes = seed_yahoo(db, bodies={"^SP500EW": yahoo_body(document)})
+    assert [(o.key, o.status) for o in outcomes] == [("sp500ew", "ok"), ("rsp", "failed")]
+    text = get(db, repo_root, "/", {"GLI_CONTEXT": "1"}).text
+    assert "alert(1)" not in text and "HOSTILE" not in text
+    assert legends_of(wrapper_bodies(text)["max"])["sp500ew"] == SWATCH + YAHOO_LEGEND_TEXT
+
+
+# -- RSP and the Nasdaq US 500 line (K187) -------------------------------------------------------------------------
+
+
+def test_the_nasdaqus500ew_line_says_its_source_starts_in_june_2017_when_the_chart_starts_earlier_yahoo_overlay():
+    series = ramp(months_from(114, 2017, 6), base=70.0, step=0.4, key="nasdaqus500ew")  # to 2026-11
+    bodies = wrapper_bodies(render(154, context=[series]))
+    legend = legends_of(bodies["max"])["nasdaqus500ew"]
+    assert "rebased to 100 at 2017-06," in legend
+    assert " The chart starts earlier than the line: its source starts in June 2017." in legend
+    assert legend.startswith('<span class="ctx-swatch">&#9632;</span> Nasdaq US 500 Large Cap Equal Weight: month-end close,')
+    assert legend.endswith("Federal Reserve Bank of St. Louis.")
+
+
+def test_an_rsp_object_with_the_index_name_still_prints_only_the_rsp_fixed_strings_yahoo_overlay():
+    points = tuple(
+        view.MonthlyPoint(period, f"{period}-01", 100.0 + 2.0 * i) for i, period in enumerate(months_from(156, 2013, 12))
+    )
+    impostor = view.MonthlySeries("rsp", "S&P 500 Equal Weight", "basis", "HOSTILE citation", None, points)
+    text = render(154, context=[impostor])
+    bodies = wrapper_bodies(text)
+    legend = legends_of(bodies["max"])["rsp"]
+    assert legend == '<span class="ctx-swatch">&#9632;</span> ' + RSP_LEGEND_TEXT.replace("2026-07", "2014-01")
+    assert "HOSTILE" not in text and re.findall(r'data-ctx="([^"]*)"', text) == ["none", "rsp"]
+    assert "S&amp;P 500 Equal Weight:" not in text  # the index name never heads a legend of this layer
+
+
+def test_a_restated_rsp_vintage_changes_only_the_rsp_layer_of_the_page_yahoo_overlay(world, tmp_path, repo_root):
+    first = yahoo_doc(
+        "RSP", first="2003-05", last="2026-12", base_value=60.0, step=0.5, instrument_type="ETF", adj_first_ratio=0.7
+    )
+    second = json.loads(json.dumps(first))
+    adjusted = second["chart"]["result"][0]["indicators"]["adjclose"][0]["adjclose"]
+    july = (2026 - 2003) * 12 + (7 - 5)  # the bar of 2026-07
+    adjusted[july] = adjusted[july] * 0.99  # a restatement of a percent: accepted
+    pages: dict[str, str] = {}
+    for name, documents in (("v1", [first]), ("v2", [first, second])):
+        folder = tmp_path / name
+        folder.mkdir()
+        target = world_copy(world, folder / "gli.db")
+        seed_context(target, bodies={"SP500": standard_bodies()["SP500"]})
+        for step, document in enumerate(documents):
+            outcomes = seed_yahoo(
+                target, bodies={"RSP": yahoo_body(document)}, now=RUN_AT.replace(day=RUN_AT.day + step)
+            )
+            assert outcomes[-1].status == "ok"
+        pages[name] = normalised(get(target, repo_root, "/", {"GLI_CONTEXT": "1"}))
+    layers = {name: layers_of(wrapper_bodies(text)["max"])["rsp"] for name, text in pages.items()}
+    assert layers["v1"] != layers["v2"]
+    # the second vintage's line is the formula over its own values
+    values = [adjusted[july + i] / adjusted[july] * 100.0 for i in range(4)]
+    lo, hi = min(values), max(values)
+    expected = [f"{204 - (v - lo) / (hi - lo) * 168:.2f}" for v in values]
+    (line,) = polylines(layers["v2"])
+    assert [y for _x, y in line] == expected
+    stripped = {name: LAYER.sub("", text.replace(layers[name], "")) for name, text in pages.items()}
+    assert stripped["v1"] == stripped["v2"]

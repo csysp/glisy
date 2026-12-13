@@ -309,6 +309,19 @@ def ramp(periods, *, base=100.0, step=1.0, key=None):
     return view.MonthlySeries(key, "label", "basis", "citation", None, points)
 
 
+def five_series() -> list:
+    """The five ramps of the budget measure, in ``chart.CONTEXT_TEXT`` order (K185 item 2, K187)."""
+    keys = list(chart.CONTEXT_TEXT)
+    assert len(keys) == 5
+    return [
+        ramp(months_from(120, 2016, 12), base=100.0, step=3.0, key=keys[0]),
+        ramp(months_from(156, 2013, 12), base=50.0, step=1.5, key=keys[1]),
+        ramp(months_from(114, 2017, 6), base=70.0, step=1.0, key=keys[2]),
+        ramp(months_from(156, 2013, 12), base=100.0, step=0.8, key=keys[3]),
+        ramp(months_from(156, 2013, 12), base=60.0, step=0.5, key=keys[4]),
+    ]
+
+
 def two_series() -> list:
     keys = list(chart.CONTEXT_TEXT)
     return [
@@ -977,6 +990,11 @@ def page154() -> str:
     return render(154, context=two_series())
 
 
+@pytest.fixture(scope="module")
+def page154_five() -> str:
+    return render(154, context=five_series())
+
+
 def test_every_window_of_a_154_month_history_equals_the_direct_calls(page154):
     history = fake_history(154)
     points = direct_points(history)
@@ -1053,7 +1071,7 @@ def test_a_series_whose_months_lie_outside_every_window_gives_no_layer_and_the_p
 
 
 def test_the_overlay_buttons_are_those_of_the_spans_and_no_window_holds_a_button(page154):
-    assert re.findall(r'data-ctx="([^"]*)"', page154) == ["none", *KEYS]
+    assert re.findall(r'data-ctx="([^"]*)"', page154) == ["none", *SERIES_KEYS]
     assert "<button" not in windows_block(page154) and "<select" not in windows_block(page154)
 
 
@@ -1371,16 +1389,35 @@ def test_through_get_the_shifted_page_has_one_script_one_style_and_the_pinned_po
 # -- the byte cost, decided and guarded ------------------------------------------------------------------------
 
 
-def test_the_page_at_154_months_stays_under_the_byte_budget(page154):
-    size = len(page154.encode("utf-8"))
-    print(f"page bytes with two series: {size}")
-    assert size < 1_600_000
-    assert page154.count('<div class="span win"') == 142
+def test_the_page_at_154_months_stays_under_the_byte_budget(page154_five):
+    # The threshold with series was 1,600,000 with two series (K185); five series measure about 1.78 MB in the
+    # synthetic world (K187), so it is now 2,000,000 (the literal below). A regression guard on a fixed 154-month history, not a limit.
+    size = len(page154_five.encode("utf-8"))
+    print(f"page bytes with five series: {size}")
+    assert size < 2_000_000
+    assert page154_five.count('<div class="span win"') == 142
     plain = render(154)
     plain_size = len(plain.encode("utf-8"))
     print(f"page bytes without context: {plain_size}")
     assert plain_size < 1_000_000 and plain.count('<div class="span win"') == 142
     assert '<div id="windows"' not in render(12) and '<div id="windows"' not in render(12, context=two_series())
+
+
+def test_five_series_the_buttons_list_is_none_then_every_key_in_order(page154_five):
+    assert re.findall(r'data-ctx="([^"]*)"', page154_five) == ["none", *KEYS]
+    assert "<button" not in windows_block(page154_five)
+
+
+def test_five_series_every_window_equals_the_direct_calls(page154_five):
+    history = fake_history(154)
+    points = direct_points(history)
+    periods = [p.ref_period for p in points]
+    context_series = five_series()
+    windows = windows_of(page154_five)
+    assert len(windows) == 142
+    for offset, (month, start, body) in enumerate(windows):
+        assert (month, start) == (periods[offset], periods[offset])
+        assert body == direct_body(points, periods, offset, context_series), offset
 
 
 # -- the pins, observed after the last script edit -------------------------------------------------------------
