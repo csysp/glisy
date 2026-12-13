@@ -82,46 +82,43 @@ def context_for(clock, transport):
     return make_context(clock, env={}, transport=transport)
 
 
-def test_refresh_all_fetches_every_series_in_order_once_per_utc_day(tmp_path):
+def test_refresh_all_fetches_both_series_in_order_once_per_utc_day(tmp_path):
     clock = FakeClock(START)
     log: list[str] = []
-    transport = ctxs.context_transport(ctxs.standard_bodies(), log=log, ecb=ctxs.standard_ecb())
+    transport = ctxs.context_transport(ctxs.standard_bodies(), log=log)
     settings, ctx = settings_for(tmp_path), context_for(clock, transport)
 
     first = refresh.refresh_all(settings, ctx)
-    assert [(o.key, o.status) for o in first] == [("sp500", "ok"), ("nasdaqcom", "ok"), ("eurostoxx50", "ok")]
-    assert [u.split("id=")[1].split("&")[0] for u in log[:2]] == ["SP500", "NASDAQCOM"]
-    assert log[2].startswith("https://data-api.ecb.europa.eu/service/data/FM/") and len(log) == 3
+    assert [(o.key, o.status) for o in first] == [("sp500", "ok"), ("nasdaqcom", "ok")]
+    assert [u.split("id=")[1].split("&")[0] for u in log] == ["SP500", "NASDAQCOM"]
 
     clock.advance(hours=2)
     again = refresh.refresh_all(settings, ctx)
     assert [(o.key, o.status, o.code) for o in again] == [
         ("sp500", "skipped", "today"),
         ("nasdaqcom", "skipped", "today"),
-        ("eurostoxx50", "skipped", "today"),
     ]
-    assert len(log) == 3  # the transport saw only the first three requests
+    assert len(log) == 2  # the transport saw only the first two requests
 
     forced = refresh.refresh_all(settings, ctx, force=True)
-    assert [(o.status, o.rows_new) for o in forced] == [("ok", 0), ("ok", 0), ("ok", 0)]
-    assert len(log) == 6
+    assert [(o.status, o.rows_new) for o in forced] == [("ok", 0), ("ok", 0)]
+    assert len(log) == 4
     ctx_file = store.context_path(settings.db_path)
-    assert ctx_rows(ctx_file, "SELECT COUNT(*) FROM ctx_raw_payload") == [(3,)]  # identical bytes, not duplicated
-    assert ctx_rows(ctx_file, "SELECT COUNT(*) FROM ctx_fetch") == [(6,)]
+    assert ctx_rows(ctx_file, "SELECT COUNT(*) FROM ctx_raw_payload") == [(2,)]  # identical bytes, not duplicated
+    assert ctx_rows(ctx_file, "SELECT COUNT(*) FROM ctx_fetch") == [(4,)]
 
     clock.advance(days=1)
     nextday = refresh.refresh_all(settings, ctx)
-    assert [o.status for o in nextday] == ["ok", "ok", "ok"] and len(log) == 9
+    assert [o.status for o in nextday] == ["ok", "ok"] and len(log) == 6
 
 
 def test_a_failing_series_does_not_stop_the_other(tmp_path):
     clock = FakeClock(START)
-    transport = ctxs.context_transport(ctxs.standard_bodies(), status={"SP500": 404}, ecb=ctxs.standard_ecb())
+    transport = ctxs.context_transport(ctxs.standard_bodies(), status={"SP500": 404})
     outcomes = refresh.refresh_all(settings_for(tmp_path), context_for(clock, transport))
     assert [(o.key, o.status, o.code) for o in outcomes] == [
         ("sp500", "failed", "http_404"),
         ("nasdaqcom", "ok", None),
-        ("eurostoxx50", "ok", None),
     ]
 
 
@@ -135,12 +132,11 @@ def test_an_unexpected_exception_for_one_key_becomes_a_fault_outcome(tmp_path, m
 
     monkeypatch.setattr(fred_context, "refresh_series", flaky)
     clock = FakeClock(START)
-    transport = ctxs.context_transport(ctxs.standard_bodies(), ecb=ctxs.standard_ecb())
+    transport = ctxs.context_transport(ctxs.standard_bodies())
     outcomes = refresh.refresh_all(settings_for(tmp_path), context_for(clock, transport))
     assert [(o.key, o.status, o.code) for o in outcomes] == [
         ("sp500", "failed", "fault:RuntimeError"),
         ("nasdaqcom", "ok", None),
-        ("eurostoxx50", "ok", None),
     ]
 
 
@@ -329,7 +325,6 @@ def test_a_failing_context_fetch_leaves_the_run_identical_and_shows_only_as_fetc
     assert ctx_rows(ctx_file, "SELECT series_key, parse_ok FROM ctx_fetch ORDER BY fetch_id") == [
         ("sp500", 0),
         ("nasdaqcom", 0),
-        ("eurostoxx50", 0),
     ]
     assert ctx_rows(ctx_file, "SELECT COUNT(*) FROM ctx_observation") == [(0,)]
 
