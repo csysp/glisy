@@ -21,9 +21,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import gzip
 import inspect
 import json
 import logging
+import re
 import secrets
 import sqlite3
 from collections import deque
@@ -159,6 +161,15 @@ def _stored_chart(ops: Ops, print_id: int) -> tuple[str, str]:
         return text, "rendered"
 
 
+GZIP_OFFER = re.compile(r"(?:^|,)\s*gzip\s*(?:;\s*q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?))?\s*(?:,|$)", re.IGNORECASE)
+
+
+def _accepts_gzip(header: str | None) -> bool:
+    """True when an ``Accept-Encoding`` value offers gzip with a quality above zero; anything unclear is no."""
+    found = GZIP_OFFER.search(header or "")
+    return found is not None and float(found[1] or 1) > 0
+
+
 def _add_asset_routes(app: FastAPI, ops: Ops, scheduler: Any) -> None:
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, Any]:
@@ -169,7 +180,7 @@ def _add_asset_routes(app: FastAPI, ops: Ops, scheduler: Any) -> None:
         }
 
     @app.get("/", include_in_schema=False, response_class=HTMLResponse)
-    def chart_page() -> HTMLResponse:
+    def chart_page(request: Request) -> HTMLResponse:
         history = _try_call(ops, "history")
         status = _try_call(ops, "status")
         methodology = _try_call(ops, "methodology")
@@ -183,13 +194,17 @@ def _add_asset_routes(app: FastAPI, ops: Ops, scheduler: Any) -> None:
             nonce=nonce,
             context=context_view.page_series(ops.settings),
         )
+        # this page only: the one place that holds the whole body, and a sync route runs in the thread pool
+        packed = _accepts_gzip(request.headers.get("accept-encoding"))
         return HTMLResponse(
-            body,
+            gzip.compress(body.encode("utf-8"), compresslevel=9, mtime=0) if packed else body,
             headers={
                 "Content-Security-Policy": chart.page_csp(nonce),
                 "X-Content-Type-Options": "nosniff",
                 "Referrer-Policy": "no-referrer",
                 "Cache-Control": "no-store",
+                "Vary": "Accept-Encoding",
+                **({"Content-Encoding": "gzip"} if packed else {}),
             },
         )
 
