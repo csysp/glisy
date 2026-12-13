@@ -401,7 +401,8 @@ def test_a_span_is_offered_only_when_the_history_has_more_months_than_the_span(d
         assert hidden is (key != "max")
         assert body.startswith("<svg ") and body.endswith("</svg>")
     assert buttons(text) == [(key, "true" if key == "max" else "false") for key in expected]
-    assert text.count("</svg>") == 2 * len(expected)
+    windows = count - 12 if count > 12 else 0  # one hidden one-year window per earlier start month
+    assert text.count("</svg>") == 2 * len(expected) + 2 * windows
 
 
 def test_each_span_chart_holds_only_its_last_months(db, repo_root):
@@ -495,7 +496,7 @@ def test_the_script_keeps_the_span_in_the_hash_reloads_and_maps_the_hover_per_sp
     for needed in (
         "location.hash",
         "#span=",
-        "location.hash = 'span=' + b.getAttribute('data-span')",
+        "location.hash = 'span=' + span",
         "hashchange",
         "'click'",
         "'mousemove'",
