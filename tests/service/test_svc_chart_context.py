@@ -8,9 +8,11 @@ formulas, never taken from the code under test.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import re
 import shutil
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -371,3 +373,581 @@ def test_the_context_never_reaches_rest_the_openapi_document_or_a_context_route(
         missing = client.get("/v1/context")
         assert missing.status_code == 404
         assert missing.json()["code"] == "not_found"
+
+
+# -- every span and both series -----------------------------------------------------------------------
+
+SVG_NAMESPACE = "http://www.w3.org/2000/svg"
+FORBIDDEN = ("DX" + "Y", "US" + "DX")
+PAGE_CSP_PINNED = (
+    "default-src 'none'; script-src 'nonce-abc'; style-src 'nonce-abc'; connect-src 'self'; "
+    "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+GLI_MONTHS = months_from(130)  # 2014-01 to 2024-10
+SPAN_MONTHS = {"max": 0, "10y": 120, "5y": 60, "1y": 12}
+
+
+def span_periods(key: str) -> list[str]:
+    count = SPAN_MONTHS[key]
+    return GLI_MONTHS[-count:] if count else GLI_MONTHS
+
+
+def sp_like(**kwargs) -> view.MonthlySeries:
+    return ramp(months_from(120, 2016, 12), base=100.0, step=3.0, key="sp500", **kwargs)  # to 2026-11
+
+
+def nq_like(**kwargs) -> view.MonthlySeries:
+    return ramp(months_from(156, 2013, 12), base=50.0, step=1.5, key="nasdaqcom", **kwargs)  # to 2026-11
+
+
+def page(context, count: int = 130) -> str:
+    return render(count, context=context)
+
+
+def expected_line(periods: list[str], series: view.MonthlySeries):
+    """``([(x, y)], [rebased values], first period, last period)`` written out from the formulas."""
+    levels = {p.ref_period: p.value for p in series.points}
+    inside = [(i, p) for i, p in enumerate(periods) if p in levels]
+    base = levels[inside[0][1]]
+    values = [levels[p] / base * 100.0 for _i, p in inside]
+    lo, hi = min(values), max(values)
+    pairs = [
+        (formula_x(i, len(periods)), f"{204 - (v - lo) / (hi - lo) * 168:.2f}")
+        for (i, _p), v in zip(inside, values, strict=True)
+    ]
+    return pairs, values, inside[0][1], inside[-1][1]
+
+
+@pytest.mark.parametrize("key", ["max", "10y", "5y", "1y"])
+@pytest.mark.parametrize("series_fn", [sp_like, nq_like])
+def test_each_span_holds_its_own_rebased_layer_for_both_series(key, series_fn):
+    series = series_fn()
+    periods = span_periods(key)
+    bodies = wrapper_bodies(page([sp_like(), nq_like()]))
+    layer = layers_of(bodies[key])[series.key]
+    pairs, values, first, last = expected_line(periods, series)
+    (line,) = polylines(layer)
+    assert line == pairs
+    assert line[0][1] == "204.00" and line[-1][1] == "36.00"
+    assert last == "2024-10"  # months after the history's last month are never drawn
+    assert len(line) == len([p for p in periods if p in {q.ref_period for q in series.points}])
+    inside = tuple((p, v) for p, v in view.rebase(series.points, periods[0]) if p <= periods[-1])
+    assert [v for _p, v in inside] == values
+    legend = legends_of(bodies[key])[series.key]
+    assert f"rebased to 100 at {first}," in legend
+    assert [t for _x, _y, t in labels(layer)] == [chart.tick_text(max(values)), chart.tick_text(min(values))]
+
+
+def test_the_late_start_of_the_sp500_is_stated_where_it_applies():
+    bodies = wrapper_bodies(page([sp_like(), nq_like()]))
+    late = " The chart starts earlier than the line: its source keeps only ten years of daily history."
+    for key, starts_late in (("max", True), ("10y", True), ("5y", False), ("1y", False)):
+        legend = legends_of(bodies[key])["sp500"]
+        assert (late in legend) is starts_late, key
+        if starts_late:
+            first = "2016-12"
+            assert f"rebased to 100 at {first}, on its own right-hand scale.{late} Context only:" in legend
+        assert "no earlier month" not in legends_of(bodies[key])["nasdaqcom"]
+        assert "The chart starts earlier" not in legends_of(bodies[key])["nasdaqcom"]
+    # the first point of the late line sits right of the first month of the chart
+    (line,) = polylines(layers_of(bodies["max"])["sp500"])
+    assert float(line[0][0]) > float(svg.LEFT)
+    assert line[0][0] == formula_x(GLI_MONTHS.index("2016-12"), 130)
+
+
+def test_a_series_with_no_ten_year_note_uses_its_own_fixed_limit_words():
+    late = ramp(months_from(40, 2020, 1), key="nasdaqcom")
+    legend = legends_of(wrapper_bodies(page([late]))["max"])["nasdaqcom"]
+    assert "The chart starts earlier than the line: no earlier month of this series is stored." in legend
+
+
+def test_an_early_end_is_stated_and_nothing_is_drawn_beyond_it():
+    ending = ramp(months_from(80, 2016, 12), key="sp500")  # 2016-12 to 2023-07
+    bodies = wrapper_bodies(page([ending]))
+    for key in ("max", "10y", "5y", "1y"):
+        legend = legends_of(bodies.get(key, ""))
+        if "sp500" not in legend:
+            continue
+        sentence = " The line ends at 2023-07: no later month of this series is stored."
+        assert sentence in legend["sp500"]
+        (line,) = polylines(layers_of(bodies[key])["sp500"])
+        n = len(span_periods(key))
+        assert line[-1][0] == formula_x(span_periods(key).index("2023-07"), n)
+        assert float(line[-1][0]) < float(svg.WIDTH - svg.RIGHT)
+    full = legends_of(wrapper_bodies(page([sp_like()]))["max"])["sp500"]
+    assert "The line ends at" not in full
+
+
+def test_a_series_with_one_month_in_a_span_has_no_layer_there_but_keeps_the_others():
+    one_in_1y = ramp(months_from(119, 2014, 1), key="sp500")  # 2014-01 to 2023-11: one month in the 1y span
+    bodies = wrapper_bodies(page([one_in_1y]))
+    assert set(layers_of(bodies["1y"])) == set() and legends_of(bodies["1y"]) == {}
+    for key in ("max", "10y", "5y"):
+        assert set(layers_of(bodies[key])) == {"sp500"} and set(legends_of(bodies[key])) == {"sp500"}
+    text = page([one_in_1y])
+    assert 'data-ctx="sp500"' in text  # a layer in at least one span: the button exists
+
+
+def test_a_series_with_no_span_at_all_has_no_button_no_layer_and_the_pinned_page():
+    outside = ramp(months_from(30, 1990, 1), key="sp500")
+    text = page([outside])
+    assert sha(text) == PAGE_HASHES[130]
+    assert "overlays" not in text and "ctx" not in text.replace("context", "")
+
+
+def test_a_missing_month_breaks_the_line_and_an_isolated_month_is_a_circle():
+    periods = months_from(8)
+    levels = {periods[i]: 100.0 + i for i in (0, 1, 3, 5, 6)}
+    series = view.MonthlySeries(
+        "sp500", "l", "b", "c", None, tuple(view.MonthlyPoint(p, p + "-28", v) for p, v in levels.items())
+    )
+    (record,) = chart.context_layers(periods, [series])
+    runs = polylines(record.layer)
+    assert [[x for x, _y in run] for run in runs] == [
+        [formula_x(0, 8), formula_x(1, 8)],
+        [formula_x(5, 8), formula_x(6, 8)],
+    ]
+    circles = re.findall(r'<circle class="ctx-point" cx="([0-9.]+)" cy="([0-9.]+)" r="2"', record.layer)
+    assert [cx for cx, _cy in circles] == [formula_x(3, 8)]
+    assert record.points == 5 and (record.first, record.last) == ("2014-01", "2014-07")
+
+
+def test_a_flat_series_sits_mid_scale_with_one_tick_and_one_label():
+    periods = months_from(6)
+    flat = ramp(periods, base=250.0, step=0.0)
+    (record,) = chart.context_layers(periods, [flat])
+    (line,) = polylines(record.layer)
+    assert {y for _x, y in line} == {"120.00"}
+    assert record.layer.count('class="ctx-tick"') == 1 and record.layer.count('class="ctx-label"') == 1
+    assert labels(record.layer) == [("718.00", "123.00", "100")]
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [(0.5, "0.50"), (9.5, "9.5"), (95.4, "95"), (412.6, "413"), (1234.0, "1.2k"), (15000.0, "15k")],
+)
+def test_tick_text_rounds_by_magnitude(value, text):
+    assert chart.tick_text(value) == text
+
+
+@pytest.mark.parametrize("value", [0.5, 9.5, 95.4, 412.6, 1234.0, 15000.0, 2500000.0, 999999.0, 1e30, 3e-9])
+def test_tick_text_is_ascii_and_at_most_five_characters(value):
+    text = chart.tick_text(value)
+    assert text.isascii() and 0 < len(text) <= 5
+    assert chart.tick_text(2500000.0)[1:].startswith("e+")
+
+
+def test_the_axis_sits_in_the_right_margin():
+    periods = months_from(6)
+    (record,) = chart.context_layers(periods, [ramp(periods)])
+    right = svg.WIDTH - svg.RIGHT
+    assert f'<line class="ctx-axis" x1="{right}.00" y1="36.00" x2="{right}.00" y2="204.00"' in record.layer
+    ticks = re.findall(r'<line class="ctx-tick" x1="([0-9.]+)" y1="([0-9.]+)" x2="([0-9.]+)" y2="([0-9.]+)"', record.layer)
+    assert [(a, b, c, d) for a, b, c, d in ticks] == [("696.00", "36.00", "700.00", "36.00"), ("696.00", "204.00", "700.00", "204.00")]
+    assert [x for x, _y, _t in labels(record.layer)] == ["718.00", "718.00"]
+
+
+# -- validation and hostile data ---------------------------------------------------------------------------
+
+
+def objects(periods, values, **extra):
+    points = [NS(ref_period=p, value=v) for p, v in zip(periods, values, strict=False)]
+    return NS(key=extra.pop("key", "sp500"), points=points, **extra)
+
+
+def test_invalid_levels_are_skipped_and_a_repeated_period_keeps_its_first_value():
+    periods = months_from(12)
+    values = [100.0, float("nan"), float("inf"), float("-inf"), 0, -1.0, True, "5", None, 1e308, 10**400, 150.0]
+    series = objects(periods, values)
+    series.points.append(NS(ref_period=periods[0], value=999.0))  # repeated period: the first value stays
+    series.points.append(NS(ref_period=periods[11], value=1.0))
+    (record,) = chart.context_layers(periods, [series])
+    assert record.points == 2 and (record.first, record.last) == ("2014-01", "2014-12")
+    ys = re.findall(r'<circle class="ctx-point" cx="[0-9.]+" cy="([0-9.]+)"', record.layer)
+    assert ys == ["204.00", "36.00"]
+    assert [t for _x, _y, t in labels(record.layer)] == [chart.tick_text(150.0), "100"]
+
+
+def test_invalid_periods_are_skipped():
+    periods = months_from(6)
+    bad = ["2024-13", "2024-00", " 2014-01", "2014-01 ", "２０１４-０２", "<b>2014-03</b>", "2014-1", None, 7, "2014-01\n"]
+    good = [NS(ref_period=periods[0], value=10.0), NS(ref_period=periods[1], value=11.0)]
+    series = NS(key="sp500", points=[NS(ref_period=p, value=5.0) for p in bad] + good)
+    (record,) = chart.context_layers(periods, [series])
+    assert record.points == 2
+
+
+def test_hostile_keys_labels_and_citations_never_reach_the_page():
+    hostile = '"><script>alert(1)</script>&amp;'
+    ok = ramp(months_from(120, 2016, 12), key="sp500")
+    named = NS(key="sp500", label=hostile, basis=hostile, citation=hostile, history_note=hostile, points=ok.points)
+    stranger = NS(key=hostile, label=hostile, points=ok.points)
+    text = page([named, stranger])
+    assert hostile not in text and "<script>alert" not in text and "alert(1)" not in text
+    assert text.count("<script") == 1 and text.count("</script>") == 1
+    assert set(layers_of(wrapper_bodies(text)["max"])) == {"sp500"}
+    assert [m for m in re.findall(r'data-ctx="([^"]*)"', text)] == ["none", "sp500"]
+    assert sha(page([stranger])) == PAGE_HASHES[130]
+
+
+def test_hostile_gli_periods_and_display_strings_never_appear_inside_a_layer():
+    hostile = '<img src=x onerror=alert(1)>"&'
+    periods = months_from(6)
+    shown = [hostile, *periods[1:]]
+    (record,) = chart.context_layers(shown, [ramp(periods)])
+    assert hostile not in record.layer and hostile not in record.legend
+    assert "<img" not in record.layer and "<img" not in record.legend
+    assert "The chart starts earlier than the line" in record.legend  # the first GLI month is not a month
+    assert record.first == "2014-02"
+
+
+def test_a_layer_and_a_legend_hold_only_fixed_text_and_numbers():
+    periods = months_from(6)
+    (record,) = chart.context_layers(periods, [ramp(periods)])
+    words = chart.CONTEXT_TEXT["sp500"]
+    assert words.name in record.legend.replace("&amp;", "&")
+    assert re.fullmatch(r"[A-Za-z0-9 .,:;&#\[\]<>/=\"'-]*", record.legend)
+    assert not re.search(r"https?:", record.legend + record.layer.replace(SVG_NAMESPACE, ""))
+
+
+# -- layering and the page rules -----------------------------------------------------------------------------
+
+
+def chart_points(count: int):
+    return [
+        svg.ChartPoint(ref_period=p.ref_period, score=p.score, origin=p.origin, kind=p.kind, print_id=p.print_id)
+        for p in fake_history(count).points
+    ]
+
+
+def test_the_chart_and_the_marker_layer_are_the_old_bytes_and_come_before_every_layer():
+    bodies = wrapper_bodies(page([sp_like(), nq_like()]))
+    points = chart_points(130)
+    for key, count in SPAN_MONTHS.items():
+        body = bodies[key]
+        shown = points[-count:] if count else points
+        expected = svg.render_svg(shown, edges=EDGES, names=NAMES, standing_line="S").rstrip("\n")
+        assert first_svg(body) == expected
+        periods = [p.ref_period for p in shown]
+        assert marker_svg(body) == chart.overlay_svg(periods)
+        assert body.index('<svg class="marks"') < body.index('<div class="ctx"')
+        assert list(layers_of(body)) == ["sp500", "nasdaqcom"]
+        for layer in layers_of(body).values():
+            assert '<svg class="ctx-layer"' in layer and 'pointer-events="none"' in layer and 'aria-hidden="true"' in layer
+            assert f'viewBox="0 0 {svg.WIDTH} {svg.HEIGHT}" width="{svg.WIDTH}" height="{svg.HEIGHT}"' in layer
+        assert 'pointer-events="none"' in marker_svg(body)
+    old = svg.render_svg(points, edges=EDGES, names=NAMES, standing_line="S").rstrip("\n")
+    assert first_svg(bodies["max"]) == old
+
+
+def assert_nothing_external(text: str) -> None:
+    assert "http://" not in text.replace(SVG_NAMESPACE, "")
+    assert "https://" not in text
+    assert "//" not in text.replace(SVG_NAMESPACE, "")
+    assert "<script src" not in text and "src=" not in text and "<link" not in text and "@import" not in text
+    assert not re.search(r"\son[a-z]+\s*=", text)
+    assert "style=" not in text
+    for word in FORBIDDEN:
+        assert word.lower() not in text.lower()
+
+
+def test_a_page_with_both_series_keeps_the_page_rules():
+    text = page([sp_like(), nq_like()])
+    assert_nothing_external(text)
+    assert text.count("<script") == 1 and text.count("</script>") == 1
+    assert text.count("<style") == 1 and text.count("</style>") == 1
+    assert chart.page_csp("abc") == PAGE_CSP_PINNED
+    assert re.findall(r'data-ctx="([^"]*)"', text) == ["none", "sp500", "nasdaqcom"]
+
+
+def test_the_style_grows_only_when_a_series_is_offered():
+    style = re.search(r"<style nonce=\"n\">\n(.*?)</style>", page([sp_like()]), re.DOTALL).group(1)
+    assert style == chart.STYLE + chart.CONTEXT_STYLE
+    plain = re.search(r"<style nonce=\"n\">\n(.*?)</style>", page([]), re.DOTALL).group(1)
+    assert plain == chart.STYLE
+    assert "display" not in chart.CONTEXT_STYLE and "display:none" not in chart.CONTEXT_STYLE
+    assert chart.CONTEXT_STYLE.count("\n") == 6
+
+
+def test_the_script_variant_is_used_exactly_when_a_series_is_offered():
+    assert chart._script("n", context=True) in page([sp_like()])
+    assert chart._script("n") in page([])
+    assert chart._script("n", context=True) != chart._script("n")
+    assert chart._script("n") == chart._script("n", context=False)
+    assert sha(chart._script("n")) == PLAIN_SCRIPT_HASH
+
+
+def script_body(text: str) -> str:
+    return re.search(r'<script nonce="[^"]*">\n(.*?)</script>', text, re.DOTALL).group(1)
+
+
+def test_the_context_script_keeps_the_old_tokens_and_adds_the_new_ones():
+    script = script_body(chart._script("n", context=True))
+    for needed in (
+        "location.hash",
+        "#span=",
+        "&ctx=",
+        "span=",
+        "hashchange",
+        "'click'",
+        "'mousemove'",
+        "pts.slice(-",
+        "textContent",
+        "location.reload()",
+        str(chart.RELOAD_MS),
+        str(svg.LEFT),
+        str(svg.WIDTH - svg.RIGHT),
+        str(svg.WIDTH),
+        "div.span",
+        "data-months",
+        "#overlays button",
+        "[data-series]",
+        "data-ctx",
+        "disabled",
+        "ctx-note",
+    ):
+        assert needed in script, needed
+    assert "document.querySelector('svg')" not in script and "w.querySelector('svg')" in script
+    for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
+        assert forbidden not in script
+    assert "//" not in script
+    assert not re.search(r"\bon[a-z]+\s*=", script)
+    assert not re.search(r"\.on[a-z]+\b", script)
+
+
+# -- the script under node ---------------------------------------------------------------------------------------
+
+NODE = shutil.which("node")
+
+
+def run_node(tmp_path: Path, args: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(args, capture_output=True, text=True, timeout=30)
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+@pytest.mark.parametrize("context", [False, True])
+def test_node_accepts_both_script_variants(tmp_path, context):
+    path = tmp_path / "page.js"
+    path.write_text(script_body(chart._script("n", context=context)), encoding="utf-8")
+    done = run_node(tmp_path, [NODE, "--check", str(path)])
+    assert done.returncode == 0, done.stderr
+
+
+HARNESS = r"""
+const fs = require('fs');
+const source = fs.readFileSync(process.argv[2], 'utf8');
+
+function el(attrs, extra) {
+  return Object.assign({
+    attrs: Object.assign({}, attrs), hidden: false, disabled: false, listeners: {}, kids: [], text: '',
+    getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null; },
+    setAttribute(name, value) { this.attrs[name] = String(value); },
+    addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
+    appendChild() {},
+    querySelectorAll(sel) { return sel === 'div.ctx' ? this.kids.filter(function (k) { return k.tag === 'div'; }) : []; },
+    querySelector(sel) { return sel === 'svg' ? this.kids.filter(function (k) { return k.tag === 'svg'; })[0] || null : null; },
+    getBoundingClientRect() { return { left: 0, width: 720 }; },
+  }, extra || {});
+}
+
+const WRAPS = { max: ['sp500', 'nasdaqcom'], '5y': ['sp500', 'nasdaqcom'], '1y': ['nasdaqcom'] };
+
+function build() {
+  const dom = { wraps: [], spanButtons: [], ctxButtons: [], series: [] };
+  for (const key of Object.keys(WRAPS)) {
+    const wrap = el({ 'data-span': key, 'data-months': key === 'max' ? '0' : key === '5y' ? '60' : '12' });
+    wrap.key = key;
+    wrap.kids.push(el({}, { tag: 'svg' }));
+    for (const s of WRAPS[key]) {
+      const layer = el({ 'data-series': s }, { tag: 'div', hidden: true, wrapper: wrap, kind: 'layer' });
+      const legend = el({ 'data-series': s }, { tag: 'p', hidden: true, wrapper: wrap, kind: 'legend' });
+      wrap.kids.push(layer, legend);
+      dom.series.push(layer, legend);
+    }
+    wrap.hidden = key !== 'max';
+    dom.wraps.push(wrap);
+    dom.spanButtons.push(el({ 'data-span': key, 'aria-pressed': key === 'max' ? 'true' : 'false' }, { key }));
+  }
+  for (const key of ['none', 'sp500', 'nasdaqcom']) {
+    dom.ctxButtons.push(el({ 'data-ctx': key, 'aria-pressed': key === 'none' ? 'true' : 'false' }, { key }));
+  }
+  dom.note = el({}, { hidden: true });
+  dom.readout = el({});
+  dom.hover = el({});
+  return dom;
+}
+
+function snapshot(dom) {
+  const visible = dom.series.filter(function (e) { return !e.hidden && !e.wrapper.hidden; })
+    .map(function (e) { return e.kind + ':' + e.wrapper.key + ':' + e.attrs['data-series']; });
+  return {
+    wraps: dom.wraps.filter(function (w) { return !w.hidden; }).map(function (w) { return w.key; }),
+    pressedSpan: dom.spanButtons.filter(function (b) { return b.attrs['aria-pressed'] === 'true'; }).map(function (b) { return b.key; }),
+    visible: visible,
+    pressedCtx: dom.ctxButtons.filter(function (b) { return b.attrs['aria-pressed'] === 'true'; }).map(function (b) { return b.key; }),
+    disabled: dom.ctxButtons.filter(function (b) { return b.disabled; }).map(function (b) { return b.key; }),
+    noteHidden: dom.note.hidden,
+  };
+}
+
+function start(hash) {
+  const dom = build();
+  const windowListeners = {};
+  const loc = {
+    value: '',
+    get hash() { return this.value; },
+    set hash(v) { this.value = String(v).charAt(0) === '#' ? String(v) : '#' + String(v); },
+    reload() {},
+  };
+  loc.value = hash;
+  const document = {
+    getElementById(id) { return { readout: dom.readout, hover: dom.hover, 'ctx-note': dom.note }[id] || null; },
+    querySelectorAll(sel) {
+      if (sel === 'div.span') { return dom.wraps; }
+      if (sel === '#spans button') { return dom.spanButtons; }
+      if (sel === '#overlays button') { return dom.ctxButtons; }
+      if (sel === '[data-series]') { return dom.series; }
+      return [];
+    },
+    querySelector() { return null; },
+    createElement() { return el({}); },
+  };
+  const win = {
+    addEventListener(type, fn) { (windowListeners[type] = windowListeners[type] || []).push(fn); },
+    setTimeout() { return 1; },
+  };
+  const fetchStub = function () { return new Promise(function () {}); };
+  new Function('document', 'window', 'location', 'fetch', source)(document, win, loc, fetchStub);
+  return {
+    dom, loc,
+    click(button) { (button.listeners.click || []).forEach(function (fn) { fn(); }); },
+    hashchange() { (windowListeners.hashchange || []).forEach(function (fn) { fn(); }); },
+  };
+}
+
+const out = {};
+for (const hash of ['', '#span=5y&ctx=sp500', '#span=1y&ctx=sp500', '#span=bogus', '#span=5y&ctx=<img src=x>',
+                    '#ctx=sp500', '#span=5y&ctx=sp500&x=1', '#span=5y', '#span=1y&ctx=nasdaqcom', '#span=5y&ctx=none']) {
+  out['hash ' + hash] = snapshot(start(hash).dom);
+}
+let run = start('#span=5y');
+run.click(run.dom.ctxButtons[1]);
+out['click sp500 at 5y'] = run.loc.hash;
+run = start('#span=5y&ctx=nasdaqcom');
+run.click(run.dom.spanButtons[2]);
+out['span click keeps ctx'] = run.loc.hash;
+run = start('#span=5y&ctx=sp500');
+run.click(run.dom.ctxButtons[0]);
+out['click none'] = run.loc.hash;
+run = start('');
+run.click(run.dom.spanButtons[1]);
+out['span click from default'] = run.loc.hash;
+run = start('');
+run.loc.hash = 'span=1y&ctx=nasdaqcom';
+run.hashchange();
+out['after hashchange'] = snapshot(run.dom);
+console.log(JSON.stringify(out));
+"""
+
+
+@pytest.fixture(scope="module")
+def node_state(tmp_path_factory):
+    if NODE is None:
+        pytest.skip("node is not installed")
+    folder = tmp_path_factory.mktemp("node-run")
+    script, harness = folder / "page.js", folder / "harness.js"
+    script.write_text(script_body(chart._script("n", context=True)), encoding="utf-8")
+    harness.write_text(HARNESS, encoding="utf-8")
+    done = subprocess.run([NODE, str(harness), str(script)], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def default_snapshot(**kwargs):
+    base = {
+        "wraps": ["max"],
+        "pressedSpan": ["max"],
+        "visible": [],
+        "pressedCtx": ["none"],
+        "disabled": [],
+        "noteHidden": True,
+    }
+    base.update(kwargs)
+    return base
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_the_empty_hash_shows_max_and_none_with_every_layer_hidden(node_state):
+    assert node_state["hash "] == default_snapshot()
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_a_span_and_a_series_in_the_hash_show_only_that_layer_and_legend(node_state):
+    assert node_state["hash #span=5y&ctx=sp500"] == default_snapshot(
+        wraps=["5y"], pressedSpan=["5y"], visible=["layer:5y:sp500", "legend:5y:sp500"], pressedCtx=["sp500"]
+    )
+    assert node_state["hash #span=1y&ctx=nasdaqcom"] == default_snapshot(
+        wraps=["1y"],
+        pressedSpan=["1y"],
+        visible=["layer:1y:nasdaqcom", "legend:1y:nasdaqcom"],
+        pressedCtx=["nasdaqcom"],
+        disabled=["sp500"],
+    )
+    assert node_state["hash #span=5y"] == default_snapshot(wraps=["5y"], pressedSpan=["5y"])
+    assert node_state["hash #span=5y&ctx=none"] == node_state["hash #span=5y"]
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_a_series_without_a_layer_in_the_span_is_disabled_and_the_note_is_shown(node_state):
+    assert node_state["hash #span=1y&ctx=sp500"] == default_snapshot(
+        wraps=["1y"], pressedSpan=["1y"], disabled=["sp500"], noteHidden=False
+    )
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+@pytest.mark.parametrize(
+    "hash_text", ["#span=bogus", "#span=5y&ctx=<img src=x>", "#ctx=sp500", "#span=5y&ctx=sp500&x=1"]
+)
+def test_an_unknown_or_hostile_hash_falls_back_to_max_and_none(node_state, hash_text):
+    assert node_state["hash " + hash_text] == default_snapshot()
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_clicks_write_the_whole_state_and_hashchange_applies_it(node_state):
+    assert node_state["click sp500 at 5y"] == "#span=5y&ctx=sp500"
+    assert node_state["span click keeps ctx"] == "#span=1y&ctx=nasdaqcom"
+    assert node_state["click none"] == "#span=5y"
+    assert node_state["span click from default"] == "#span=5y"
+    assert node_state["after hashchange"] == default_snapshot(
+        wraps=["1y"],
+        pressedSpan=["1y"],
+        visible=["layer:1y:nasdaqcom", "legend:1y:nasdaqcom"],
+        pressedCtx=["nasdaqcom"],
+        disabled=["sp500"],
+    )
+
+
+# -- parity with the registry and the view ------------------------------------------------------------------------
+
+
+def test_the_fixed_strings_equal_the_registry():
+    from gli.context import fred_context
+
+    assert list(chart.CONTEXT_TEXT) == list(fred_context.SERIES)
+    for key, series in fred_context.SERIES.items():
+        words = chart.CONTEXT_TEXT[key]
+        assert words.name == series.label
+        assert words.source == series.citation.split("; https://")[0]
+        assert "https://" not in words.source and "//" not in words.source
+        assert words.basis == "month-end close" and series.basis.startswith("month-end close")
+    assert "ten years" in chart.CONTEXT_TEXT["sp500"].limit
+    assert "10 years" in (fred_context.SERIES["sp500"].history_note or "")
+
+
+def test_the_page_rebase_equals_the_view_rebase():
+    periods = months_from(30)
+    series = ramp(periods, base=37.0, step=2.5)
+    (record,) = chart.context_layers(periods, [series])
+    values = [v for _p, v in view.rebase(series.points, periods[0])]
+    assert [t for _x, _y, t in labels(record.layer)] == [chart.tick_text(max(values)), chart.tick_text(min(values))]
+    assert record.points == len(values)

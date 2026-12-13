@@ -115,7 +115,7 @@ CONTEXT_MIN_POINTS = 2
 CONTEXT_MAX_RAW = 1e12  # a raw level above this is not a plausible index level
 CONTEXT_MAX_REBASED = 1e30  # a rebased value above this is dropped, so a tick label never exceeds five characters
 CONTEXT_NOTE = "Not shown for this span: fewer than two months of data."
-CONTEXT_PRIMARY_SENTENCE = " Context only: not a forecast and not part of the index."
+CONTEXT_CLOSING_SENTENCE = " Context only: not a forecast and not part of the index."
 
 CONTEXT_STYLE = """\
 #overlays{margin:.25rem 0 .5rem}
@@ -384,7 +384,11 @@ def context_layers(periods: Sequence[str], context: Sequence[Any] | None) -> lis
         out.append("</svg>")
         first, last = drawn[0][1], drawn[-1][1]
         sentence = f"{words.name}: {words.basis}, rebased to 100 at {first}, on its own right-hand scale."
-        sentence += CONTEXT_PRIMARY_SENTENCE + f" Source: {words.source}."
+        if periods and first != periods[0]:
+            sentence += f" The chart starts earlier than the line: {words.limit}."
+        if periods and last != periods[-1]:
+            sentence += f" The line ends at {last}: no later month of this series is stored."
+        sentence += CONTEXT_CLOSING_SENTENCE + f" Source: {words.source}."
         layer = f'<div class="ctx" data-series="{key}" hidden>\n' + "\n".join(out) + "\n</div>"
         legend = (
             f'<p class="ctx-legend" data-series="{key}" hidden><span class="ctx-swatch">&#9632;</span> '
@@ -394,38 +398,114 @@ def context_layers(periods: Sequence[str], context: Sequence[Any] | None) -> lis
     return records
 
 
-def _script(nonce: str) -> str:
-    """Span toggle (kept in ``location.hash``), hover read-out and reload: same-origin fetch, ``textContent`` only."""
+_SCRIPT_HEAD = (
+    "(function () {\n"
+    "  var list = document.getElementById('readout');\n"
+    "  var hover = document.getElementById('hover');\n"
+    "  var wraps = Array.prototype.slice.call(document.querySelectorAll('div.span'));\n"
+    "  var buttons = Array.prototype.slice.call(document.querySelectorAll('#spans button'));\n"
+    "  function line(p) {\n"
+    "    return p.ref_period + '  ' + p.display + '  ' + p.band + (p.backtest ? '  back-test' : '  live');\n"
+    "  }\n"
+)
+
+_SCRIPT_SPAN_ONLY = (
+    "  function show(key) {\n"
+    "    wraps.forEach(function (w) { w.hidden = w.getAttribute('data-span') !== key; });\n"
+    "    buttons.forEach(function (b) {\n"
+    "      b.setAttribute('aria-pressed', b.getAttribute('data-span') === key ? 'true' : 'false');\n"
+    "    });\n"
+    "  }\n"
+    "  function pick() {\n"
+    "    var h = location.hash;\n"
+    "    var found = 'max';\n"
+    "    if (h.indexOf('#span=') !== 0) { return found; }\n"
+    "    var key = h.slice('#span='.length);\n"
+    "    wraps.forEach(function (w) { if (w.getAttribute('data-span') === key) { found = key; } });\n"
+    "    return found;\n"
+    "  }\n"
+    "  buttons.forEach(function (b) {\n"
+    "    b.addEventListener('click', function () { location.hash = 'span=' + b.getAttribute('data-span'); });\n"
+    "  });\n"
+    "  window.addEventListener('hashchange', function () { show(pick()); });\n"
+    "  show(pick());\n"
+)
+
+# The state is the pair (span, series) in location.hash: #span=<key> or #span=<key>&ctx=<series>. Any part that
+# is not on the page's own whitelist (the span keys of the wrappers, the data-ctx values of the switcher)
+# sends the whole state back to Max and None.
+_SCRIPT_SPAN_AND_CTX = (
+    "  var picks = Array.prototype.slice.call(document.querySelectorAll('#overlays button'));\n"
+    "  var note = document.getElementById('ctx-note');\n"
+    "  function has(items, name, value) {\n"
+    "    return items.some(function (i) { return i.getAttribute(name) === value; });\n"
+    "  }\n"
+    "  function parse() {\n"
+    "    var state = { span: 'max', ctx: 'none' };\n"
+    "    var h = location.hash;\n"
+    "    if (h.indexOf('#span=') !== 0) { return state; }\n"
+    "    var parts = h.slice('#span='.length).split('&');\n"
+    "    if (parts.length > 2 || !has(wraps, 'data-span', parts[0])) { return state; }\n"
+    "    if (parts.length === 2) {\n"
+    "      if (parts[1].indexOf('ctx=') !== 0) { return state; }\n"
+    "      var series = parts[1].slice('ctx='.length);\n"
+    "      if (series !== 'none' && !has(picks, 'data-ctx', series)) { return state; }\n"
+    "      return { span: parts[0], ctx: series };\n"
+    "    }\n"
+    "    return { span: parts[0], ctx: 'none' };\n"
+    "  }\n"
+    "  function write(span, series) {\n"
+    "    location.hash = 'span=' + span + (series === 'none' ? '' : '&ctx=' + series);\n"
+    "  }\n"
+    "  function apply(state) {\n"
+    "    var current = null;\n"
+    "    wraps.forEach(function (w) {\n"
+    "      var chosen = w.getAttribute('data-span') === state.span;\n"
+    "      w.hidden = !chosen;\n"
+    "      if (chosen) { current = w; }\n"
+    "    });\n"
+    "    buttons.forEach(function (b) {\n"
+    "      b.setAttribute('aria-pressed', b.getAttribute('data-span') === state.span ? 'true' : 'false');\n"
+    "    });\n"
+    "    var here = [];\n"
+    "    if (current) {\n"
+    "      Array.prototype.slice.call(current.querySelectorAll('div.ctx')).forEach(function (d) {\n"
+    "        here.push(d.getAttribute('data-series'));\n"
+    "      });\n"
+    "    }\n"
+    "    var effective = here.indexOf(state.ctx) >= 0 ? state.ctx : 'none';\n"
+    "    Array.prototype.slice.call(document.querySelectorAll('[data-series]')).forEach(function (e) {\n"
+    "      e.hidden = e.getAttribute('data-series') !== effective;\n"
+    "    });\n"
+    "    picks.forEach(function (b) {\n"
+    "      var key = b.getAttribute('data-ctx');\n"
+    "      b.disabled = key !== 'none' && here.indexOf(key) < 0;\n"
+    "      b.setAttribute('aria-pressed', key === effective ? 'true' : 'false');\n"
+    "    });\n"
+    "    note.hidden = !(state.ctx !== 'none' && effective === 'none');\n"
+    "  }\n"
+    "  buttons.forEach(function (b) {\n"
+    "    b.addEventListener('click', function () { write(b.getAttribute('data-span'), parse().ctx); });\n"
+    "  });\n"
+    "  picks.forEach(function (b) {\n"
+    "    b.addEventListener('click', function () { write(parse().span, b.getAttribute('data-ctx')); });\n"
+    "  });\n"
+    "  window.addEventListener('hashchange', function () { apply(parse()); });\n"
+    "  apply(parse());\n"
+)
+
+
+def _script(nonce: str, context: bool = False) -> str:
+    """Span toggle (kept in ``location.hash``), hover read-out and reload: same-origin fetch, ``textContent`` only.
+
+    With ``context`` the state is the pair span and overlay series (``#span=5y&ctx=sp500``) and the overlay
+    buttons are wired; without it the text is the span-only script.
+    """
     left, right, width = svg.LEFT, svg.WIDTH - svg.RIGHT, svg.WIDTH
     body = (
-        "(function () {\n"
-        "  var list = document.getElementById('readout');\n"
-        "  var hover = document.getElementById('hover');\n"
-        "  var wraps = Array.prototype.slice.call(document.querySelectorAll('div.span'));\n"
-        "  var buttons = Array.prototype.slice.call(document.querySelectorAll('#spans button'));\n"
-        "  function line(p) {\n"
-        "    return p.ref_period + '  ' + p.display + '  ' + p.band + (p.backtest ? '  back-test' : '  live');\n"
-        "  }\n"
-        "  function show(key) {\n"
-        "    wraps.forEach(function (w) { w.hidden = w.getAttribute('data-span') !== key; });\n"
-        "    buttons.forEach(function (b) {\n"
-        "      b.setAttribute('aria-pressed', b.getAttribute('data-span') === key ? 'true' : 'false');\n"
-        "    });\n"
-        "  }\n"
-        "  function pick() {\n"
-        "    var h = location.hash;\n"
-        "    var found = 'max';\n"
-        "    if (h.indexOf('#span=') !== 0) { return found; }\n"
-        "    var key = h.slice('#span='.length);\n"
-        "    wraps.forEach(function (w) { if (w.getAttribute('data-span') === key) { found = key; } });\n"
-        "    return found;\n"
-        "  }\n"
-        "  buttons.forEach(function (b) {\n"
-        "    b.addEventListener('click', function () { location.hash = 'span=' + b.getAttribute('data-span'); });\n"
-        "  });\n"
-        "  window.addEventListener('hashchange', function () { show(pick()); });\n"
-        "  show(pick());\n"
-        f"  window.setTimeout(function () {{ location.reload(); }}, {RELOAD_MS});\n"
+        _SCRIPT_HEAD
+        + (_SCRIPT_SPAN_AND_CTX if context else _SCRIPT_SPAN_ONLY)
+        + f"  window.setTimeout(function () {{ location.reload(); }}, {RELOAD_MS});\n"
         "  fetch('/v1/history').then(function (r) { return r.json(); }).then(function (d) {\n"
         "    var pts = d.points || [];\n"
         "    pts.forEach(function (p) {\n"
@@ -603,7 +683,7 @@ def page_html(
         "<h2>Freshness</h2>",
         _freshness_section(status),
         f'<p class="standing">{_e(standing_line)}</p>',
-        _script(nonce),
+        _script(nonce, context=bool(offered)),
         "</body>",
         "</html>",
     ]
