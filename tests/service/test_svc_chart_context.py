@@ -47,13 +47,13 @@ EDGES = (16.0, 31.0, 69.0, 84.0)
 NAMES = ("A", "B", "C", "D", "E")
 
 # sha256 of page_html(...) at HEAD 1afc155, per history length, and for no history (see the plan). The 13 and 130
-# entries were re-pinned for the shift additions (windows, shift controls, style suffix, shift script); the HEAD
+# entries were re-pinned for the range controls (windows, scroll-bar groups, style suffix, shift script); the HEAD
 # values live in test_svc_chart_shift.py as the proof that nothing else moved.
 PAGE_HASHES = {
     1: "106262168626eda39e4d01dc5846139e947227b57da13e84f22e42eca987662e",
     4: "5b0ae71eb17ded0fb3730d5616b4320eb177ad1386bf26684f4b5a1bb020b046",
-    13: "aef4642e4a2d09f06e20b1f6ce9e1d4c91ed9823d5da8551ff020210690b4100",
-    130: "5c6e46d13649f48d8262c9102f0e65ecf739bb72692a4d0999acdd302ace386c",
+    13: "147b3ad61db68c99e367cf4878aa2604a9f0752cc0eca96af0ee8a6b4f1efa38",
+    130: "833fb236533e2995a45b6e099934e87afc7776372a8f58347adc8e941c14c862",
     0: "392938b186d333b1bd6fb186611a36f6c0db5cc17350f1f7d475649a08690873",
 }
 STYLE_HASH = "6c041664efff8c6c0abe5c82c9d31fee6a8d246b5b506b3769a2e8d5f129067a"
