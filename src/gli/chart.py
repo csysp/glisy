@@ -417,12 +417,13 @@ def context_layers(periods: Sequence[str], context: Sequence[Any] | None) -> lis
 
 
 class ShiftWindow(NamedTuple):
-    """One hidden one-year window: its first and last month, its chart text and its marker overlay."""
+    """One hidden one-year window: its first and last month, its chart text, marker overlay and context layers."""
 
     first: str
     last: str
     chart: str
     overlay: str
+    layers: list[ContextLayer]
 
 
 class ShiftWindows(NamedTuple):
@@ -448,13 +449,19 @@ def _consecutive(periods: Sequence[str]) -> bool:
 
 
 def shift_windows(
-    points: Sequence[svg.ChartPoint], edges: Sequence[float], names: Sequence[str], standing_line: str
+    points: Sequence[svg.ChartPoint],
+    edges: Sequence[float],
+    names: Sequence[str],
+    standing_line: str,
+    context: Sequence[Any] | None = None,
 ) -> ShiftWindows | None:
     """One window per earlier start month of ``points``, or ``None`` when no shift can be offered.
 
     A window is ``SHIFT_MONTHS`` consecutive valid months drawn by the same ``svg.render_svg`` call as every
-    span chart. The shift is offered only when there are more points than a window, the latest window is valid
-    and at least one earlier window is valid; an invalid window, or one that cannot be rendered, is left out.
+    span chart; its marker overlay and context layers come from ``overlay_svg`` and ``context_layers`` over the
+    window's own months, so a layer is rebased to 100 at the window's first month that has a value. The shift is
+    offered only when there are more points than a window, the latest window is valid and at least one earlier
+    window is valid; an invalid window, or one that cannot be rendered, is left out.
     """
     count = len(points)
     periods = [p.ref_period for p in points]
@@ -471,7 +478,7 @@ def shift_windows(
             )
         except ValueError:
             continue
-        windows.append(ShiftWindow(shown[0], shown[-1], drawn.rstrip("\n"), overlay_svg(shown)))
+        windows.append(ShiftWindow(shown[0], shown[-1], drawn.rstrip("\n"), overlay_svg(shown), context_layers(shown, context)))
     if not windows:
         return None
     return ShiftWindows(windows, periods[-SHIFT_MONTHS], periods[-1])
@@ -791,6 +798,9 @@ def _windows_container(shift: ShiftWindows) -> list[str]:
         lines.append(window.chart)
         if window.overlay:
             lines.append(window.overlay)
+        for record in window.layers:
+            lines.append(record.layer)
+            lines.append(record.legend)
         lines.append("</div>")
     lines.append("</div>")
     return lines
@@ -842,7 +852,7 @@ def _chart_section(
         pressed = "true" if key == "max" else "false"
         lines.append(f'<button type="button" data-span="{_e(key)}" aria-pressed="{pressed}">{_e(label)}</button>')
     lines.append("</div>")
-    shift = shift_windows(points, edges, names, standing_line) if any(o[0] == SHIFT_KEY for o in offered) else None
+    shift = shift_windows(points, edges, names, standing_line, context) if any(o[0] == SHIFT_KEY for o in offered) else None
     if shift is not None:
         lines.extend(_shift_controls(shift))
     if available:

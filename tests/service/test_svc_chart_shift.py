@@ -19,6 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
+from svc_context import seed_ecb
 from svc_stores import METHODOLOGY, context
 from svc_support import FakeClock
 from svc_surfaces import rest_client
@@ -27,6 +28,7 @@ from svc_worlds import combined_world, world_copy
 from gli import chart, disclaimer, svg
 from gli.api import build_app
 from gli.config import load_settings
+from gli.context import view
 from gli.operations import OPERATIONS, Operation, Ops
 
 HOSTS = ("127.0.0.1:*",)
@@ -67,6 +69,9 @@ HEAD_WRAPPER_HASHES = {
         "1y": "0ed81c2119617fe5ba48ac74dc4a93ef2c4e4f38b8525af7f1a240954a61b43a",
     },
 }
+# Observed after the last edit of the shift script (not planner values); the plain and context variants are unchanged.
+SHIFT_STYLE_HASH = "8270671317d3eb6b4d966397635fe5290d0f1b266afd54372b93b3d732b9929e"
+SHIFT_SCRIPT_HASH = "9646fe71bf08d39e56e16d33f38b707a6c6c48fece3f05a5695eaa59a0952f36"
 STYLE_HASH = "6c041664efff8c6c0abe5c82c9d31fee6a8d246b5b506b3769a2e8d5f129067a"
 CONTEXT_STYLE_HASH = "4daf71db91ba1dcbeb132c7ff73f9adf0dfda7cd198a7676695eab5b605d5e82"
 PLAIN_SCRIPT_HASH = "b15c70994d7fb8a7139475e94afba37cd8a7d294fccbd4ea2bad5874a1cc5f54"
@@ -295,8 +300,6 @@ def strip_shift(text: str) -> str:
 
 
 def ramp(periods, *, base=100.0, step=1.0, key=None):
-    from gli.context import view
-
     key = key or list(chart.CONTEXT_TEXT)[0]
     points = tuple(view.MonthlyPoint(period, f"{period}-28", base + step * i) for i, period in enumerate(periods))
     return view.MonthlySeries(key, "label", "basis", "citation", None, points)
@@ -419,7 +422,7 @@ def test_the_max_chart_is_the_renderer_output_over_every_point(db, repo_root):
 
 
 @pytest.mark.parametrize("count", [13, 130])
-def test_removing_the_additions_recovers_the_head_page_without_context(count):
+def test_strip_removing_the_additions_recovers_the_head_page_without_context(count):
     text = render(count)
     assert text != strip_shift(text)
     assert sha(strip_shift(text)) == HEAD_PAGE_HASHES["plain"][count]
@@ -510,7 +513,7 @@ function el(attrs, extra) {
     getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null; },
     setAttribute(name, value) { this.attrs[name] = String(value); },
     addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
-    appendChild() {},
+    appendChild(k) { this.kids.push(k); },
     querySelectorAll(sel) { return sel === 'div.ctx' ? this.kids.filter(function (k) { return k.tag === 'div'; }) : []; },
     querySelector(sel) { return sel === 'svg' ? this.kids.filter(function (k) { return k.tag === 'svg'; })[0] || null : null; },
     getBoundingClientRect() { return { left: 0, width: 720 }; },
@@ -679,7 +682,48 @@ if (cfg.ctx) {
   out['later keeps the series'] = { hash: run.loc.hash, writes: run.loc.writes };
 }
 
-console.log(JSON.stringify(out));
+for (const hash of cfg.reloads || []) {
+  const a = start(hash);
+  const before = snapshot(a.dom);
+  const timer = a.timers[0];
+  timer.fn();
+  out['reload ' + hash] = {
+    delay: timer.ms, timers: a.timers.length, reloads: a.loc.reloads, hash: a.loc.hash,
+    same: JSON.stringify(snapshot(start(a.loc.hash).dom)) === JSON.stringify(before), snapshot: before,
+  };
+}
+
+if (cfg.walk) {
+  out.walk = { next: {}, prev: {} };
+  cfg.starts.forEach(function (s) {
+    const hash = '#span=1y&from=' + s;
+    let a = start(hash);
+    a.click(a.dom.next);
+    out.walk.next[s] = { hash: a.loc.hash, writes: a.loc.writes };
+    a = start(hash);
+    a.click(a.dom.prev);
+    out.walk.prev[s] = { hash: a.loc.hash, writes: a.loc.writes };
+  });
+}
+
+(async function () {
+  if (cfg.hover) {
+    const pts = cfg.hover.map(function (p) { return { ref_period: p, display: 'd', band: 'b', backtest: true }; });
+    const a = start('', pts);
+    await new Promise(function (resolve) { setTimeout(resolve, 0); });
+    out.hover = {};
+    a.dom.wraps.forEach(function (w) {
+      const chart = w.kids[0];
+      const moves = chart.listeners.mousemove || [];
+      out.hover[w.key] = moves.length === 0 ? null : [48, 696].map(function (x) {
+        moves[0]({ clientX: x });
+        return a.dom.hover.textContent;
+      });
+    });
+    out.hover.lines = a.dom.readout.kids.length;
+  }
+  console.log(JSON.stringify(out));
+})();
 """
 
 
@@ -710,23 +754,37 @@ def hostile_hashes() -> list[str]:
     ]
 
 
+def run_node(folder: Path, with_ctx: bool, **cfg_parts) -> dict:
+    """Run the generated shift script once under the stub DOM and return the scenario outputs."""
+    script, harness = folder / "page.js", folder / "harness.js"
+    script.write_text(script_body(chart._script("n", context=with_ctx, shift=True)), encoding="utf-8")
+    harness.write_text(HARNESS, encoding="utf-8")
+    cfg = {"starts": STARTS, "ctx": with_ctx, "ctxKeys": SERIES_KEYS, "series": {}, "hashes": []} | cfg_parts
+    done = subprocess.run([NODE, str(harness), str(script), json.dumps(cfg)], capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+HOVER_PERIODS = months_from(154)
+RELOAD_HASHES = ["#span=1y&from=2014-02", "#span=1y", "#span=1y&from=2013-12"]
+
+
 @pytest.fixture(scope="module", params=["noctx", "ctx"])
 def node_state(request, tmp_path_factory):
     if NODE is None:
         pytest.skip("node is not installed")
     with_ctx = request.param == "ctx"
-    folder = tmp_path_factory.mktemp("node-run")
-    script, harness = folder / "page.js", folder / "harness.js"
-    script.write_text(script_body(chart._script("n", context=with_ctx, shift=True)), encoding="utf-8")
-    harness.write_text(HARNESS, encoding="utf-8")
     wrappers = ["max", "5y", "1y", *["win-" + start for start in STARTS[:-1]]]
     series = {key: SERIES_KEYS for key in wrappers} if with_ctx else {}
-    cfg = {"starts": STARTS, "ctx": with_ctx, "ctxKeys": SERIES_KEYS, "series": series, "hashes": hostile_hashes()}
-    done = subprocess.run(
-        [NODE, str(harness), str(script), json.dumps(cfg)], capture_output=True, text=True, timeout=30
+    state = run_node(
+        tmp_path_factory.mktemp("node-run"),
+        with_ctx,
+        series=series,
+        hashes=hostile_hashes(),
+        reloads=RELOAD_HASHES,
+        hover=HOVER_PERIODS,
     )
-    assert done.returncode == 0, done.stderr
-    return with_ctx, json.loads(done.stdout)
+    return with_ctx, state
 
 
 def snap(with_ctx: bool, **kwargs):
@@ -849,3 +907,494 @@ def test_the_overlay_buttons_keep_the_start_and_the_series_survives_every_move(n
     assert state["span click keeps the series"] == {"hash": f"#span=5y&ctx={key}", "writes": 1}
     assert state["latest year keeps the series"] == {"hash": f"#span=1y&ctx={key}", "writes": 1}
     assert state["later keeps the series"] == {"hash": f"#span=1y&from=2014-03&ctx={key}", "writes": 1}
+
+
+# =============================================================================================================
+# The overlay in every window, all offsets, hash state with layers, reload, hover, hostile cases, budget, pins
+# =============================================================================================================
+
+LAYER = re.compile(r'<div class="ctx" data-series="([^"]+)" hidden>\n(<svg .*?</svg>)\n</div>', re.DOTALL)
+LEGEND = re.compile(r'<p class="ctx-legend" data-series="([^"]+)" hidden>(.*?)</p>', re.DOTALL)
+KEYS = list(chart.CONTEXT_TEXT)
+
+
+def layers_of(body: str) -> dict[str, str]:
+    return {key: layer for key, layer in LAYER.findall(body)}
+
+
+def legends_of(body: str) -> dict[str, str]:
+    return {key: text for key, text in LEGEND.findall(body)}
+
+
+def polylines(layer: str) -> list[list[tuple[str, str]]]:
+    return [
+        [tuple(pair.split(",")) for pair in points.split()]  # type: ignore[misc]
+        for points in re.findall(r'<polyline class="ctx-line" points="([^"]*)"', layer)
+    ]
+
+
+def formula_x(i: int, n: int) -> str:
+    left, right = float(svg.LEFT), float(svg.WIDTH - svg.RIGHT)
+    value = (left + right) / 2.0 if n == 1 else left + i * (right - left) / (n - 1)
+    return f"{value:.2f}"
+
+
+def expected_line(periods: list[str], series):
+    """``([(x, y)], first period, last period)`` of the rebased line, written out from the formulas of K174."""
+    levels = {p.ref_period: p.value for p in series.points}
+    inside = [(i, p) for i, p in enumerate(periods) if p in levels]
+    base = levels[inside[0][1]]
+    values = [levels[p] / base * 100.0 for _i, p in inside]
+    lo, hi = min(values), max(values)
+    pairs = [
+        (formula_x(i, len(periods)), f"{204 - (v - lo) / (hi - lo) * 168:.2f}")
+        for (i, _p), v in zip(inside, values, strict=True)
+    ]
+    return pairs, inside[0][1], inside[-1][1]
+
+
+def direct_points(history) -> list[svg.ChartPoint]:
+    return chart_points(history)
+
+
+def direct_body(points, periods, offset, context) -> str:
+    """The window body from direct calls of the three public functions over ``points[offset:offset + 12]``."""
+    shown = periods[offset : offset + 12]
+    parts = [svg.render_svg(points[offset : offset + 12], edges=EDGES, names=NAMES, standing_line="S").rstrip("\n")]
+    overlay = chart.overlay_svg(shown)
+    if overlay:
+        parts.append(overlay)
+    for record in chart.context_layers(shown, context):
+        parts += [record.layer, record.legend]
+    return "\n".join(parts)
+
+
+@pytest.fixture(scope="module")
+def page154() -> str:
+    return render(154, context=three_series())
+
+
+def test_every_window_of_a_154_month_history_equals_the_direct_calls(page154):
+    history = fake_history(154)
+    points = direct_points(history)
+    periods = [p.ref_period for p in points]
+    context_series = three_series()
+    windows = windows_of(page154)
+    assert len(windows) == 142
+    seen = {key: 0 for key in KEYS}
+    for offset, (month, start, body) in enumerate(windows):
+        assert (month, start) == (periods[offset], periods[offset])
+        assert body == direct_body(points, periods, offset, context_series), offset
+        for key in layers_of(body):
+            seen[key] += 1
+    assert seen[KEYS[1]] == seen[KEYS[2]] == 142 and 0 < seen[KEYS[0]] < 142
+
+
+def test_sample_windows_match_the_formulas_with_the_overlay_rebased_at_their_first_month_with_a_value(page154):
+    context_series = {s.key: s for s in three_series()}
+    periods = months_from(154)
+    windows = windows_of(page154)
+    for offset in (0, 70, 141):
+        shown = periods[offset : offset + 12]
+        body = windows[offset][2]
+        layers, legends = layers_of(body), legends_of(body)
+        assert list(layers) == list(legends)
+        for key, series in context_series.items():
+            levels = {p.ref_period for p in series.points}
+            inside = [p for p in shown if p in levels]
+            if len(inside) < 2:
+                assert key not in layers
+                continue
+            pairs, first, last = expected_line(shown, series)
+            (line,) = polylines(layers[key])
+            assert line == pairs
+            assert f"rebased to 100 at {first}," in legends[key]
+            assert first == inside[0] and last == inside[-1]
+    # the first window holds no month of the first series, and the rising ramps run from the bottom to the top
+    assert KEYS[0] not in layers_of(windows[0][2])
+    (line,) = polylines(layers_of(windows[0][2])[KEYS[1]])
+    assert line[0][1] == "204.00" and line[-1][1] == "36.00"
+    assert KEYS[0] in layers_of(windows[70][2])
+
+
+def test_a_series_that_starts_or_ends_inside_a_window_says_so_with_the_fixed_sentences():
+    key = KEYS[1]
+    series = ramp(months_from(60, 2016, 9), key=key)  # 2016-09 to 2021-08
+    periods = months_from(154)
+    text = render(154, context=[series, ramp(months_from(156, 2013, 12), key=KEYS[2])])
+    windows = windows_of(text)
+    start = periods.index("2016-06")  # the window 2016-06 to 2017-05 starts before the line
+    legend = legends_of(windows[start][2])[key]
+    assert "rebased to 100 at 2016-09, on its own right-hand scale." in legend
+    assert " The chart starts earlier than the line: no earlier month of this series is stored." in legend
+    (line,) = polylines(layers_of(windows[start][2])[key])
+    assert line[0][0] == formula_x(3, 12)
+    end = periods.index("2020-10")  # the window 2020-10 to 2021-09 ends after the line (last month 2021-08)
+    legend = legends_of(windows[end][2])[key]
+    assert " The line ends at 2021-08: no later month of this series is stored." in legend
+    assert "The chart starts earlier" not in legend
+
+
+def test_a_series_with_one_month_in_a_window_has_no_layer_there_and_the_others_stay():
+    thin = ramp(months_from(13, 2013, 1), key=KEYS[1])  # 2013-01 to 2014-01: one month in the first window
+    full = ramp(months_from(156, 2013, 12), key=KEYS[2])
+    windows = windows_of(render(40, context=[thin, full]))
+    assert KEYS[1] not in layers_of(windows[0][2])
+    assert all(list(layers_of(body)) == [KEYS[2]] for _m, _s, body in windows)
+
+
+def test_a_series_whose_months_lie_outside_every_window_gives_no_layer_and_the_plain_page():
+    outside = ramp(months_from(30, 1990, 1), key=KEYS[0])
+    assert render(154, context=[outside]) == render(154)
+    assert render(154, context=[ramp(months_from(40, 2000, 1), key=KEYS[0])]) == render(154)
+
+
+def test_the_overlay_buttons_are_those_of_the_spans_and_no_window_holds_a_button(page154):
+    assert re.findall(r'data-ctx="([^"]*)"', page154) == ["none", *KEYS]
+    assert "<button" not in windows_block(page154) and "<select" not in windows_block(page154)
+
+
+def test_only_the_one_year_span_has_windows_and_max_is_the_renderer_output_over_every_point(page154):
+    assert page154.count('data-from="') == 142
+    wrapper_tags = re.findall(r'<div class="span[^"]*"[^>]*>', page154)
+    assert len(wrapper_tags) == 142 + 4
+    for tag in wrapper_tags:
+        assert ("data-from=" in tag) is ('class="span win"' in tag)
+        if "data-from=" in tag:
+            assert 'data-span="1y"' in tag and 'data-months="12"' in tag
+    points = direct_points(fake_history(154))
+    expected = svg.render_svg(points, edges=EDGES, names=NAMES, standing_line="S").rstrip("\n")
+    assert first_svg(wrapper_bodies(page154)["max"]) == expected
+
+
+def test_the_eight_wrapper_bodies_of_the_130_month_page_are_the_pinned_values_with_and_without_context():
+    assert head_wrapper_hashes(render(130)) == HEAD_WRAPPER_HASHES["plain"]
+    assert head_wrapper_hashes(render(130, context=three_series())) == HEAD_WRAPPER_HASHES["three"]
+
+
+def test_the_labels_of_every_window_and_of_the_latest_year_keep_the_monthly_rule(page154):
+    bodies = [body for _m, _s, body in windows_of(page154)] + [wrapper_bodies(page154)["1y"]]
+    for body in bodies:
+        xs = [float(x) for x in re.findall(r'<text class="mark-label" data-month="[^"]*" x="([0-9.]+)"', body)]
+        assert len(xs) == 12
+        assert all(b - a >= 30.0 for a, b in zip(xs, xs[1:], strict=False))
+
+
+@pytest.mark.parametrize("count", [13, 130])
+def test_strip_removing_the_additions_recovers_the_head_page_with_three_series(count):
+    text = render(count, context=three_series())
+    assert text != strip_shift(text)
+    assert sha(strip_shift(text)) == HEAD_PAGE_HASHES["three"][count]
+
+
+@pytest.mark.parametrize("count", [13, 130])
+def test_a_context_with_nothing_usable_leaves_a_shifted_page_equal_to_the_page_without_context(count):
+    months = months_from(count)
+    for ctx in ([ramp(months, key="spx")], [ramp(months[:1], key=KEYS[0])], [ramp(months_from(5, 1990, 1), key=KEYS[0])]):
+        assert render(count, context=ctx) == render(count)
+
+
+def test_through_the_store_the_window_holds_the_seeded_layer_and_the_other_wrappers_are_unchanged(db, repo_root):
+    outcome = seed_ecb(db)
+    assert outcome.status == "ok"
+    key = KEYS[2]
+    operations = long_history_operations(13)
+    layered = get(db, repo_root, "/", operations=operations, env={"GLI_CONTEXT": "1"}).text
+    plain = get(db, repo_root, "/", operations=operations).text
+    ((month, _start, body),) = windows_of(layered)
+    assert month == "2014-01"
+    assert list(layers_of(body)) == [key]
+    (line,) = polylines(layers_of(body)[key])
+    assert line[0][1] == "204.00" and line[-1][1] == "36.00" and len(line) == 12
+    words = chart.CONTEXT_TEXT[key]
+    sentence = (
+        f"{words.name}: {words.basis}, rebased to 100 at 2014-01, on its own right-hand scale. "
+        f"Context only: not a forecast and not part of the index. Source: {words.source}."
+    )
+    assert legends_of(body)[key] == f'<span class="ctx-swatch">&#9632;</span> {html_escape(sentence)}'
+
+    def bare(text: str) -> str:
+        return re.sub(r"\n{2,}", "\n", LEGEND.sub("", LAYER.sub("", text))).strip("\n")
+
+    for name in ("max", "1y"):
+        assert bare(wrapper_bodies(layered)[name]) == wrapper_bodies(plain)[name]
+    assert bare(body) == windows_of(plain)[0][2]
+
+
+def html_escape(text: str) -> str:
+    import html
+
+    return html.escape(text, quote=True)
+
+
+# -- the node runs with layers, the reload and the hover -------------------------------------------------------
+
+K0, K1 = SERIES_KEYS
+LAYOUT = {
+    "max": [K0, K1],
+    "5y": [K0, K1],
+    "1y": [K1],
+    "win-2014-01": [K0, K1],
+    "win-2014-02": [K1],
+    "win-2014-03": [],
+}
+
+
+@pytest.fixture(scope="module")
+def node_layers(tmp_path_factory):
+    if NODE is None:
+        pytest.skip("node is not installed")
+    hashes = [
+        f"#span=1y&from=2014-01&ctx={K0}",
+        f"#span=1y&from=2014-02&ctx={K0}",
+        f"#span=1y&from=2014-03&ctx={K1}",
+        f"#span=1y&ctx={K1}",
+        f"#span=1y&ctx={K0}",
+        f"#span=5y&from=2014-01&ctx={K0}",
+        f"#span=max&from=2014-01&ctx={K0}",
+        f"#span=1y&from=2014-01&ctx={K0}&from=2014-02",
+        f"#span=5y&ctx={K0}",
+    ]
+    return run_node(
+        tmp_path_factory.mktemp("node-layers"), True, series=LAYOUT, hashes=hashes, reloads=[hashes[0], hashes[1], f"#span=1y&from=2012-01&ctx={K0}"]
+    )
+
+
+def test_a_window_shows_only_the_layer_and_legend_of_the_chosen_series(node_layers):
+    shown = node_layers[f"hash #span=1y&from=2014-01&ctx={K0}"]
+    assert shown["wraps"] == ["win-2014-01"]
+    assert shown["visible"] == [f"layer:win-2014-01:{K0}", f"legend:win-2014-01:{K0}"]
+    assert shown["pressedCtx"] == [K0] and shown["disabled"] == [] and shown["noteHidden"] is True
+    assert shown["shift"]["value"] == "2014-01" and shown["shift"]["noteHidden"] is False
+    latest = node_layers[f"hash #span=1y&ctx={K1}"]
+    assert latest["wraps"] == ["1y"] and latest["visible"] == [f"layer:1y:{K1}", f"legend:1y:{K1}"]
+    assert latest["disabled"] == [K0] and latest["shift"]["noteHidden"] is True
+
+
+def test_a_window_without_that_series_disables_its_button_and_shows_the_context_note(node_layers):
+    state = node_layers[f"hash #span=1y&from=2014-02&ctx={K0}"]
+    assert state["wraps"] == ["win-2014-02"] and state["visible"] == []
+    assert state["disabled"] == [K0] and state["pressedCtx"] == ["none"] and state["noteHidden"] is False
+    empty = node_layers[f"hash #span=1y&from=2014-03&ctx={K1}"]
+    assert empty["disabled"] == [K0, K1] and empty["noteHidden"] is False and empty["visible"] == []
+    latest = node_layers[f"hash #span=1y&ctx={K0}"]
+    assert latest["noteHidden"] is False and latest["disabled"] == [K0]
+
+
+def test_a_start_with_another_span_or_a_repeated_start_resets_to_max_and_none_with_layers(node_layers):
+    for hash_text in (
+        f"#span=5y&from=2014-01&ctx={K0}",
+        f"#span=max&from=2014-01&ctx={K0}",
+        f"#span=1y&from=2014-01&ctx={K0}&from=2014-02",
+    ):
+        state = node_layers["hash " + hash_text]
+        assert state["wraps"] == ["max"] and state["pressedCtx"] == ["none"] and state["visible"] == []
+        assert state["shift"]["hidden"] is True
+    assert node_layers[f"hash #span=5y&ctx={K0}"]["visible"] == [f"layer:5y:{K0}", f"legend:5y:{K0}"]
+
+
+def test_the_reload_timer_reloads_once_keeps_the_hash_and_a_fresh_run_reproduces_the_state(node_layers):
+    for hash_text in (f"#span=1y&from=2014-01&ctx={K0}", f"#span=1y&from=2014-02&ctx={K0}"):
+        run = node_layers["reload " + hash_text]
+        assert run["delay"] == chart.RELOAD_MS and run["timers"] == 1
+        assert run["reloads"] == 1 and run["hash"] == hash_text and run["same"] is True
+        assert run["snapshot"]["shift"]["noteHidden"] is False
+        assert "a view of stored history" in run["snapshot"]["shift"]["noteText"]
+    gone = node_layers[f"reload #span=1y&from=2012-01&ctx={K0}"]
+    assert gone["reloads"] == 1 and gone["hash"] == f"#span=1y&from=2012-01&ctx={K0}"
+    assert gone["snapshot"]["wraps"] == ["max"] and gone["snapshot"]["pressedCtx"] == ["none"]
+
+
+def test_the_reload_keeps_a_shifted_window_and_a_latest_year_reader_stays_on_the_latest_year(node_state):
+    with_ctx, state = node_state
+    shifted = state["reload #span=1y&from=2014-02"]
+    assert shifted["delay"] == chart.RELOAD_MS and shifted["reloads"] == 1 and shifted["same"] is True
+    assert shifted["hash"] == "#span=1y&from=2014-02" and shifted["snapshot"]["wraps"] == ["win-2014-02"]
+    latest = state["reload #span=1y"]
+    assert latest["hash"] == "#span=1y" and latest["same"] is True and latest["snapshot"]["wraps"] == ["1y"]
+    assert latest["snapshot"]["shift"]["noteHidden"] is True
+    unknown = state["reload #span=1y&from=2013-12"]
+    assert unknown["hash"] == "#span=1y&from=2013-12" and unknown["snapshot"] == snap(with_ctx)
+
+
+def hover_line(period: str) -> str:
+    return f"{period}  d  b  back-test"
+
+
+def test_the_hover_of_a_window_reads_the_twelve_months_that_start_at_its_period(node_state):
+    _with_ctx, state = node_state
+    hover = state["hover"]
+    for start in STARTS[:-1]:
+        index = HOVER_PERIODS.index(start)
+        assert hover["win-" + start] == [hover_line(HOVER_PERIODS[index]), hover_line(HOVER_PERIODS[index + 11])]
+    assert hover["1y"] == [hover_line(HOVER_PERIODS[142]), hover_line(HOVER_PERIODS[153])]
+    assert hover["5y"] == [hover_line(HOVER_PERIODS[94]), hover_line(HOVER_PERIODS[153])]
+    assert hover["max"] == [hover_line(HOVER_PERIODS[0]), hover_line(HOVER_PERIODS[153])]
+    assert hover["lines"] == 154
+
+
+GAP_STARTS = ["2014-01", "2014-02", "2014-05", "2014-06"]
+
+
+@pytest.fixture(scope="module")
+def node_walk(tmp_path_factory):
+    if NODE is None:
+        pytest.skip("node is not installed")
+    return run_node(tmp_path_factory.mktemp("node-walk"), True, starts=GAP_STARTS, walk=True)["walk"]
+
+
+def test_earlier_and_later_move_only_among_the_offered_starts(node_walk):
+    for i, start in enumerate(GAP_STARTS):
+        later = node_walk["next"][start]
+        earlier = node_walk["prev"][start]
+        if i == len(GAP_STARTS) - 1:
+            assert later["writes"] == 0
+        elif i == len(GAP_STARTS) - 2:
+            assert later == {"hash": "#span=1y", "writes": 1}
+        else:
+            assert later == {"hash": f"#span=1y&from={GAP_STARTS[i + 1]}", "writes": 1}
+        if i == 0:
+            assert earlier["writes"] == 0
+        else:
+            assert earlier == {"hash": f"#span=1y&from={GAP_STARTS[i - 1]}", "writes": 1}
+
+
+# -- hostile data and gaps ------------------------------------------------------------------------------------
+
+
+def history_with(periods: list[str]):
+    history = fake_history(len(periods))
+    for point, period in zip(history.points, periods, strict=True):
+        point.ref_period = period
+    return history
+
+
+def page_of(history, **kwargs) -> str:
+    return chart.page_html(history=history, status=None, edges=EDGES, names=NAMES, standing_line="S", nonce="n", **kwargs)
+
+
+def test_a_hostile_middle_period_gives_no_window_that_covers_it_and_the_lists_agree():
+    periods = months_from(40)
+    periods[20] = '<img src=x onerror=alert(1)>"&'
+    text = page_of(history_with(periods))
+    assert "<img" not in text.replace("&lt;img", "")
+    offered = [o for o in range(28) if o + 12 <= 20 or o > 20]
+    assert [m for m, _s, _b in windows_of(text)] == [periods[o] for o in offered]
+    assert [v for v, _sel, _l in options_of(text)] == [periods[o] for o in offered] + [periods[28]]
+    assert text.count("<script") == 1
+
+
+def test_a_missing_month_gives_no_window_across_the_gap_and_the_starts_stay_in_order():
+    periods = months_from(41)
+    del periods[20]
+    text = page_of(history_with(periods))
+    offered = [
+        o
+        for o in range(len(periods) - 12)
+        if periods[o : o + 12] == months_from(12, int(periods[o][:4]), int(periods[o][5:]))
+    ]
+    found = [m for m, _s, _b in windows_of(text)]
+    assert found == [periods[o] for o in offered]
+    assert [v for v, _sel, _l in options_of(text)] == [*found, periods[-12]]
+    assert 0 < len(found) < len(periods) - 12
+
+
+def test_a_hostile_last_period_gives_the_page_without_any_shift_code():
+    periods = months_from(130)
+    periods[-1] = '"><script>alert(2)</script>'
+    text = page_of(history_with(periods))
+    for absent in ('id="windows"', 'id="shift"', "data-from", "win-"):
+        assert absent not in text
+    assert chart._script("n") in text and chart.SHIFT_STYLE not in text
+    assert text.count("<script") == 1 and "alert(2)</script" not in text
+
+
+def test_a_page_whose_latest_year_has_a_gap_offers_no_shift():
+    periods = months_from(40)
+    del periods[35]
+    text = page_of(history_with(periods))
+    assert 'id="windows"' not in text and chart._script("n") in text
+
+
+def test_hostile_reference_display_band_and_context_strings_never_reach_a_window_or_an_option():
+    history = fake_history(30)
+    hostile = '<b>x</b>"&\'<img src=x onerror=alert(3)>'
+    history.points[5].display = hostile
+    history.points[5].band = hostile
+    key = KEYS[1]
+    points = tuple(view.MonthlyPoint(p, p + "-28", 100.0 + i) for i, p in enumerate(months_from(30)))
+    series = view.MonthlySeries(key, hostile, hostile, hostile, hostile, points)
+    text = page_of(history, context=[series])
+    for raw in (hostile, "<b>x</b>", "alert(3)</", "<img"):
+        assert raw not in text
+    assert windows_of(text) and layers_of(windows_block(text))
+    block = windows_block(text) + SHIFT_GROUP.findall(text)[0]
+    assert "alert" not in block and "&lt;" not in block
+    assert text.count("<script") == 1 and text.count("</script>") == 1 and text.count("<style") == 1
+
+
+def assert_nothing_external(text: str) -> None:
+    assert "http://" not in text.replace(SVG_NAMESPACE, "")
+    assert "https://" not in text
+    assert "//" not in text.replace(SVG_NAMESPACE, "")
+    assert "<script src" not in text and "src=" not in text and "<link" not in text and "@import" not in text
+    assert not re.search(r"\son[a-z]+\s*=", text)
+    assert "style=" not in text
+    for word in FORBIDDEN:
+        assert word.lower() not in text.lower()
+
+
+def test_the_shifted_page_keeps_the_page_rules(page154):
+    assert_nothing_external(page154)
+    assert page154.count("<script") == 1 and page154.count("</script>") == 1
+    assert page154.count("<style") == 1 and page154.count("</style>") == 1
+    assert chart.page_csp("abc") == PAGE_CSP_PINNED
+    shift_markup = SHIFT_GROUP.findall(page154)[0] + windows_block(page154)
+    assert "style=" not in shift_markup and "src=" not in shift_markup and "onclick" not in shift_markup
+    assert not re.search(r"\son[a-z]+\s*=", shift_markup)
+
+
+def test_through_get_the_shifted_page_has_one_script_one_style_and_the_pinned_policy(db, repo_root):
+    response = long_page(db, repo_root, 40)
+    text = response.text
+    (script_nonce,) = re.findall(r"script-src 'nonce-([^']+)'", response.headers["content-security-policy"])
+    assert re.findall(r'<script nonce="([^"]*)"', text) == [script_nonce]
+    assert re.findall(r'<style nonce="([^"]*)"', text) == [script_nonce]
+    assert response.headers["content-security-policy"] == chart.page_csp(script_nonce)
+    assert len(windows_of(text)) == 28
+    assert_nothing_external(text)
+
+
+# -- the byte cost, decided and guarded ------------------------------------------------------------------------
+
+
+def test_the_page_at_154_months_stays_under_the_byte_budget(page154):
+    size = len(page154.encode("utf-8"))
+    print(f"page bytes with three series: {size}")
+    assert size < 1_600_000
+    assert page154.count('<div class="span win"') == 142
+    plain = render(154)
+    plain_size = len(plain.encode("utf-8"))
+    print(f"page bytes without context: {plain_size}")
+    assert plain_size < 1_000_000 and plain.count('<div class="span win"') == 142
+    assert '<div id="windows"' not in render(12) and '<div id="windows"' not in render(12, context=three_series())
+
+
+# -- the pins, observed after the last script edit -------------------------------------------------------------
+
+
+def test_the_new_style_and_script_are_pinned_and_the_old_ones_stay():
+    assert sha(chart.SHIFT_STYLE) == SHIFT_STYLE_HASH
+    assert sha(chart._script("n", shift=True)) == SHIFT_SCRIPT_HASH
+    assert chart._script("n", shift=True) == chart._script("n", context=True, shift=True)
+    assert sha(chart.STYLE) == STYLE_HASH and sha(chart.CONTEXT_STYLE) == CONTEXT_STYLE_HASH
+    assert sha(chart._script("n")) == PLAIN_SCRIPT_HASH and sha(chart._script("n", context=True)) == CONTEXT_SCRIPT_HASH
+
+
+def test_the_shift_script_has_no_series_key_no_markup_sink_no_double_slash_and_no_on_property():
+    script = script_body(chart._script("n", shift=True))
+    for key in KEYS:
+        assert key not in script
+    for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
+        assert sink not in script
+    assert "//" not in script and not re.search(r"\.on[a-z]+\b", script)
