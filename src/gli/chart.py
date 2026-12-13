@@ -10,6 +10,14 @@ chart, pointer events off) with month and year markers chosen by the number of m
 svg itself is still ``svg.render_svg`` output, unchanged. A few lines of same-origin vanilla JavaScript call ``/v1/history`` for a hover read-out and
 write text with ``textContent`` only.
 
+For the one-year and five-year spans the page also carries hidden shifted windows (a view of stored history) and
+one control group per span (the five-year span moves in yearly steps): a start-month read-out, a Latest button, an input of type range and a fixed note. The
+range has one position per window plus the latest one; dragging only previews (it toggles which pre-rendered
+window is hidden), and the position is written to ``location.hash`` when the drag is released. Every window is
+drawn by the same ``svg.render_svg`` call as the span charts (a one-year window starts at every stored month, a
+five-year window at every twelfth stored month counted from the first one, so a start stays valid when months are
+added); the marker overlay and the context layers are made from the window's own months.
+
 ``page_html(context=...)`` may add hidden context layers (a major index rebased to 100 at the first month of
 each span, on a right-hand scale of its own, in a third svg with the chart's own viewBox) and the switcher
 that shows one of them; with nothing to offer the page is the same bytes as without ``context``. Every label
@@ -72,9 +80,6 @@ MINOR_OPACITY = "0.25"
 MIN_LINE_GAP = 16.0  # viewBox units an unlabelled line needs from its neighbour to be drawn
 MAX_YEAR_LABELS = 12
 YEAR_STEPS = (1, 2, 5, 10)
-# The shiftable window is the one-year span (K183): 12 months, one hidden window per earlier start month.
-SHIFT_KEY = "1y"
-SHIFT_MONTHS = 12
 # The span sizes (12, 60, 120): the 1y, 5y and 10y charts get exactly their rules; Max takes the rule of
 # the smallest span that holds it (K174, R2).
 MARK_RULE_MONTHS = tuple(sorted(months for _key, _label, months in SPANS if months))
@@ -152,10 +157,50 @@ div.ctx{position:absolute;left:0;top:0;width:100%;pointer-events:none}
 """
 
 SHIFT_STYLE = """\
-#shift{margin:.25rem 0 .5rem}
-#shift button,#shift select{font:inherit;margin-right:.25rem}
-#shift-note{margin:.25rem 0}
+.shift{margin:.25rem 0 .5rem}
+.shift button{font:inherit;margin-left:.5rem}
+.shift input{width:100%;margin:.25rem 0}
+.shift-read{margin-left:.5rem}
+.shift-note{margin:.25rem 0}
 """
+
+
+class ShiftSpec(NamedTuple):
+    """A shiftable span: its key and length, the step between offered starts, and its fixed control texts."""
+
+    key: str
+    months: int
+    step: int
+    name: str
+    caption: str
+    latest: str
+    note: str
+
+
+# The shiftable spans (K183, then the scroll bar): the start offsets of a span are 0, step, 2 * step, ... counted
+# from the first stored month, so an offered start stays valid when months are added at the end (anchored at the
+# latest month, every start would move at each print). The one-year span offers every month; the five-year span
+# offers every twelfth month, because a start at every month would add about 18 KB of page per month of history.
+SHIFT_SPANS: tuple[ShiftSpec, ...] = (
+    ShiftSpec(
+        key="1y",
+        months=12,
+        step=1,
+        name="one year",
+        caption="Start month:",
+        latest="Latest year",
+        note="Shifted window: a view of stored history, not the latest year.",
+    ),
+    ShiftSpec(
+        key="5y",
+        months=60,
+        step=12,
+        name="five year",
+        caption="Start month (yearly steps):",
+        latest="Latest five years",
+        note="Shifted window: a view of stored history, not the latest five years.",
+    ),
+)
 
 
 def page_csp(nonce: str) -> str:
@@ -430,7 +475,7 @@ def context_layers(periods: Sequence[str], context: Sequence[Any] | None) -> lis
 
 
 class ShiftWindow(NamedTuple):
-    """One hidden one-year window: its first and last month, its chart text, marker overlay and context layers."""
+    """One hidden shifted window: its first and last month, its chart text, marker overlay and context layers."""
 
     first: str
     last: str
@@ -440,8 +485,9 @@ class ShiftWindow(NamedTuple):
 
 
 class ShiftWindows(NamedTuple):
-    """The windows of a history, in ascending start order, and the first and last month of the latest year."""
+    """The windows of one span in ascending start order, and the first and last month of its latest window."""
 
+    spec: ShiftSpec
     windows: list[ShiftWindow]
     latest_first: str
     latest_last: str
@@ -467,34 +513,42 @@ def shift_windows(
     names: Sequence[str],
     standing_line: str,
     context: Sequence[Any] | None = None,
+    key: str = SHIFT_SPANS[0].key,
 ) -> ShiftWindows | None:
-    """One window per earlier start month of ``points``, or ``None`` when no shift can be offered.
+    """One window per offered start of the span ``key`` over ``points``, or ``None`` when no shift can be offered.
 
-    A window is ``SHIFT_MONTHS`` consecutive valid months drawn by the same ``svg.render_svg`` call as every
-    span chart; its marker overlay and context layers come from ``overlay_svg`` and ``context_layers`` over the
-    window's own months, so a layer is rebased to 100 at the window's first month that has a value. The shift is
-    offered only when there are more points than a window, the latest window is valid and at least one earlier
-    window is valid; an invalid window, or one that cannot be rendered, is left out.
+    A window is ``months`` consecutive valid months drawn by the same ``svg.render_svg`` call as every span
+    chart; its marker overlay and context layers come from ``overlay_svg`` and ``context_layers`` over the
+    window's own months, so a layer is rebased to 100 at the window's first month that has a value. The offered
+    starts are the offsets 0, ``step``, 2 * ``step`` and so on below the offset of the latest window, counted from
+    the first point. The shift is offered only when there are more points than a window, the latest window is
+    valid and at least one earlier window is valid; an invalid window, or one that cannot be rendered, is left out.
     """
+    specs = {spec.key: spec for spec in SHIFT_SPANS}
+    if key not in specs:
+        raise ValueError(f"not a shiftable span: {key!r}")
+    spec = specs[key]
     count = len(points)
     periods = [p.ref_period for p in points]
-    if count <= SHIFT_MONTHS or not _consecutive(periods[-SHIFT_MONTHS:]):
+    if count <= spec.months or not _consecutive(periods[-spec.months :]):
         return None
     windows: list[ShiftWindow] = []
-    for offset in range(count - SHIFT_MONTHS):
-        shown = periods[offset : offset + SHIFT_MONTHS]
+    for offset in range(0, count - spec.months, spec.step):
+        shown = periods[offset : offset + spec.months]
         if not _consecutive(shown):
             continue
         try:
             drawn = svg.render_svg(
-                points[offset : offset + SHIFT_MONTHS], edges=edges, names=names, standing_line=standing_line
+                points[offset : offset + spec.months], edges=edges, names=names, standing_line=standing_line
             )
         except ValueError:
             continue
-        windows.append(ShiftWindow(shown[0], shown[-1], drawn.rstrip("\n"), overlay_svg(shown), context_layers(shown, context)))
+        windows.append(
+            ShiftWindow(shown[0], shown[-1], drawn.rstrip("\n"), overlay_svg(shown), context_layers(shown, context))
+        )
     if not windows:
         return None
-    return ShiftWindows(windows, periods[-SHIFT_MONTHS], periods[-1])
+    return ShiftWindows(spec, windows, periods[-spec.months], periods[-1])
 
 
 _SCRIPT_HEAD = (
@@ -595,24 +649,45 @@ _SCRIPT_SPAN_AND_CTX = (
 
 
 # One variant serves pages with and without context series: the state is the triple (span, start, series) in
-# location.hash, written as #span=<key>[&from=<YYYY-MM>][&ctx=<series>] in that order only. The start is
-# accepted only for the one-year span and only when it is one of the select's own option values; the last
-# option is the latest year and is never written. Any part that is not on the page's own whitelist sends the
-# whole state back to Max, no start and no series, without rewriting the hash.
+# location.hash, written as #span=<key>[&from=<YYYY-MM>][&ctx=<series>] in that order only. A start is accepted
+# only for a span that has a control group and only when it is one of that group's own starts (read from its
+# data-windows labels); the last label is the latest window and its start is never written. Any part that is not
+# on the page's own whitelist sends the whole state back to Max, no start and no series, without rewriting the
+# hash. The range input previews (it hides the window in view and shows the one for the new position) and the
+# change event, at the end of a drag or a key press, writes the hash. The script holds no span key and no series
+# key: they come from the markup.
 _SCRIPT_SHIFT = (
     "  var picks = Array.prototype.slice.call(document.querySelectorAll('#overlays button'));\n"
     "  var note = document.getElementById('ctx-note');\n"
-    "  var group = document.getElementById('shift');\n"
-    "  var select = document.getElementById('shift-from');\n"
-    "  var prev = document.getElementById('shift-prev');\n"
-    "  var next = document.getElementById('shift-next');\n"
-    "  var latest = document.getElementById('shift-latest');\n"
-    "  var shiftNote = document.getElementById('shift-note');\n"
-    "  var starts = Array.prototype.slice.call(select.options).map(function (o) { return o.value; });\n"
-    "  var newest = starts[starts.length - 1];\n"
-    f"  var shiftKey = '{SHIFT_KEY}';\n"
+    "  var groups = Array.prototype.slice.call(document.querySelectorAll('div.shift')).map(function (g) {\n"
+    "    var labels = g.getAttribute('data-windows').split(',');\n"
+    "    return {\n"
+    "      span: g.getAttribute('data-span'),\n"
+    "      group: g,\n"
+    "      labels: labels,\n"
+    "      starts: labels.map(function (l) { return l.slice(0, 7); }),\n"
+    "      range: g.querySelector('input'),\n"
+    "      read: g.querySelector('.shift-read'),\n"
+    "      latest: g.querySelector('button'),\n"
+    "      note: g.querySelector('.shift-note')\n"
+    "    };\n"
+    "  });\n"
+    "  var table = {};\n"
+    "  wraps.forEach(function (w) {\n"
+    "    table[w.getAttribute('data-span') + '|' + (w.getAttribute('data-from') || '')] = w;\n"
+    "  });\n"
+    "  var shown = wraps.filter(function (w) { return !w.hidden; })[0] || null;\n"
+    "  var current = { span: 'max', from: null, ctx: 'none' };\n"
     "  function has(items, name, value) {\n"
     "    return items.some(function (i) { return i.getAttribute(name) === value; });\n"
+    "  }\n"
+    "  function groupOf(span) {\n"
+    "    var found = null;\n"
+    "    groups.forEach(function (g) { if (g.span === span) { found = g; } });\n"
+    "    return found;\n"
+    "  }\n"
+    "  function startAt(g, p) {\n"
+    "    return p >= g.starts.length - 1 ? null : g.starts[p];\n"
     "  }\n"
     "  function parse() {\n"
     "    var state = { span: 'max', from: null, ctx: 'none' };\n"
@@ -624,9 +699,10 @@ _SCRIPT_SHIFT = (
     "    var series = 'none';\n"
     "    var rest = parts.slice(1);\n"
     "    if (rest.length > 0 && rest[0].indexOf('from=') === 0) {\n"
+    "      var g = groupOf(parts[0]);\n"
     "      var start = rest[0].slice('from='.length);\n"
-    "      if (parts[0] !== shiftKey || starts.indexOf(start) < 0) { return state; }\n"
-    "      from = start === newest ? null : start;\n"
+    "      if (g === null || g.starts.indexOf(start) < 0) { return state; }\n"
+    "      from = start === g.starts[g.starts.length - 1] ? null : start;\n"
     "      rest = rest.slice(1);\n"
     "    }\n"
     "    if (rest.length > 1) { return state; }\n"
@@ -638,52 +714,52 @@ _SCRIPT_SHIFT = (
     "    return { span: parts[0], from: from, ctx: series };\n"
     "  }\n"
     "  function write(span, from, series) {\n"
-    "    var start = from === null || from === newest ? '' : '&from=' + from;\n"
-    "    location.hash = 'span=' + span + start + (series === 'none' ? '' : '&ctx=' + series);\n"
+    "    location.hash = 'span=' + span + (from === null ? '' : '&from=' + from)\n"
+    "      + (series === 'none' ? '' : '&ctx=' + series);\n"
     "  }\n"
-    "  function position(state) {\n"
-    "    return state.from === null ? starts.length - 1 : starts.indexOf(state.from);\n"
-    "  }\n"
-    "  function apply(state) {\n"
-    "    var current = null;\n"
-    "    wraps.forEach(function (w) {\n"
-    "      var chosen = w.getAttribute('data-span') === state.span && w.getAttribute('data-from') === state.from;\n"
-    "      w.hidden = !chosen;\n"
-    "      if (chosen) { current = w; }\n"
-    "    });\n"
+    "  function draw(state) {\n"
+    "    current = state;\n"
+    "    var target = table[state.span + '|' + (state.from === null ? '' : state.from)] || null;\n"
+    "    if (target !== shown) {\n"
+    "      if (shown !== null) { shown.hidden = true; }\n"
+    "      if (target !== null) { target.hidden = false; }\n"
+    "      shown = target;\n"
+    "    }\n"
     "    buttons.forEach(function (b) {\n"
     "      b.setAttribute('aria-pressed', b.getAttribute('data-span') === state.span ? 'true' : 'false');\n"
     "    });\n"
     "    var here = [];\n"
-    "    if (current) {\n"
-    "      Array.prototype.slice.call(current.querySelectorAll('div.ctx')).forEach(function (d) {\n"
+    "    var layers = [];\n"
+    "    if (shown !== null) {\n"
+    "      Array.prototype.slice.call(shown.querySelectorAll('div.ctx')).forEach(function (d) {\n"
     "        here.push(d.getAttribute('data-series'));\n"
     "      });\n"
+    "      layers = Array.prototype.slice.call(shown.querySelectorAll('[data-series]'));\n"
     "    }\n"
     "    var effective = here.indexOf(state.ctx) >= 0 ? state.ctx : 'none';\n"
-    "    Array.prototype.slice.call(document.querySelectorAll('[data-series]')).forEach(function (e) {\n"
-    "      e.hidden = e.getAttribute('data-series') !== effective;\n"
-    "    });\n"
+    "    layers.forEach(function (e) { e.hidden = e.getAttribute('data-series') !== effective; });\n"
     "    picks.forEach(function (b) {\n"
     "      var key = b.getAttribute('data-ctx');\n"
     "      b.disabled = key !== 'none' && here.indexOf(key) < 0;\n"
     "      b.setAttribute('aria-pressed', key === effective ? 'true' : 'false');\n"
     "    });\n"
     "    if (note) { note.hidden = !(state.ctx !== 'none' && effective === 'none'); }\n"
-    "    var at = position(state);\n"
-    "    group.hidden = state.span !== shiftKey;\n"
-    "    select.value = starts[at];\n"
-    "    prev.disabled = at <= 0;\n"
-    "    next.disabled = at >= starts.length - 1;\n"
-    "    latest.disabled = state.from === null;\n"
-    "    if (state.from === null) {\n"
-    "      shiftNote.textContent = '';\n"
-    "      shiftNote.hidden = true;\n"
-    "    } else {\n"
-    "      shiftNote.textContent = 'Shifted window ' + select.options[at].textContent\n"
-    "        + ': a view of stored history, not the latest year.';\n"
-    "      shiftNote.hidden = false;\n"
-    "    }\n"
+    "    groups.forEach(function (g) {\n"
+    "      var inView = g.span === state.span;\n"
+    "      g.group.hidden = !inView;\n"
+    "      if (!inView) { return; }\n"
+    "      var p = state.from === null ? g.starts.length - 1 : g.starts.indexOf(state.from);\n"
+    "      if (String(g.range.value) !== String(p)) { g.range.value = String(p); }\n"
+    "      g.read.textContent = g.labels[p];\n"
+    "      g.range.setAttribute('aria-valuetext', g.labels[p]);\n"
+    "      g.latest.disabled = p === g.starts.length - 1;\n"
+    "      g.note.hidden = p === g.starts.length - 1;\n"
+    "    });\n"
+    "  }\n"
+    "  function position(g) {\n"
+    "    var p = Math.round(Number(g.range.value));\n"
+    "    if (isNaN(p)) { p = g.starts.length - 1; }\n"
+    "    return Math.max(0, Math.min(g.starts.length - 1, p));\n"
     "  }\n"
     "  buttons.forEach(function (b) {\n"
     "    b.addEventListener('click', function () { write(b.getAttribute('data-span'), null, parse().ctx); });\n"
@@ -694,23 +770,20 @@ _SCRIPT_SHIFT = (
     "      write(state.span, state.from, b.getAttribute('data-ctx'));\n"
     "    });\n"
     "  });\n"
-    "  prev.addEventListener('click', function () {\n"
-    "    var state = parse();\n"
-    "    var at = position(state);\n"
-    "    if (at > 0) { write(shiftKey, starts[at - 1], state.ctx); }\n"
+    "  groups.forEach(function (g) {\n"
+    "    g.latest.addEventListener('click', function () { write(g.span, null, parse().ctx); });\n"
+    "    g.range.addEventListener('input', function () {\n"
+    "      draw({ span: g.span, from: startAt(g, position(g)), ctx: current.ctx });\n"
+    "    });\n"
+    "    g.range.addEventListener('change', function () {\n"
+    "      write(g.span, startAt(g, position(g)), parse().ctx);\n"
+    "    });\n"
     "  });\n"
-    "  next.addEventListener('click', function () {\n"
-    "    var state = parse();\n"
-    "    var at = position(state);\n"
-    "    if (at < starts.length - 1) { write(shiftKey, starts[at + 1], state.ctx); }\n"
-    "  });\n"
-    "  latest.addEventListener('click', function () { write(shiftKey, null, parse().ctx); });\n"
-    "  select.addEventListener('change', function () { write(shiftKey, select.value, parse().ctx); });\n"
-    "  window.addEventListener('hashchange', function () { apply(parse()); });\n"
-    "  apply(parse());\n"
+    "  window.addEventListener('hashchange', function () { draw(parse()); });\n"
+    "  draw(parse());\n"
 )
 
-# The hover of a window wrapper (data-from): the 12 fetched points that start at that period; no match, no hover.
+# The hover of a window wrapper (data-from): the fetched points that start at that period, as many as it shows.
 _SCRIPT_SHIFT_HOVER = (
     "      var from = w.getAttribute('data-from');\n"
     "      if (from) {\n"
@@ -726,10 +799,15 @@ def _script(nonce: str, context: bool = False, shift: bool = False) -> str:
 
     With ``context`` the state is the pair span and overlay series (``#span=5y&ctx=sp500``) and the overlay
     buttons are wired; without it the text is the span-only script. With ``shift`` the state is the triple span,
-    start month and series (``#span=1y&from=2024-04&ctx=sp500``, in that order only), the shift controls are
-    wired and the hover of a window wrapper reads the months from its start; this one variant serves pages with
-    and without context series, so ``shift`` makes ``context`` irrelevant. Without ``shift`` the text is the
-    same as it was before the windows existed.
+    start month and series (``#span=1y&from=2024-04&ctx=sp500``, in that order only) and the control group of
+    each shiftable span is wired: an input event on its range only previews (it hides the window in view and
+    shows the pre-rendered window of the new position, and sets the read-out), the change event at the end of a
+    drag or a key press writes the hash, and the Latest button writes the span without a start. A start is
+    accepted only for a span with a group and only when it is one of that group's own starts, read from the
+    group's ``data-windows`` labels; the script holds no span key and no series key. The hover of a window
+    wrapper reads the months from its start. This one variant serves pages with and without context series, so
+    ``shift`` makes ``context`` irrelevant. Without ``shift`` the text is the same as it was before the windows
+    existed.
     """
     left, right, width = svg.LEFT, svg.WIDTH - svg.RIGHT, svg.WIDTH
     stateful = _SCRIPT_SHIFT if shift else (_SCRIPT_SPAN_AND_CTX if context else _SCRIPT_SPAN_ONLY)
@@ -776,45 +854,50 @@ def _latest_section(points: Sequence[Any]) -> str:
     )
 
 
-def _shift_controls(shift: ShiftWindows) -> list[str]:
-    """The shift group (hidden until the script shows it) and the note line; the latest year is selected last."""
-    lines = [
-        '<div id="shift" role="group" aria-label="Shift the one year window" hidden>',
-        '<span class="muted">Start month:</span>',
-        '<button type="button" id="shift-prev">Earlier</button>',
-        '<select id="shift-from" aria-label="Start month of the one year window">',
-    ]
-    for window in shift.windows:
-        lines.append(f'<option value="{_e(window.first)}">{_e(window.first)} to {_e(window.last)}</option>')
-    lines.append(
-        f'<option value="{_e(shift.latest_first)}" selected>{_e(shift.latest_first)} to {_e(shift.latest_last)}</option>'
-    )
-    lines += [
-        "</select>",
-        '<button type="button" id="shift-next">Later</button>',
-        '<button type="button" id="shift-latest">Latest year</button>',
+def _shift_labels(shift: ShiftWindows) -> list[str]:
+    """``YYYY-MM to YYYY-MM`` for every window in ascending order, the latest window last."""
+    labels = [f"{_e(w.first)} to {_e(w.last)}" for w in shift.windows]
+    labels.append(f"{_e(shift.latest_first)} to {_e(shift.latest_last)}")
+    return labels
+
+
+def _shift_group(shift: ShiftWindows) -> list[str]:
+    """The control group of one span (hidden until the script shows it): the latest window is the last position."""
+    spec = shift.spec
+    labels = _shift_labels(shift)
+    last = len(shift.windows)
+    key = _e(spec.key)
+    return [
+        f'<div class="shift" id="shift-{key}" role="group" aria-label="Shift the {_e(spec.name)} window" '
+        f'data-span="{key}" data-windows="{",".join(labels)}" hidden>',
+        f'<label for="shift-{key}-range" class="muted">{_e(spec.caption)}</label>',
+        f'<span class="shift-read" aria-hidden="true">{labels[-1]}</span>',
+        f'<button type="button" class="shift-latest">{_e(spec.latest)}</button>',
+        f'<input type="range" id="shift-{key}-range" min="0" max="{last}" step="1" value="{last}" '
+        'autocomplete="off">',
+        f'<p class="shift-note muted" aria-live="polite" hidden>{_e(spec.note)}</p>',
         "</div>",
-        '<p id="shift-note" class="muted" aria-live="polite" hidden></p>',
     ]
-    return lines
 
 
-def _windows_container(shift: ShiftWindows) -> list[str]:
+def _windows_container(shifts: Sequence[ShiftWindows]) -> list[str]:
     """One hidden wrapper per window, inside one container that comes before the first span wrapper."""
     lines = ['<div id="windows">']
-    for window in shift.windows:
-        first = _e(window.first)
-        lines.append(
-            f'<div class="span win" id="win-{first}" data-span="{_e(SHIFT_KEY)}" data-from="{first}" '
-            f'data-months="{SHIFT_MONTHS}" hidden>'
-        )
-        lines.append(window.chart)
-        if window.overlay:
-            lines.append(window.overlay)
-        for record in window.layers:
-            lines.append(record.layer)
-            lines.append(record.legend)
-        lines.append("</div>")
+    for shift in shifts:
+        key = _e(shift.spec.key)
+        for window in shift.windows:
+            first = _e(window.first)
+            lines.append(
+                f'<div class="span win" id="win-{key}-{first}" data-span="{key}" data-from="{first}" '
+                f'data-months="{shift.spec.months}" hidden>'
+            )
+            lines.append(window.chart)
+            if window.overlay:
+                lines.append(window.overlay)
+            for record in window.layers:
+                lines.append(record.layer)
+                lines.append(record.legend)
+            lines.append("</div>")
     lines.append("</div>")
     return lines
 
@@ -865,9 +948,16 @@ def _chart_section(
         pressed = "true" if key == "max" else "false"
         lines.append(f'<button type="button" data-span="{_e(key)}" aria-pressed="{pressed}">{_e(label)}</button>')
     lines.append("</div>")
-    shift = shift_windows(points, edges, names, standing_line, context) if any(o[0] == SHIFT_KEY for o in offered) else None
-    if shift is not None:
-        lines.extend(_shift_controls(shift))
+    offered_keys = {o[0] for o in offered}
+    shifts = [
+        found
+        for spec in SHIFT_SPANS
+        if spec.key in offered_keys
+        for found in [shift_windows(points, edges, names, standing_line, context, spec.key)]
+        if found is not None
+    ]
+    for shift in shifts:
+        lines.extend(_shift_group(shift))
     if available:
         lines.append('<div id="overlays" role="group" aria-label="Index overlay">')
         lines.append('<span class="muted">Overlay:</span>')
@@ -878,8 +968,8 @@ def _chart_section(
             )
         lines.append("</div>")
         lines.append(f'<p id="ctx-note" class="muted" hidden>{_e(CONTEXT_NOTE)}</p>')
-    if shift is not None:
-        lines.extend(_windows_container(shift))
+    if shifts:
+        lines.extend(_windows_container(shifts))
     for key, _label, months, chart, overlay, layers in offered:
         hidden = "" if key == "max" else " hidden"
         lines.append(
@@ -892,7 +982,7 @@ def _chart_section(
             lines.append(record.layer)
             lines.append(record.legend)
         lines.append("</div>")
-    return "\n".join(lines), tuple(available), shift is not None
+    return "\n".join(lines), tuple(available), bool(shifts)
 
 
 def _freshness_section(status: Any) -> str:
