@@ -11,7 +11,8 @@ Variables: ``GLI_DB``, ``GLI_METHODOLOGY``, ``GLI_FRED_API_KEY`` / ``GLI_FRED_AP
 ``GLI_WEBHOOK_SECRET`` / ``GLI_WEBHOOK_SECRET_FILE`` and ``GLI_WEBHOOK_AUTH`` (none, bearer or
 hmac), ``GLI_WEBHOOK_ALLOW_HTTP_LOOPBACK`` (admit http to a loopback receiver),
 ``GLI_ALLOWED_HOSTS`` (Host header allow-list, default loopback only), ``GLI_TICK_MINUTES``
-(scheduler tick, default 15) and ``GLI_DEADMAN_DAYS`` (dead-man threshold, default 5).
+(scheduler tick, default 15), ``GLI_DEADMAN_DAYS`` (dead-man threshold, default 5) and
+``GLI_CONTEXT`` (``1`` fetches the chart page's context series into a separate store; default off).
 """
 
 from __future__ import annotations
@@ -64,6 +65,7 @@ class Settings(BaseModel):
     allowed_hosts: tuple[str, ...] = DEFAULT_ALLOWED_HOSTS
     tick_minutes: float = DEFAULT_TICK_MINUTES
     deadman_days: float = DEFAULT_DEADMAN_DAYS
+    context_enabled: bool = False
 
     @field_serializer("fred_key", "webhook_url", "webhook_secret", "run_token")
     def _mask_secret(self, value: Secret | None) -> str | None:
@@ -262,4 +264,5 @@ def load_settings(env: Mapping[str, str], *, db=None, methodology=None) -> Setti
         allowed_hosts=_allowed_hosts(env),
         tick_minutes=_bounded(env, "GLI_TICK_MINUTES", DEFAULT_TICK_MINUTES, low=1, high=1440, low_open=False),
         deadman_days=_bounded(env, "GLI_DEADMAN_DAYS", DEFAULT_DEADMAN_DAYS, low=0, high=60, low_open=True),
+        context_enabled=_flag(env, "GLI_CONTEXT"),
     )
