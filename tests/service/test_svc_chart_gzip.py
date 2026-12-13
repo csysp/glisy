@@ -9,7 +9,9 @@ read with ``client.stream`` because the client decodes ``response.content`` by d
 
 from __future__ import annotations
 
+import asyncio
 import gzip
+import json
 import re
 import types
 from pathlib import Path
@@ -17,18 +19,25 @@ from pathlib import Path
 import pytest
 from svc_stores import METHODOLOGY, context
 from svc_support import FakeClock
-from svc_surfaces import rest_client
+from svc_surfaces import BASE_URL, rest_call, rest_client
 from svc_worlds import combined_world, world_copy
 
 from gli import api, chart, disclaimer
 from gli.api import build_app
 from gli.config import load_settings
 from gli.context import view
-from gli.operations import Ops
+from gli.operations import OPERATIONS, Operation, Ops
 
 HOSTS = ("127.0.0.1:*",)
 NONCE = "FIXEDNONCE0123456789ab"
 GZIP_MAGIC = b"\x1f\x8b"
+PROTOCOLS = ("2025-11-25", "2026-07-28")
+# Chosen from the planning observation of about 63,650 bytes gzipped for the 154-month five-series page, with
+# about 25 per cent headroom. A regression guard on a fixed synthetic history, not a limit: nothing is raised
+# without the owner.
+COMPRESSED_CEILING = 80_000
+# Restates the budget guard of tests/service/test_svc_chart_shift.py (not edited): the uncompressed page.
+UNCOMPRESSED_CEILING = 2_000_000
 SAME_HEADERS = ("content-security-policy", "x-content-type-options", "referrer-policy", "cache-control", "content-type")
 
 
@@ -80,9 +89,9 @@ def fetch(client, path: str, accept_encoding: str | None):
         return response.status_code, response.headers, raw
 
 
-def expected_page(db: Path, repo_root: Path, nonce: str = NONCE) -> bytes:
+def expected_page(db: Path, repo_root: Path, nonce: str = NONCE, *, operations=None) -> bytes:
     """The page bytes built by a direct call, as the store and the operations give them."""
-    ops = make_ops(db, repo_root)
+    ops = make_ops(db, repo_root, operations=operations)
     methodology = ops.call("methodology", {})
     return chart.page_html(
         history=ops.call("history", {}),
@@ -191,3 +200,234 @@ def test_one_nonce_gives_one_compressed_body_and_a_fresh_nonce_a_fresh_one(db, r
     assert first[4:8] == b"\x00\x00\x00\x00"  # the gzip header clock field is zero
     assert seen[0][0] != seen[1][0]
     assert seen[0][1] != seen[1][1]
+
+
+# -- only the page is compressed -----------------------------------------------------------------------------
+
+
+def test_nothing_but_the_page_goes_through_the_compressor(db, repo_root, compress_calls):
+    paths = ["/healthz", "/v1/latest", "/v1/history", "/v1/freshness", "/v1/methodology", "/openapi.json", "/v1/nope"]
+    with rest_client(make_app(db, repo_root)) as client:
+        print_id = make_ops(db, repo_root).call("history", {}).points[-1].print_id
+        paths.append(f"/v1/prints/{print_id}/chart.svg")
+        for path in paths:
+            status, headers, raw = fetch(client, path, "gzip")
+            assert status in (200, 404), path
+            assert "content-encoding" not in headers and "vary" not in headers, path
+            assert raw[:2] != GZIP_MAGIC, path
+        assert compress_calls == []
+        fetch(client, "/", "identity")
+        assert compress_calls == []
+        fetch(client, "/", "gzip")
+        assert len(compress_calls) == 1
+
+
+def test_the_middleware_stack_has_no_compressor(db, repo_root):
+    app = make_app(db, repo_root)
+    assert app.user_middleware
+    for entry in app.user_middleware:
+        name = f"{entry.cls.__module__}.{entry.cls.__name__}".lower()
+        assert "gzip" not in name and "compress" not in name, name
+
+
+async def _post_mcp(app, protocol: str, body: bytes, accept_encoding: str):
+    import httpx2
+
+    headers = {
+        "Host": "127.0.0.1:8080",
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "Accept-Encoding": accept_encoding,
+        "MCP-Protocol-Version": protocol,
+    }
+    if protocol != PROTOCOLS[0]:
+        headers["Mcp-Method"] = "tools/list"  # the 2026 era names the method in a header too
+    client = httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url=BASE_URL)
+    async with app.router.lifespan_context(app), client as http:
+        response = await http.post("/mcp", content=body, headers=headers)
+        return response.status_code, response.headers, response.content
+
+
+def initialize_body(protocol: str) -> bytes:
+    if protocol == PROTOCOLS[0]:
+        message = {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": protocol,
+                "capabilities": {},
+                "clientInfo": {"name": "probe", "version": "0"},
+            },
+        }
+    else:
+        meta = {"io.modelcontextprotocol/protocolVersion": protocol, "io.modelcontextprotocol/clientCapabilities": {}}
+        message = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {"_meta": meta}}
+    return json.dumps(message).encode()
+
+
+@pytest.mark.parametrize("protocol", PROTOCOLS)
+def test_the_mcp_mount_answers_the_same_bytes_with_and_without_gzip_in_the_request(
+    db, repo_root, compress_calls, protocol
+):
+    body = initialize_body(protocol)
+    replies = [
+        asyncio.run(_post_mcp(make_app(db, repo_root), protocol, body, accept_encoding))
+        for accept_encoding in ("identity", "gzip")
+    ]
+    for status, headers, content in replies:
+        assert status == 200
+        assert len(content) > 100
+        assert "content-encoding" not in headers and "vary" not in headers
+    assert replies[0][2] == replies[1][2]
+    assert compress_calls == []
+
+
+async def _open_event_stream(app) -> dict:
+    """GET /mcp as an event stream, run as a raw ASGI call; returns the ``http.response.start`` message."""
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": "/mcp",
+        "raw_path": b"/mcp",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [
+            (b"host", b"127.0.0.1:8080"),
+            (b"accept", b"text/event-stream"),
+            (b"accept-encoding", b"gzip"),
+            (b"mcp-protocol-version", PROTOCOLS[0].encode()),
+        ],
+        "client": ("127.0.0.1", 50000),
+        "server": ("127.0.0.1", 8080),
+    }
+    stop = asyncio.Event()
+    sent: list[dict] = []
+
+    async def receive():
+        await stop.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        sent.append(message)
+
+    async with app.router.lifespan_context(app):
+        task = asyncio.ensure_future(app(scope, receive, send))
+        await asyncio.sleep(0.3)
+        stop.set()
+        await asyncio.wait_for(task, timeout=10)
+    starts = [m for m in sent if m["type"] == "http.response.start"]
+    assert starts
+    return starts[0]
+
+
+def test_the_mcp_event_stream_is_not_compressed_either(db, repo_root, compress_calls):
+    start = asyncio.run(_open_event_stream(make_app(db, repo_root)))
+    headers = {k.decode().lower(): v.decode() for k, v in start["headers"]}
+    assert start["status"] == 200
+    assert headers["content-type"].startswith("text/event-stream")
+    assert "content-encoding" not in headers and "vary" not in headers
+    assert compress_calls == []
+
+
+# -- the size ------------------------------------------------------------------------------------------------
+
+
+def months_from(count: int, year: int = 2014, month: int = 1) -> list[str]:
+    out = []
+    for i in range(count):
+        total = year * 12 + (month - 1) + i
+        out.append(f"{total // 12}-{total % 12 + 1:02d}")
+    return out
+
+
+def ramp(periods, *, base=100.0, step=1.0, key=None):
+    key = key or list(chart.CONTEXT_TEXT)[0]
+    points = tuple(view.MonthlyPoint(period, f"{period}-28", base + step * i) for i, period in enumerate(periods))
+    return view.MonthlySeries(key, "label", "basis", "citation", None, points)
+
+
+def five_series() -> list:
+    """The five ramps of the budget measure, in ``chart.CONTEXT_TEXT`` order (K185 item 2, K187)."""
+    keys = list(chart.CONTEXT_TEXT)
+    assert len(keys) == 5
+    return [
+        ramp(months_from(120, 2016, 12), base=100.0, step=3.0, key=keys[0]),
+        ramp(months_from(156, 2013, 12), base=50.0, step=1.5, key=keys[1]),
+        ramp(months_from(114, 2017, 6), base=70.0, step=1.0, key=keys[2]),
+        ramp(months_from(156, 2013, 12), base=100.0, step=0.8, key=keys[3]),
+        ramp(months_from(156, 2013, 12), base=60.0, step=0.5, key=keys[4]),
+    ]
+
+
+def synthetic_points(history, count: int) -> list:
+    """``count`` official months from 2014-01: back-test finals, then two live points."""
+    out = []
+    for i in range(count):
+        score = float((i * 7) % 101)
+        live = i >= count - 2
+        out.append(
+            history.points[0].model_copy(
+                update={
+                    "print_id": i + 1,
+                    "ref_period": f"{2014 + i // 12}-{i % 12 + 1:02d}",
+                    "score": score,
+                    "display": f"{score:.1f}",
+                    "origin": "live" if live else "backfill",
+                    "backtest": not live,
+                    "kind": "final",
+                }
+            )
+        )
+    return out
+
+
+def long_history_operations(count: int) -> tuple[Operation, ...]:
+    """The registry with ``history`` returning ``count`` synthetic official months."""
+    ops_list = []
+    for op in OPERATIONS:
+        if op.name != "history":
+            ops_list.append(op)
+            continue
+
+        def handler(ops, req, _real=op.handler):
+            history = _real(ops, req)
+            return history.model_copy(update={"points": synthetic_points(history, count), "count": count})
+
+        ops_list.append(Operation(**{**op.__dict__, "handler": handler}))
+    return tuple(ops_list)
+
+
+def test_the_compressed_page_of_154_months_with_five_series_stays_under_its_ceiling(
+    db, repo_root, fixed_nonce, monkeypatch
+):
+    monkeypatch.setattr(view, "page_series", lambda _settings: five_series())
+    operations = long_history_operations(154)
+    expected = expected_page(db, repo_root, operations=operations)
+    with rest_client(make_app(db, repo_root, operations=operations)) as client:
+        _s, _h, plain = fetch(client, "/", None)
+        status, headers, packed = fetch(client, "/", "gzip")
+    assert status == 200
+    assert plain == expected
+    assert len(plain) < UNCOMPRESSED_CEILING
+    assert plain.decode("utf-8").count('<div class="span win"') == 142 + 8
+    assert headers["content-encoding"] == "gzip"
+    assert headers["content-length"] == str(len(packed))
+    assert len(packed) < COMPRESSED_CEILING
+    assert gzip.decompress(packed) == plain
+    print(f"page bytes {len(plain)}, gzipped bytes {len(packed)}, ratio {len(plain) / len(packed):.1f}")
+
+
+def test_the_openapi_document_says_nothing_about_encodings_and_lists_no_asset_route(db, repo_root):
+    with rest_client(make_app(db, repo_root)) as client:
+        status, openapi, _headers = rest_call(client, "GET", "/openapi.json")
+    assert status == 200
+    assert set(openapi["paths"]) == {op.path for op in OPERATIONS}
+    text = json.dumps(openapi).lower()
+    for word in ("gzip", "accept-encoding", "content-encoding"):
+        assert word not in text, word
+    for hidden in ("/", "/healthz", "/v1/prints/{print_id}/chart.svg"):
+        assert hidden not in openapi["paths"]
