@@ -9,12 +9,22 @@ body and an independent build are compared byte for byte. A spy on ``chart.page_
 
 from __future__ import annotations
 
+import ast
 import datetime as dt
+import gc
 import gzip
 import importlib
+import io
 import re
+import shutil
 import sqlite3
+import struct
+import subprocess
+import threading
+import time
 import types
+import weakref
+import zlib
 from pathlib import Path
 
 import pytest
@@ -24,12 +34,13 @@ from svc_support import FakeClock
 from svc_surfaces import rest_client
 from svc_worlds import combined_world, world_copy
 
-from gli import api, chart, disclaimer
+from gli import api, chart, disclaimer, operations, svg
 from gli.api import build_app
 from gli.config import load_settings
 from gli.context import store as context_store
 from gli.context import view
-from gli.operations import Ops
+from gli.errors import GliError
+from gli.operations import OPERATIONS, Operation, Ops
 
 
 class _Late:
@@ -404,3 +415,294 @@ def test_an_entry_expires_after_the_page_reload_interval(db, repo_root, fixed_no
         clock.advance(seconds=2)
         fetch(client, None)
         assert len(builds) == 2
+
+
+# -- the cache itself: concurrency, memory, and falling back ---------------------------------------------------
+
+
+def test_concurrent_first_requests_build_once(db, repo_root, monkeypatch):
+    real = chart.page_html
+    count: list[int] = []
+
+    def slow(**kwargs):
+        count.append(1)
+        time.sleep(0.3)
+        return real(**kwargs)
+
+    monkeypatch.setattr(chart, "page_html", slow)
+    ops = make_ops(db, repo_root)
+    cache = pagecache.ChartPageCache(ops)
+    gate = threading.Barrier(8)
+    bodies: list[bytes] = []
+
+    def one(index: int) -> None:
+        gate.wait()
+        bodies.append(cache.render(NONCE, packed=index % 2 == 0))
+
+    threads = [threading.Thread(target=one, args=(i,)) for i in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+    assert len(count) == 1 and len(bodies) == 8
+    monkeypatch.setattr(chart, "page_html", real)
+    expected = expected_page(ops)
+    assert {gzip.decompress(b) if b[:2] == GZIP_MAGIC else b for b in bodies} == {expected}
+
+
+def test_one_entry_is_held_and_the_old_one_is_dropped(db, repo_root):
+    ops = make_ops(db, repo_root)
+    cache = pagecache.ChartPageCache(ops)
+    assert cache.size == 0
+    cache.render(NONCE, packed=False)
+    assert cache.size == 1
+    old = weakref.ref(cache._entry)
+    add_print(db)
+    cache.render(NONCE, packed=False)
+    assert cache.size == 1
+    gc.collect()
+    assert old() is None
+
+
+def test_a_failed_operation_degrades_the_page_as_before_and_is_not_cached(db, repo_root, builds):
+    def failing(base=OPERATIONS):
+        out = []
+        for op in base:
+            if op.name != "status":
+                out.append(op)
+                continue
+
+            def handler(_ops, _req):
+                raise GliError("fault")
+
+            out.append(Operation(**{**op.__dict__, "handler": handler}))
+        return tuple(out)
+
+    ops = make_ops(db, repo_root, operations=failing())
+    cache = pagecache.ChartPageCache(ops)
+    for packed in (False, True):
+        body = cache.render(NONCE, packed=packed)
+        assert (gzip.decompress(body) if packed else body).decode().count("Freshness not available.") == 1
+    assert cache.size == 0 and len(builds) == 2
+
+
+def test_a_key_that_cannot_be_read_serves_the_page_without_the_cache(db, repo_root, builds, monkeypatch):
+    def broken(_ops, _now):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(module(), "data_version", broken)
+    ops = make_ops(db, repo_root)
+    cache = pagecache.ChartPageCache(ops)
+    expected = expected_page(ops)
+    builds.clear()
+    assert cache.render(NONCE, packed=False) == expected
+    assert gzip.decompress(cache.render(NONCE, packed=True)) == expected
+    assert cache.size == 0 and len(builds) == 2
+
+
+def test_a_marker_in_the_page_text_is_not_cached_and_the_page_is_still_right(db, repo_root, builds):
+    def hostile(base=OPERATIONS):
+        out = []
+        for op in base:
+            if op.name != "methodology":
+                out.append(op)
+                continue
+
+            def handler(ops, req, _real=op.handler):
+                found = _real(ops, req)
+                return found.model_copy(update={"band_names": [pagecache.NONCE_MARK, *found.band_names[1:]]})
+
+            out.append(Operation(**{**op.__dict__, "handler": handler}))
+        return tuple(out)
+
+    ops = make_ops(db, repo_root, operations=hostile())
+    cache = pagecache.ChartPageCache(ops)
+    body = cache.render(NONCE, packed=False)
+    assert body == expected_page(ops)
+    assert pagecache.NONCE_MARK.encode() in body and cache.size == 0
+
+
+@pytest.mark.parametrize("nonce", ["plain", 'a&b"c<d>\'e', "ünï-€"])
+def test_the_stamped_nonce_is_escaped_exactly_as_the_page_escapes_it(db, repo_root, nonce):
+    ops = make_ops(db, repo_root)
+    cache = pagecache.ChartPageCache(ops)
+    expected = expected_page(ops, nonce)
+    assert cache.render(nonce, packed=False) == expected
+    assert gzip.decompress(cache.render(nonce, packed=True)) == expected
+
+
+# -- the compressed body: one member, built from joined parts ---------------------------------------------------
+
+
+def test_the_compressed_body_is_one_gzip_member_with_its_own_checksum_and_size(db, repo_root):
+    ops = make_ops(db, repo_root)
+    cache = pagecache.ChartPageCache(ops)
+    packed = cache.render(NONCE, packed=True)
+    plain = cache.render(NONCE, packed=False)
+    assert packed[:10] == pagecache.GZIP_HEAD and packed[4:8] == b"\x00\x00\x00\x00"
+    assert struct.unpack("<II", packed[-8:]) == (zlib.crc32(plain), len(plain))
+    decoder = zlib.decompressobj(zlib.MAX_WBITS | 16)
+    assert decoder.decompress(packed) == plain and decoder.eof and decoder.unused_data == b""
+    assert gzip.GzipFile(fileobj=io.BytesIO(packed)).read() == plain
+
+
+@pytest.mark.skipif(shutil.which("gzip") is None, reason="no gzip program")
+def test_the_gzip_program_accepts_the_compressed_body(db, repo_root):
+    cache = pagecache.ChartPageCache(make_ops(db, repo_root))
+    packed, plain = cache.render(NONCE, packed=True), cache.render(NONCE, packed=False)
+    tested = subprocess.run(["gzip", "-t"], input=packed, capture_output=True, check=False)
+    assert tested.returncode == 0, tested.stderr
+    unpacked = subprocess.run(["gzip", "-dc"], input=packed, capture_output=True, check=False)
+    assert unpacked.returncode == 0 and unpacked.stdout == plain
+
+
+def test_a_splice_that_does_not_decode_is_replaced_by_compressing_the_whole_page(db, repo_root, monkeypatch, caplog):
+    real = pagecache._deflate
+    monkeypatch.setattr(module(), "_deflate", lambda data, last=False: real(data[::-1], last=last))
+    ops = make_ops(db, repo_root)
+    cache = pagecache.ChartPageCache(ops)
+    with caplog.at_level("ERROR", logger="gli.pagecache"):
+        packed = cache.render(NONCE, packed=True)
+    monkeypatch.setattr(module(), "_deflate", real)
+    assert gzip.decompress(packed) == expected_page(ops)
+    assert any("did not decode" in record.message for record in caplog.records)
+
+
+def test_the_compressed_page_of_the_154_month_world_decodes_to_the_page_under_the_ceiling(
+    db, repo_root, fixed_nonce, monkeypatch
+):
+    # the K195 world: 154 official months and five context series, through the route
+    import test_svc_chart_gzip as base
+
+    monkeypatch.setattr(view, "page_series", lambda _settings: base.five_series())
+    operations_list = base.long_history_operations(154)
+    ops = make_ops(db, repo_root, operations=operations_list)
+    expected = expected_page(ops)
+    with rest_client(make_app(ops)) as client:
+        _s, _h, plain = fetch(client, None)
+        _s, headers, packed = fetch(client, "gzip")
+        _s, _h, packed_again = fetch(client, "gzip")
+    assert plain == expected and gzip.decompress(packed) == expected
+    assert len(plain) < base.UNCOMPRESSED_CEILING and len(packed) < base.COMPRESSED_CEILING
+    whole = len(gzip.compress(plain, compresslevel=9, mtime=0))
+    assert len(packed) <= whole * 1.01  # joined parts cost about what one stream costs (a gain or a loss under 1 per cent)
+    assert packed == packed_again  # the nonce is fixed here; with the real one the bytes differ (tested above)
+    print(f"page bytes {len(plain)}, joined gzip bytes {len(packed)}, one-stream level 9 bytes {whole}")
+
+
+# -- what the key covers, and what the cache never does -------------------------------------------------------
+
+
+def test_the_build_reads_only_tables_the_key_covers(db, repo_root, monkeypatch):
+    seed_overlay(db)
+    reads: dict[str, set[str]] = {"main": set(), "context": set()}
+
+    def recording(real, which):
+        def opener(path):
+            conn = real(path)
+
+            def authorize(action, arg1, _arg2, _db, _source):
+                if action == sqlite3.SQLITE_READ and arg1 and not arg1.startswith("sqlite_"):
+                    reads[which].add(arg1)
+                return sqlite3.SQLITE_OK
+
+            conn.set_authorizer(authorize)
+            return conn
+
+        return opener
+
+    ops = make_ops(db, repo_root, env={"GLI_CONTEXT": "1"})
+    cache = pagecache.ChartPageCache(ops)
+    key = pagecache.data_version(ops, ops.ctx.now())  # the key queries are not part of the build
+    monkeypatch.setattr(operations, "open_reader", recording(operations.open_reader, "main"))
+    monkeypatch.setattr(context_store, "open_reader", recording(context_store.open_reader, "context"))
+    assert cache._build(key) is not None
+    assert reads["main"] == set(pagecache.KEY_TABLES) | set(pagecache.READ_NOT_PRINTED)
+    assert reads["context"] == set(pagecache.CONTEXT_KEY_TABLES)
+
+
+def test_the_key_queries_read_exactly_the_tables_they_declare(db, repo_root, monkeypatch):
+    seed_overlay(db)
+    reads: dict[str, set[str]] = {"main": set(), "context": set()}
+
+    def recording(real, which):
+        def opener(path):
+            conn = real(path)
+
+            def authorize(action, arg1, _arg2, _db, _source):
+                if action == sqlite3.SQLITE_READ and arg1 and not arg1.startswith("sqlite_"):
+                    reads[which].add(arg1)
+                return sqlite3.SQLITE_OK
+
+            conn.set_authorizer(authorize)
+            return conn
+
+        return opener
+
+    ops = make_ops(db, repo_root, env={"GLI_CONTEXT": "1"})
+    monkeypatch.setattr(operations, "open_reader", recording(operations.open_reader, "main"))
+    monkeypatch.setattr(context_store, "open_reader", recording(context_store.open_reader, "context"))
+    pagecache.data_version(ops, ops.ctx.now())
+    assert reads["main"] == set(pagecache.KEY_TABLES)
+    assert reads["context"] == set(pagecache.CONTEXT_KEY_TABLES)
+
+
+def test_a_compressed_hit_deflates_only_the_two_stamped_strings(db, repo_root, monkeypatch):
+    cache = pagecache.ChartPageCache(make_ops(db, repo_root))
+    cache.render(NONCE, packed=True)  # the build
+    seen: list[int] = []
+    real = pagecache._deflate
+    monkeypatch.setattr(module(), "_deflate", lambda data, last=False: seen.append(len(data)) or real(data, last=last))
+    cache.render(OTHER_NONCE, packed=True)
+    assert seen == [len(OTHER_NONCE), len("2026-11-24T12:00:00Z")]
+    seen.clear()
+    cache.render(OTHER_NONCE, packed=False)
+    assert seen == []
+
+
+def test_the_data_version_follows_the_methodology_file_the_context_setting_and_the_context_file(db, repo_root, tmp_path):
+    methodology = tmp_path / "gli-copy.toml"
+    shutil.copy(Path(repo_root) / METHODOLOGY, methodology)
+    settings = load_settings({}, db=db, methodology=methodology)
+    ops = Ops(settings, context(FakeClock()))
+    now = ops.ctx.now()
+    base_key = pagecache.data_version(ops, now)
+    assert pagecache.data_version(ops, now) == base_key
+    with open(methodology, "a", encoding="utf-8") as handle:
+        handle.write("\n# edited\n")
+    assert pagecache.data_version(ops, now) != base_key
+    on = Ops(load_settings({"GLI_CONTEXT": "1"}, db=db, methodology=methodology), context(FakeClock()))
+    assert pagecache.data_version(on, now) != pagecache.data_version(ops, now)
+    absent = pagecache.data_version(on, now)
+    seed_overlay(db)
+    assert pagecache.data_version(on, now) != absent
+
+
+def test_nothing_the_cache_holds_is_written_to_disk():
+    tree = ast.parse(Path(pagecache.__file__).read_text(encoding="utf-8"))
+    imported = {
+        alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
+    } | {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
+    assert not imported & {"pickle", "shelve", "tempfile", "shutil", "sqlite3", "json", "marshal", "dbm"}
+    called = {
+        node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+    }
+    assert not called & {"open", "write", "write_bytes", "write_text", "dump", "mkstemp", "mkdir"}
+
+
+def test_the_max_chart_of_a_cached_page_is_the_stored_renderer_output(db, repo_root):
+    ops = make_ops(db, repo_root)
+    history, methodology = ops.call("history", {}), ops.call("methodology", {})
+    points = [
+        svg.ChartPoint(ref_period=p.ref_period, score=p.score, origin=p.origin, kind=p.kind, print_id=p.print_id)
+        for p in history.points
+    ]
+    old = svg.render_svg(
+        points, edges=methodology.band_edges, names=methodology.band_names, standing_line=disclaimer.STANDING_LINE
+    ).rstrip("\n")
+    with rest_client(make_app(ops)) as client:
+        fetch(client, "gzip")
+        _s, _h, hit = fetch(client, None)
+    assert old.encode("utf-8") in hit
