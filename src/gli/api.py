@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import gzip
 import inspect
 import json
 import logging
@@ -41,8 +40,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from gli import __version__, auth, chart, disclaimer, mcp_server, prints, svg
-from gli.context import view as context_view
+from gli import __version__, auth, chart, disclaimer, mcp_server, pagecache, prints, svg
 from gli.errors import HTTP_STATUS, ErrorBody, GliError
 from gli.operations import Operation, Ops
 from gli.redact import SECRET_PARAMS
@@ -130,14 +128,6 @@ def _add_operation_routes(app: FastAPI, ops: Ops, run_token: Any) -> None:
         )
 
 
-def _try_call(ops: Ops, name: str) -> Any:
-    """The result of an operation with no arguments, or ``None`` when it fails (the page degrades)."""
-    try:
-        return ops.call(name, {})
-    except GliError:
-        return None
-
-
 def _stored_chart(ops: Ops, print_id: int) -> tuple[str, str]:
     """``(svg text, source)`` of an official print: the stored chart, else the same renderer on demand."""
     with ops.reader() as conn:
@@ -179,25 +169,14 @@ def _add_asset_routes(app: FastAPI, ops: Ops, scheduler: Any) -> None:
             "disclaimer": disclaimer.STANDING_LINE,
         }
 
+    pages = pagecache.ChartPageCache(ops)  # one cache per app: the page is rendered once per data version
+
     @app.get("/", include_in_schema=False, response_class=HTMLResponse)
     def chart_page(request: Request) -> HTMLResponse:
-        history = _try_call(ops, "history")
-        status = _try_call(ops, "status")
-        methodology = _try_call(ops, "methodology")
-        nonce = secrets.token_urlsafe(16)
-        body = chart.page_html(
-            history=history,
-            status=status,
-            edges=None if methodology is None else methodology.band_edges,
-            names=None if methodology is None else methodology.band_names,
-            standing_line=disclaimer.STANDING_LINE,
-            nonce=nonce,
-            context=context_view.page_series(ops.settings),
-        )
-        # this page only: the one place that holds the whole body, and a sync route runs in the thread pool
+        nonce = secrets.token_urlsafe(16)  # fresh per response; the cache stamps it into the cached page
         packed = _accepts_gzip(request.headers.get("accept-encoding"))
         return HTMLResponse(
-            gzip.compress(body.encode("utf-8"), compresslevel=9, mtime=0) if packed else body,
+            pages.render(nonce, packed=packed),
             headers={
                 "Content-Security-Policy": chart.page_csp(nonce),
                 "X-Content-Type-Options": "nosniff",
