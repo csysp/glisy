@@ -11,15 +11,17 @@ the script is only checked by ``node --check`` and by a run against a stub DOM.
 from __future__ import annotations
 
 import hashlib
-import json
+import html
 import re
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
 from svc_context import seed_context, standard_bodies
+from svc_lazy import old_page, page_tree, reply_tree, run, window_url
 from svc_stores import METHODOLOGY, context
 from svc_support import FakeClock
 from svc_surfaces import rest_client
@@ -38,22 +40,10 @@ FORBIDDEN = ("DX" + "Y", "US" + "DX")
 SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 NODE = shutil.which("node")
 
-# The pins of this change, in one place. The HEAD page hashes are those of f22f349 (sha256 of the page of
-# ``render(count[, context=...])`` below); the plain and context script and style hashes are unchanged. The
-# "two" values (the two FRED series, the ramps of ``two_series``) were observed in the planning session of quick
-# 261213-mha with the pre-shift code of f22f349 extracted by git archive; the strip tests reproduce them from the
-# current tree. The "plain" values are unchanged. The earlier three-series values are not kept: no code can
-# produce them any more.
-HEAD_PAGE_HASHES = {
-    "plain": {
-        13: "31ae09ec4bd9ae8208c99ca419ba4f419e0461268210dbe3a1fcbaccdb788fe5",
-        130: "4477d8b85e055093101972d49a5029e9df03295371cc5af05a0f4d96a693cefa",
-    },
-    "two": {
-        13: "05d749dffdff419b8070069059e1ec85923ef47419c9ac99b43af1fb8dcac9fe",
-        130: "c7fc19492123a5dbb7c895815c40c66fd523da2371a432d42f8a2b3fd0ff96e2",
-    },
-}
+# The pins of this change, in one place. The plain and context script and style hashes are unchanged. The page of
+# 12 months or fewer is byte-identical to the page before the windows were fetched (``SHORT_PAGE_HASHES``); a longer
+# page is the lazy page (``LAZY_PAGE_HASHES``), and its Max wrapper is the HEAD wrapper (``HEAD_MAX_HASHES``). The
+# earlier whole-page pins of the page with its shift additions stripped are not kept: that page no longer exists.
 SHORT_PAGE_HASHES = {
     0: "392938b186d333b1bd6fb186611a36f6c0db5cc17350f1f7d475649a08690873",
     1: "106262168626eda39e4d01dc5846139e947227b57da13e84f22e42eca987662e",
@@ -73,9 +63,24 @@ HEAD_WRAPPER_HASHES = {
         "1y": "2addc7af176826c0c5d78ea905d017f0147b4a018c5d7d8e3a9e242bd8f7096d",
     },
 }
+LAZY_PAGE_HASHES = {  # observed after the lazy windows (quick 261214-jn1), nonce "n", the pages of ``lazy_render``
+    "plain": {
+        13: "6290aee19a4bfb0fa889c25e7e58c06ba040ae6f8a397f0e69d163cbd548ec56",
+        130: "c6adfe95f582472e398087f8c20d5f1cdf3d72141f37b1e31d0b7de7daed9b91",
+    },
+    "two": {
+        13: "fda024aad8e81214b5385360b77cf25189e713f187784136a13f4058802eacaa",
+        130: "7cce2976e46c6070913004abc97ca84fe4047f68b08277eea3f24a5d73ea6cc5",
+    },
+}
+# The Max wrapper of the page as the tree of fd9705a (before the change) wrote it, same inputs, same nonce.
+HEAD_MAX_HASHES = {
+    "plain": {13: "6bee2b571d5d6314ae7845cb752013a8c348e9665a09bb89f6f4cdc2766c6fcf", 130: HEAD_WRAPPER_HASHES["plain"]["max"]},
+    "two": {13: "cc3de9c457a485ded2a7d88d1d948fb8d808071e16475ee35d22e276e93c756c", 130: HEAD_WRAPPER_HASHES["two"]["max"]},
+}
+LAZY_SCRIPT_SHA256 = "d1f278b143b20a1f4381aeb8c3cf3ca3edb32dafb1c342fbe1f9fbf7798e3473"  # the lazy script, K197
 # Observed after the last edit of the shift script (not planner values); the plain and context variants are unchanged.
 SHIFT_STYLE_HASH = "48d259c11960e173d0fbe7d155d91a6f3368513c3437ceeffb7ec8e558e0b34e"
-SHIFT_SCRIPT_HASH = "00f7d28d451d7d50f6edae1702f278ee3a1942227a14ce628f5ff93bab31f911"
 STYLE_HASH = "6c041664efff8c6c0abe5c82c9d31fee6a8d246b5b506b3769a2e8d5f129067a"
 CONTEXT_STYLE_HASH = "4daf71db91ba1dcbeb132c7ff73f9adf0dfda7cd198a7676695eab5b605d5e82"
 PLAIN_SCRIPT_HASH = "b15c70994d7fb8a7139475e94afba37cd8a7d294fccbd4ea2bad5874a1cc5f54"
@@ -113,7 +118,8 @@ def fake_history(count: int):
     return NS(points=pts, count=count)
 
 
-def render(count: int, **kwargs) -> str:
+def lazy_render(count: int, **kwargs) -> str:
+    """The page ``chart.page_html`` serves: the Max chart, the controls and an empty holder for the windows (K197)."""
     history = None if count == 0 else fake_history(count)
     return chart.page_html(
         history=history,
@@ -124,6 +130,18 @@ def render(count: int, **kwargs) -> str:
         nonce="n",
         **kwargs,
     )
+
+
+def render(count: int, **kwargs) -> str:
+    """The page as it was before the windows were fetched: ``lazy_render`` with every window put back in its wrapper.
+
+    Each body is built by ``svc_lazy.old_page`` from the same ``chart.window_for`` call the route makes, so the
+    tests that read the wrappers of a page keep their assertions on the assembled text (K197).
+    """
+    page = lazy_render(count, **kwargs)
+    if count == 0:
+        return page
+    return old_page(page, direct_points(fake_history(count)), EDGES, NAMES, "S", kwargs.get("context") or [])
 
 
 def months_from(count: int, year: int = 2014, month: int = 1) -> list[str]:
@@ -294,23 +312,6 @@ def script_body(text: str) -> str:
     return re.search(r'<script nonce="[^"]*">\n(.*?)</script>', text, re.DOTALL).group(1)
 
 
-def strip_shift(text: str) -> str:
-    """The page without the shift additions (the markup contract): the HEAD bytes, or the text unchanged."""
-    if '<div class="shift"' not in text:
-        return text
-    text, removed = GROUP.subn("", text)
-    assert removed >= 1
-    block = windows_block(text)
-    assert block
-    text = text.replace(block, "", 1)
-    assert text.count(chart.SHIFT_STYLE + "</style>") == 1
-    text = text.replace(chart.SHIFT_STYLE + "</style>", "</style>")
-    offered = '<div id="overlays"' in text
-    shifted = chart._script("n", context=offered, shift=True)
-    assert text.count(shifted) == 1
-    return text.replace(shifted, chart._script("n", context=offered))
-
-
 def ramp(periods, *, base=100.0, step=1.0, key=None):
     key = key or list(chart.CONTEXT_TEXT)[0]
     points = tuple(view.MonthlyPoint(period, f"{period}-28", base + step * i) for i, period in enumerate(periods))
@@ -367,8 +368,10 @@ def test_the_shift_constants_and_the_style_suffix():
 def test_an_unknown_span_key_is_refused_by_shift_windows():
     points = chart_points(fake_history(30))
     with pytest.raises(ValueError):
-        chart.shift_windows(points, EDGES, NAMES, "S", None, "10y")
-    assert chart.shift_windows(points, EDGES, NAMES, "S", None, "1y") is not None
+        chart.shift_windows(points, "nope")
+    with pytest.raises(ValueError):
+        chart.shift_windows(points, "10y")
+    assert chart.shift_windows(points, "1y") is not None
 
 
 def test_the_old_script_and_style_variants_keep_their_head_bytes():
@@ -376,41 +379,49 @@ def test_the_old_script_and_style_variants_keep_their_head_bytes():
     assert sha(chart.CONTEXT_STYLE) == CONTEXT_STYLE_HASH
     assert sha(chart._script("n")) == PLAIN_SCRIPT_HASH
     assert sha(chart._script("n", context=True)) == CONTEXT_SCRIPT_HASH
-    assert chart._script("n", shift=False) == chart._script("n")
-    assert chart._script("n", context=True, shift=False) == chart._script("n", context=True)
-    assert chart._script("n", shift=True) == chart._script("n", context=True, shift=True)
-    assert chart._script("n", shift=True) != chart._script("n")
+    assert chart._script("n", lazy=False) == chart._script("n")
+    assert chart._script("n", context=True, lazy=False) == chart._script("n", context=True)
+    assert chart._script("n", lazy=True) == chart._script("n", context=True, lazy=True)
+    assert chart._script("n", lazy=True) != chart._script("n")
 
 
 # -- the tracer: one step through GET / -------------------------------------------------------------------
 
 
-def test_thirteen_months_give_exactly_one_hidden_window_that_is_the_renderer_output(db, repo_root):
-    ops = make_ops(db, repo_root, operations=long_history_operations(13))
+def test_thirteen_months_offer_exactly_one_earlier_window_that_is_the_renderer_output(db, repo_root):
+    operations = long_history_operations(13)
+    ops = make_ops(db, repo_root, operations=operations)
     history = ops.call("history", {})
     methodology = ops.call("methodology", {})
     text = long_page(db, repo_root, 13).text
     points = chart_points(history)
     assert [p.ref_period for p in points][:1] == ["2014-01"] and points[-1].ref_period == "2015-01"
 
-    block = windows_block(text)
-    assert block.startswith('<div id="windows">\n<div class="span win" id="win-1y-2014-01" ')
-    assert block.count('<div class="span win"') == 1
+    # the page holds no window: an empty holder, one wrapper (Max) and the two labels of the group
+    assert '<div id="windows"></div>' in text and 'class="span win"' not in text
+    assert text.count('<div class="span"') == 1 and list(wrapper_bodies(text)) == ["max"]
     assert text.index('<div id="windows">') < text.index('<div class="span" id="span-max"')
-    header = '<div class="span win" id="win-1y-2014-01" data-span="1y" data-from="2014-01" data-months="12" hidden>\n'
-    assert header in block
-    ((month, start, body),) = windows_of(text)
-    assert (month, start) == ("2014-01", "2014-01")
+    assert groups_of(text)["1y"][0] == ["2014-01 to 2014-12", "2014-02 to 2015-01"]
+    offered = chart.shift_windows(points, "1y")
+    assert [w.first for w in offered.windows] == ["2014-01"] and offered.latest_first == "2014-02"
 
+    # the route answers the one earlier window with the renderer output over the first twelve months
+    reply = get(db, repo_root, window_url("1y", "2014-01"), operations=operations)
+    assert reply.status_code == 200
     window_points = points[0:12]
     expected = svg.render_svg(
         window_points, edges=methodology.band_edges, names=methodology.band_names, standing_line=disclaimer.STANDING_LINE
     ).rstrip("\n")
-    assert first_svg(body) == expected
     shown = [p.ref_period for p in window_points]
     assert shown[0] == "2014-01" and shown[-1] == "2014-12"
-    assert body == expected + "\n" + chart.overlay_svg(shown)  # the marker overlay sits second
+    window = chart.window_for(
+        points, methodology.band_edges, methodology.band_names, disclaimer.STANDING_LINE, None, "1y", "2014-01", None
+    )
+    assert window.chart.rstrip("\n") == expected
+    assert window.marks == chart.overlay_svg(shown)  # the marker overlay sits second
+    assert reply.text == chart.window_xml(window) and expected in reply.text
     assert re.findall(r'class="axis-label"[^>]*>([^<]*)<', expected) == ["2014-01", "2014-12"]
+    assert get(db, repo_root, window_url("1y", "2014-02"), operations=operations).status_code == 404  # the latest year
 
     backtest = re.findall(r'<polyline class="backtest" points="([^"]*)"', expected)
     live = re.findall(r'<polyline class="live" points="([^"]*)"', expected)
@@ -422,10 +433,14 @@ def test_thirteen_months_give_exactly_one_hidden_window_that_is_the_renderer_out
         y = f"{212 - float((j * 7) % 101) / 100 * 184:.2f}"
         assert pair == f"{x},{y}", j
 
-    # the latest year is the existing 1y wrapper, not duplicated (points 1 to 12)
-    latest = wrapper_bodies(text)["1y"]
-    assert re.findall(r'class="axis-label"[^>]*>([^<]*)<', first_svg(latest)) == ["2014-02", "2015-01"]
-    assert text.count('data-span="1y"') == 4  # the button, the group, the window and the latest year wrapper
+    # the latest year is the route's span answer without a start, not a wrapper of the page (points 1 to 12)
+    latest = get(db, repo_root, window_url("1y"), operations=operations)
+    assert latest.status_code == 200
+    assert re.findall(r'class="axis-label"[^>]*>([^<]*)<', first_svg(latest.text[latest.text.index("\n") + 1 :])) == [
+        "2014-02",
+        "2015-01",
+    ]
+    assert text.count('data-span="1y"') == 2  # the button and the group
 
 
 def test_the_controls_are_one_hidden_range_group_after_the_span_buttons(db, repo_root):
@@ -469,10 +484,12 @@ def test_the_max_chart_is_the_renderer_output_over_every_point(db, repo_root):
 
 
 @pytest.mark.parametrize("count", [13, 130])
-def test_strip_removing_the_additions_recovers_the_head_page_without_context(count):
-    text = render(count)
-    assert text != strip_shift(text)
-    assert sha(strip_shift(text)) == HEAD_PAGE_HASHES["plain"][count]
+def test_the_lazy_page_without_context_has_the_pinned_bytes_and_the_head_max_wrapper(count):
+    text = lazy_render(count)
+    assert sha(text) == LAZY_PAGE_HASHES["plain"][count]
+    assert head_wrapper_hashes(text)["max"] == HEAD_MAX_HASHES["plain"][count]  # the Max wrapper is the HEAD bytes
+    assert '<div class="shift"' in text and '<div id="windows"></div>' in text
+    assert text != render(count) and chart.SHIFT_STYLE in text
 
 
 @pytest.mark.parametrize("count", [0, 1, 4, 12])
@@ -481,7 +498,6 @@ def test_short_pages_have_no_window_no_shift_and_the_plain_bytes(count):
     assert '<div id="windows"' not in text and 'class="shift"' not in text and "id=\"shift-" not in text
     assert "data-from" not in text and "win-" not in text
     assert chart._script("n") in text and chart.SHIFT_STYLE not in text
-    assert strip_shift(text) == text
     if count in SHORT_PAGE_HASHES:
         assert sha(text) == SHORT_PAGE_HASHES[count]
 
@@ -491,15 +507,17 @@ def test_a_history_with_a_hostile_last_period_offers_no_shift():
     history.points[-1].ref_period = "<img src=x>"
     text = chart.page_html(history=history, status=None, edges=EDGES, names=NAMES, standing_line="S", nonce="n")
     assert "<img" not in text
-    assert '<div id="windows"' not in text and 'class="shift"' not in text and "data-from" not in text
-    assert chart._script("n") in text and chart.SHIFT_STYLE not in text
+    assert chart.shift_windows(direct_points(history), "1y") is None and chart.shift_windows(direct_points(history), "5y") is None
+    markup = re.sub(r"<script.*?</script>", "", text, flags=re.DOTALL)
+    assert 'class="shift"' not in markup and "data-from" not in markup and "data-windows" not in markup
+    assert chart._script("n", lazy=True) in text and chart.SHIFT_STYLE not in text
 
 
 # -- the script under node ------------------------------------------------------------------------------------
 
 
-def test_the_shift_script_obeys_the_page_rules():
-    script = script_body(chart._script("n", shift=True))
+def test_the_lazy_script_obeys_the_page_rules():
+    script = script_body(chart._script("n", lazy=True))
     for needed in (
         "location.hash",
         "#span=",
@@ -523,6 +541,9 @@ def test_the_shift_script_obeys_the_page_rules():
         "aria-valuetext",
         "#spans button",
         "#overlays button",
+        "/v1/chart/window?span=",
+        "DOMParser",
+        "importNode",
     ):
         assert needed in script, needed
     for forbidden in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "=>", "`"):
@@ -535,13 +556,14 @@ def test_the_shift_script_obeys_the_page_rules():
         assert key not in script
     for old in ("shift-from", "shift-prev", "shift-next", "shift-latest", "Earlier", "Later"):
         assert old not in script, old
+    assert script.isascii()
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
 @pytest.mark.parametrize("context_variant", [False, True])
-def test_node_accepts_the_shift_script(tmp_path, context_variant):
+def test_node_accepts_the_lazy_script(tmp_path, context_variant):
     path = tmp_path / "page.js"
-    path.write_text(script_body(chart._script("n", context=context_variant, shift=True)), encoding="utf-8")
+    path.write_text(script_body(chart._script("n", context=context_variant, lazy=True)), encoding="utf-8")
     done = subprocess.run([NODE, "--check", str(path)], capture_output=True, text=True, timeout=30)
     assert done.returncode == 0, done.stderr
 
@@ -557,25 +579,33 @@ def window_labels(starts: list[str], months: int = 12) -> list[str]:
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
 def test_the_script_and_labels_of_the_served_page_drive_the_one_window_of_the_tracer(db, repo_root, tmp_path):
+    operations = long_history_operations(13)
     text = long_page(db, repo_root, 13).text
     labels, _lines = groups_of(text)["1y"]
     assert labels == ["2014-01 to 2014-12", "2014-02 to 2015-01"]
+    page, script = page_tree(text)
+    replies = {}
+    for start in (None, "2014-01"):  # the replies of the real route for the two windows of the page
+        url = window_url("1y", start)
+        body = get(db, repo_root, url, operations=operations).text
+        replies[url] = {"status": 200, "body": body, "tree": reply_tree(body)}
     release = {"op": "change", "span": "1y"}
-    state = run_node(
-        tmp_path,
-        False,
-        script=script_body(text),
-        groups=[{"span": "1y", "months": 12, "labels": labels}],
-        spans=[["max", 0], ["1y", 12]],
-        scenarios=[
-            scenario("start on the latest year", "#span=1y"),
-            scenario("preview", "#span=1y", *drag("1y", [0])),
-            scenario("release", "#span=1y", *drag("1y", [0]), release, {"op": "hashchange"}),
-            scenario("back to the latest", "#span=1y&from=2014-01", *drag("1y", [1]), release),
-            scenario("latest button", "#span=1y&from=2014-01", {"op": "latest", "span": "1y"}),
-            scenario("the latest start in the hash", "#span=1y&from=2014-02"),
-            scenario("hostile start", "#span=1y&from=2014-03"),
-        ],
+    state = summarize(
+        run(
+            tmp_path,
+            script,
+            page,
+            replies,
+            [
+                scenario("start on the latest year", "#span=1y"),
+                scenario("preview", "#span=1y", *drag("1y", [0])),
+                scenario("release", "#span=1y", *drag("1y", [0]), release, {"op": "hashchange"}),
+                scenario("back to the latest", "#span=1y&from=2014-01", *drag("1y", [1]), release),
+                scenario("latest button", "#span=1y&from=2014-01", {"op": "latest", "span": "1y"}),
+                scenario("the latest start in the hash", "#span=1y&from=2014-02"),
+                scenario("hostile start", "#span=1y&from=2014-03"),
+            ],
+        )
     )
     group = state["start on the latest year"]["snap"]
     assert group["wraps"] == ["1y"] and group["groups"]["1y"] == {
@@ -596,6 +626,7 @@ def test_the_script_and_labels_of_the_served_page_drive_the_one_window_of_the_tr
         "latest": False,
         "noteHidden": False,
     }
+    assert window_url("1y", "2014-01") in preview["fetches"]  # the window came from the route, once
     released = state["release"]
     assert (released["hash"], released["writes"]) == ("#span=1y&from=2014-01", 1)
     assert released["snap"]["wraps"] == ["win-1y-2014-01"]
@@ -603,6 +634,7 @@ def test_the_script_and_labels_of_the_served_page_drive_the_one_window_of_the_tr
     assert (state["latest button"]["hash"], state["latest button"]["writes"]) == ("#span=1y", 1)
     assert state["the latest start in the hash"]["snap"] == state["start on the latest year"]["snap"]
     assert state["hostile start"]["snap"]["wraps"] == ["max"] and state["hostile start"]["writes"] == 0
+    assert all(url in replies or url == "/v1/history" for run_ in state.values() for url in run_["fetches"])
 
 
 STARTS = ["2014-01", "2014-02", "2014-03", "2014-04"]  # the last is the latest year
@@ -615,229 +647,6 @@ GROUPS = [
 ]
 SERIES_KEYS = list(chart.CONTEXT_TEXT)[:2]
 SPAN_ROWS = [["max", 0], ["10y", 120], ["5y", 60], ["1y", 12]]
-
-HARNESS = r"""
-const fs = require('fs');
-const source = fs.readFileSync(process.argv[2], 'utf8');
-const cfg = JSON.parse(process.argv[3]);
-
-let stats = null;
-function resetStats() { stats = { created: 0, appended: 0, hidden: [], hashWrites: 0, read: 0, valuetext: 0 }; }
-resetStats();
-
-function sinkTrap(obj) {
-  ['innerHTML', 'outerHTML'].forEach(function (name) {
-    Object.defineProperty(obj, name, { get() { return ''; }, set() { throw new Error('markup sink ' + name); } });
-  });
-  obj.insertAdjacentHTML = function () { throw new Error('markup sink insertAdjacentHTML'); };
-}
-
-function el(attrs, extra) {
-  const e = Object.assign({
-    attrs: Object.assign({}, attrs), hidden: false, disabled: false, listeners: {}, kids: [], textContent: '',
-    getAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name) ? this.attrs[name] : null; },
-    setAttribute(name, value) { this.attrs[name] = String(value); },
-    addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
-    appendChild(k) { stats.appended += 1; this.kids.push(k); },
-    querySelectorAll(sel) {
-      if (sel === 'div.ctx') { return this.kids.filter(function (k) { return k.kind === 'layer'; }); }
-      if (sel === '[data-series]') { return this.kids.filter(function (k) { return k.kind === 'layer' || k.kind === 'legend'; }); }
-      return [];
-    },
-    querySelector(sel) { return sel === 'svg' ? this.kids.filter(function (k) { return k.tag === 'svg'; })[0] || null : null; },
-    getBoundingClientRect() { return { left: 0, width: 720 }; },
-  }, extra || {});
-  sinkTrap(e);
-  return e;
-}
-
-function track(e, kind, key) {
-  let v = e.hidden;
-  Object.defineProperty(e, 'hidden', {
-    get() { return v; }, set(x) { v = x; stats.hidden.push({ kind, key }); }, enumerable: true, configurable: true,
-  });
-}
-
-function trackText(e) {
-  let v = e.textContent;
-  Object.defineProperty(e, 'textContent', {
-    get() { return v; }, set(x) { v = String(x); stats.read += 1; }, enumerable: true, configurable: true,
-  });
-  const inner = e.setAttribute;
-  e.setAttribute = function (name, value) {
-    if (name === 'aria-valuetext') { stats.valuetext += 1; }
-    inner.call(this, name, value);
-  };
-}
-
-function build() {
-  const dom = { wraps: [], spanButtons: [], ctxButtons: [], series: [], groups: [] };
-  const specs = [];
-  cfg.groups.forEach(function (g) {
-    g.labels.slice(0, -1).forEach(function (label) {
-      const s = label.slice(0, 7);
-      specs.push({ key: 'win-' + g.span + '-' + s, span: g.span, months: String(g.months), from: s });
-    });
-  });
-  cfg.spans.forEach(function (row) { specs.push({ key: row[0], span: row[0], months: String(row[1]) }); });
-  specs.forEach(function (spec) {
-    const attrs = { 'data-span': spec.span, 'data-months': spec.months };
-    if (spec.from) { attrs['data-from'] = spec.from; }
-    const wrap = el(attrs);
-    wrap.key = spec.key;
-    wrap.kids.push(el({}, { tag: 'svg' }));
-    (cfg.series[spec.key] || []).forEach(function (s) {
-      const layer = el({ 'data-series': s }, { tag: 'div', hidden: true, wrapper: wrap, kind: 'layer' });
-      const legend = el({ 'data-series': s }, { tag: 'p', hidden: true, wrapper: wrap, kind: 'legend' });
-      wrap.kids.push(layer, legend);
-      dom.series.push(layer, legend);
-      track(layer, 'layer', spec.key);
-      track(legend, 'layer', spec.key);
-    });
-    wrap.hidden = spec.key !== 'max';
-    track(wrap, 'wrap', spec.key);
-    dom.wraps.push(wrap);
-  });
-  cfg.spans.forEach(function (row) {
-    dom.spanButtons.push(el({ 'data-span': row[0], 'aria-pressed': row[0] === 'max' ? 'true' : 'false' }, { key: row[0] }));
-  });
-  if (cfg.ctx) {
-    ['none'].concat(cfg.ctxKeys).forEach(function (key) {
-      dom.ctxButtons.push(el({ 'data-ctx': key, 'aria-pressed': key === 'none' ? 'true' : 'false' }, { key }));
-    });
-    dom.note = el({}, { hidden: true });
-  }
-  cfg.groups.forEach(function (g) {
-    const last = g.labels.length - 1;
-    const range = el({}, { value: String(last) });
-    const read = el({}, { textContent: g.labels[last] });
-    const latest = el({}, { disabled: true });
-    const note = el({}, { hidden: true });
-    const group = el({ 'data-span': g.span, 'data-windows': g.labels.join(',') }, { hidden: true });
-    const parts = { 'input': range, '.shift-read': read, 'button': latest, '.shift-note': note };
-    group.querySelector = function (sel) { return Object.prototype.hasOwnProperty.call(parts, sel) ? parts[sel] : null; };
-    trackText(read);
-    trackText(range);
-    dom.groups.push({ span: g.span, group, range, read, latest, note });
-  });
-  dom.readout = el({});
-  dom.hover = el({});
-  return dom;
-}
-
-function snapshot(dom) {
-  const visible = dom.series.filter(function (e) { return !e.hidden && !e.wrapper.hidden; })
-    .map(function (e) { return e.kind + ':' + e.wrapper.key + ':' + e.attrs['data-series']; });
-  const groups = {};
-  dom.groups.forEach(function (g) {
-    groups[g.span] = {
-      hidden: g.group.hidden, value: g.range.value, read: g.read.textContent,
-      valuetext: g.range.getAttribute('aria-valuetext'), latest: g.latest.disabled,
-      noteHidden: g.note.hidden,
-    };
-  });
-  return {
-    wraps: dom.wraps.filter(function (w) { return !w.hidden; }).map(function (w) { return w.key; }),
-    pressedSpan: dom.spanButtons.filter(function (b) { return b.attrs['aria-pressed'] === 'true'; }).map(function (b) { return b.key; }),
-    visible: visible,
-    pressedCtx: dom.ctxButtons.filter(function (b) { return b.attrs['aria-pressed'] === 'true'; }).map(function (b) { return b.key; }),
-    disabled: dom.ctxButtons.filter(function (b) { return b.disabled; }).map(function (b) { return b.key; }),
-    noteHidden: dom.note ? dom.note.hidden : true,
-    groups: groups,
-  };
-}
-
-function start(hash, fetchPoints) {
-  resetStats();
-  const dom = build();
-  const windowListeners = {};
-  const timers = [];
-  const loc = {
-    value: hash, writes: 0, reloads: 0,
-    get hash() { return this.value; },
-    set hash(v) { this.writes += 1; stats.hashWrites += 1; this.value = String(v).charAt(0) === '#' ? String(v) : '#' + String(v); },
-    reload() { this.reloads += 1; },
-  };
-  const ids = { readout: dom.readout, hover: dom.hover, 'ctx-note': dom.note || null };
-  const document = {
-    getElementById(id) { return ids[id] || null; },
-    querySelectorAll(sel) {
-      if (sel === 'div.span') { return dom.wraps; }
-      if (sel === 'div.shift') { return dom.groups.map(function (g) { return g.group; }); }
-      if (sel === '#spans button') { return dom.spanButtons; }
-      if (sel === '#overlays button') { return dom.ctxButtons; }
-      return [];
-    },
-    querySelector() { return null; },
-    createElement() { stats.created += 1; return el({}); },
-    write() { throw new Error('markup sink document.write'); },
-  };
-  const win = {
-    addEventListener(type, fn) { (windowListeners[type] = windowListeners[type] || []).push(fn); },
-    setTimeout(fn, ms) { timers.push({ fn, ms }); return 1; },
-  };
-  const fetchStub = function () {
-    if (!fetchPoints) { return new Promise(function () {}); }
-    return Promise.resolve({ json() { return { points: fetchPoints }; } });
-  };
-  new Function('document', 'window', 'location', 'fetch', source)(document, win, loc, fetchStub);
-  const fire = function (target, type) { (target.listeners[type] || []).forEach(function (fn) { fn(); }); };
-  const groupOf = function (span) { return dom.groups.filter(function (g) { return g.span === span; })[0]; };
-  return {
-    dom, loc, timers,
-    exec(op) {
-      resetStats();
-      if (op.op === 'input') { const g = groupOf(op.span); g.range.value = String(op.position); fire(g.range, 'input'); }
-      if (op.op === 'change') { fire(groupOf(op.span).range, 'change'); }
-      if (op.op === 'latest') { fire(groupOf(op.span).latest, 'click'); }
-      if (op.op === 'spanbtn') { fire(dom.spanButtons.filter(function (b) { return b.key === op.key; })[0], 'click'); }
-      if (op.op === 'ctxbtn') { fire(dom.ctxButtons[op.index], 'click'); }
-      if (op.op === 'hashchange') { (windowListeners.hashchange || []).forEach(function (fn) { fn(); }); }
-      if (op.op === 'sethash') { loc.value = op.hash; }
-      return { created: stats.created, appended: stats.appended, hidden: stats.hidden.slice(), hashWrites: stats.hashWrites,
-        read: stats.read, valuetext: stats.valuetext };
-    },
-  };
-}
-
-const out = {};
-for (const sc of cfg.scenarios) {
-  const run = start(sc.hash);
-  const events = (sc.ops || []).map(function (op) { return run.exec(op); });
-  out[sc.name] = { snap: snapshot(run.dom), hash: run.loc.value, writes: run.loc.writes, events: events };
-}
-
-for (const hash of cfg.reloads || []) {
-  const a = start(hash);
-  const before = snapshot(a.dom);
-  const timer = a.timers[0];
-  timer.fn();
-  out['reload ' + hash] = {
-    delay: timer.ms, timers: a.timers.length, reloads: a.loc.reloads, hash: a.loc.hash,
-    same: JSON.stringify(snapshot(start(a.loc.hash).dom)) === JSON.stringify(before), snapshot: before,
-  };
-}
-
-(async function () {
-  if (cfg.hover) {
-    const pts = cfg.hover.map(function (p) { return { ref_period: p, display: 'd', band: 'b', backtest: true }; });
-    const a = start('', pts);
-    await new Promise(function (resolve) { setTimeout(resolve, 0); });
-    out.hover = {};
-    a.dom.wraps.forEach(function (w) {
-      const chart = w.kids[0];
-      const moves = chart.listeners.mousemove || [];
-      out.hover[w.key] = moves.length === 0 ? null : [48, 696].map(function (x) {
-        moves[0]({ clientX: x });
-        return a.dom.hover.textContent;
-      });
-    });
-    out.hover.lines = a.dom.readout.kids.length;
-  }
-  console.log(JSON.stringify(out));
-})();
-"""
-
 
 def hostile_hashes() -> list[str]:
     key = SERIES_KEYS[0]
@@ -863,25 +672,193 @@ def hostile_hashes() -> list[str]:
         "#from=2014-01",
         "#span=1y&from=2014-01&ctx=<img src=x>",
         "#span=bogus&from=2014-01",
+        "#span=bogus",
+        f"#span=bogus&ctx={key}",
     ]
 
 
-def run_node(folder: Path, with_ctx: bool, script: str | None = None, **cfg_parts) -> dict:
-    """Run the shift script once under the stub DOM and return the scenario outputs (by default the generated one)."""
-    source, harness = folder / "page.js", folder / "harness.js"
-    source.write_text(script or script_body(chart._script("n", context=with_ctx, shift=True)), encoding="utf-8")
-    harness.write_text(HARNESS, encoding="utf-8")
-    cfg = {
-        "groups": GROUPS,
-        "spans": SPAN_ROWS,
-        "ctx": with_ctx,
-        "ctxKeys": SERIES_KEYS,
-        "series": {},
-        "scenarios": [],
-    } | cfg_parts
-    done = subprocess.run([NODE, str(harness), str(source), json.dumps(cfg)], capture_output=True, text=True, timeout=60)
-    assert done.returncode == 0, done.stderr
-    return json.loads(done.stdout)
+FULL = 154  # the months of the history every stub DOM scenario reads: the page, the replies and the hover all come from it
+
+
+def descend(node: dict):
+    yield node
+    for kid in node.get("kids", []):
+        if "tag" in kid:
+            yield from descend(kid)
+
+
+def node_page(with_ctx: bool, groups: list[dict]) -> tuple[dict, str]:
+    """The served lazy page as a tree for the stub DOM; the range groups named in ``groups`` carry the labels given.
+
+    The page is the real one for ``FULL`` months. Only the labels of a group (and the range that follows them) are
+    replaced, so a scenario can work with four positions as the earlier tests of this file did.
+    """
+    tree, script = page_tree(lazy_render(FULL, context=two_series() if with_ctx else None))
+    for node in descend(tree):
+        classes = node.get("attrs", {}).get("class", "").split()
+        if node.get("tag") != "div" or "shift" not in classes:
+            continue
+        found = [g for g in groups if g["span"] == node["attrs"]["data-span"]]
+        if not found:
+            continue
+        labels, last = found[0]["labels"], len(found[0]["labels"]) - 1
+        node["attrs"]["data-windows"] = ",".join(labels)
+        for part in descend(node):
+            attrs = part.get("attrs", {})
+            if part.get("tag") == "input":
+                attrs["max"], attrs["value"] = str(last), str(last)
+            if "shift-read" in attrs.get("class", "").split():
+                part["kids"] = [{"text": labels[last]}]
+            if part.get("tag") == "button":
+                attrs["disabled"] = ""
+    return tree, script
+
+
+def wrapper_key(span: str, start: str | None) -> str:
+    return span if start is None else f"win-{span}-{start}"
+
+
+def shaped(body: str, keep: list[str], ctx: str | None) -> str:
+    """A real reply with the series it offers cut down to ``keep`` (a window whose months lack a series)."""
+    available = ",".join(key for key in SERIES_KEYS if key in keep)
+    body = re.sub(r' data-available="[^"]*"', f' data-available="{available}"', body, count=1)
+    if ctx is not None and ctx not in keep:
+        body = re.sub(r' data-ctx="[^"]*"', "", body, count=1)
+        body = re.sub(r'<g class="ctx" data-series="[^"]*">.*?</g>\n', "", body, flags=re.DOTALL)
+        body = re.sub(r'<desc class="ctx-legend"[^>]*>.*?</desc>\n', "", body, flags=re.DOTALL)
+    return body
+
+
+def node_replies(with_ctx: bool, groups: list[dict], layout: dict | None) -> dict:
+    """The reply of the real window route (``chart.window_for`` and ``chart.window_xml``) for every url a scenario asks."""
+    points = direct_points(fake_history(FULL))
+    series = [ramp(months_from(FULL), key=key) for key in SERIES_KEYS] if with_ctx else []
+    asks = [("max", None), ("10y", None)]
+    for group in groups:
+        asks += [(group["span"], None)] + [(group["span"], label[:7]) for label in group["labels"][:-1]]
+    replies = {}
+    for span, start in asks:
+        for ctx in [None, *(SERIES_KEYS if with_ctx else [])]:
+            window = chart.window_for(points, EDGES, NAMES, "S", series, span, start, ctx)
+            assert window is not None, (span, start, ctx)
+            body = chart.window_xml(window)
+            if with_ctx:
+                keep = SERIES_KEYS if layout is None else layout.get(wrapper_key(span, start), [])
+                body = shaped(body, keep, ctx)
+            replies[window_url(span, start, ctx)] = {"status": 200, "body": body, "tree": reply_tree(body)}
+    return replies
+
+
+def old_wrap(token: str) -> str:
+    """``span|from`` as the stub DOM reports a wrapper, to the key the earlier tests of this file used."""
+    span, _, start = token.partition("|")
+    return f"win-{span}-{start}" if start else span
+
+
+def old_snap(new: dict) -> dict:
+    """The state of a stub DOM run, in the shape these tests assert on (the groups, the buttons, the layers shown)."""
+    return {
+        "wraps": [old_wrap(t) for t in new["wraps"]],
+        "pressedSpan": new["pressed"],
+        "visible": [f"{kind}:{old_wrap(token)}:{series}" for kind, token, series in (v.split(":") for v in new["visible"])],
+        "pressedCtx": new["ctxPressed"],
+        "disabled": new["ctxDisabled"],
+        "noteHidden": new["ctxNoteHidden"],
+        "groups": {
+            span: {
+                "hidden": g["hidden"],
+                "value": g["value"],
+                "read": g["read"],
+                "valuetext": g["valuetext"],
+                "latest": g["latestDisabled"],
+                "noteHidden": g["noteHidden"],
+            }
+            for span, g in new["groups"].items()
+        },
+    }
+
+
+def hover_hash(key: str) -> str:
+    if key == "max":
+        return ""
+    if key.startswith("win-"):
+        _w, span, start = key.split("-", 2)
+        return f"#span={span}&from={start}"
+    return f"#span={key}"
+
+
+def summarize(done: dict) -> dict:
+    """Per scenario: the state after the last operation, the hash, the writes, and one record per operation."""
+    out = {}
+    for name, result in done.items():
+        steps = result["steps"]
+        out[name] = {
+            "snap": old_snap(steps[-1]["snap"]),
+            "hash": result["hash"],
+            "writes": sum(step["writes"] for step in steps),
+            "events": [
+                {"fetches": step["fetches"], "hashWrites": step["writes"], "snap": old_snap(step["snap"])}
+                for step in steps[1:]
+            ],
+            "fetches": [url for step in steps for url in step["fetches"]],
+            "initial": old_snap(steps[0]["snap"]),
+        }
+    return out
+
+
+def run_node(folder: Path, with_ctx: bool, **cfg_parts) -> dict:
+    """Run the served lazy script once under the stub DOM for each scenario, and return the states these tests read.
+
+    Every request is answered with the real reply of the window route for that url (``node_replies``); the
+    scenario names, the hashes and the operations are those of the earlier tests of this file. ``series`` is the
+    layout of the series each window offers (a key of ``wrapper_key``), ``reloads`` the hashes of the timer runs and
+    ``hover`` the periods the history operation returns.
+    """
+    groups = cfg_parts.get("groups", GROUPS)
+    page, script = node_page(with_ctx, groups)
+    replies = node_replies(with_ctx, groups, cfg_parts.get("series") if with_ctx and cfg_parts.get("series") else None)
+    history = [{"ref_period": p, "display": "d", "band": "b", "backtest": True} for p in cfg_parts.get("hover") or []]
+    scenarios = list(cfg_parts.get("scenarios", []))
+    reloads = list(cfg_parts.get("reloads", []))
+    scenarios += [{"name": "reload " + h, "hash": h, "ops": [{"op": "timer"}]} for h in reloads]
+    hovers = []
+    if cfg_parts.get("hover"):
+        hovers = [
+            "max", "10y", "5y", "1y",
+            *["win-1y-" + g[:7] for g in next(x for x in groups if x["span"] == "1y")["labels"][:-1]],
+            *["win-5y-" + g[:7] for g in next(x for x in groups if x["span"] == "5y")["labels"][:-1]],
+        ]  # fmt: skip
+        scenarios += [
+            {"name": "hover " + k, "hash": hover_hash(k), "ops": [{"op": "hover", "key": old_hover(k), "x": x} for x in (48, 696)]}
+            for k in hovers
+        ]
+    done = run(folder, script, page, replies, scenarios, history=history)
+    out = summarize(done)
+    fresh = [
+        {"name": "fresh " + h, "hash": done["reload " + h]["hash"], "ops": []} for h in reloads
+    ]
+    again = run(folder, script, page, replies, fresh, history=history) if fresh else {}
+    for h in reloads:
+        timed = done["reload " + h]
+        out["reload " + h] = {
+            "delay": timed["timers"][0], "timers": len(timed["timers"]), "reloads": timed["reloads"], "hash": timed["hash"],
+            "same": old_snap(again["fresh " + h]["steps"][0]["snap"]) == old_snap(timed["steps"][0]["snap"]),
+            "snapshot": old_snap(timed["steps"][0]["snap"]),
+        }  # fmt: skip
+    if hovers:
+        out["hover"] = {
+            k: [done["hover " + k]["steps"][i]["snap"]["hoverText"] for i in (1, 2)] for k in hovers
+        }
+        out["hover"]["lines"] = done["hover max"]["steps"][0]["snap"]["lines"]
+    return out
+
+
+def old_hover(key: str) -> str:
+    """The ``span|from`` token of the wrapper whose key the earlier tests used."""
+    if key.startswith("win-"):
+        _w, span, start = key.split("-", 2)
+        return f"{span}|{start}"
+    return key + "|"
 
 
 def hash_scenarios(hashes: list[str]) -> list[dict]:
@@ -1098,6 +1075,8 @@ def test_every_hostile_or_unknown_hash_resets_the_whole_state_to_max_and_none(no
         "#from=2014-01",
         "#span=1y&from=2014-01&ctx=<img src=x>",
         "#span=bogus&from=2014-01",
+        "#span=bogus",
+        f"#span=bogus&ctx={SERIES_KEYS[0]}",
     ]
     for hash_text in hostile:
         run = state["hash " + hash_text]
@@ -1194,13 +1173,16 @@ def test_a_five_year_drag_only_toggles_and_leaves_the_other_group_hidden(node_st
     with_ctx, state = node_state
     run = state["five twenty input events"]
     assert len(run["events"]) == 20 and run["writes"] == 0 and run["hash"] == "#span=5y"
-    for event in run["events"]:
-        assert event["created"] == 0 and event["appended"] == 0 and event["hashWrites"] == 0
-        assert event["read"] == 1 and event["valuetext"] == 1
-        assert len([w for w in event["hidden"] if w["kind"] == "wrap"]) <= 2
-        layers = [w["key"] for w in event["hidden"] if w["kind"] == "layer"]
-        assert all(key == "5y" or key.startswith("win-5y-") for key in layers)
-        assert with_ctx or layers == []
+    asked = [url for url in run["fetches"] if url != "/v1/history"]
+    assert len(asked) == len(set(asked))
+    assert set(asked) <= {window_url("5y", start) for start in [None, *STARTS_5Y[:-1]]}
+    for i, event in enumerate(run["events"]):
+        position = i % 4
+        assert event["hashWrites"] == 0
+        assert event["snap"]["wraps"] == [shown_key("5y", STARTS_5Y, position)]
+        assert event["snap"]["groups"]["5y"] == at_position(position, "5y")
+        assert event["snap"]["groups"]["1y"]["hidden"] is True
+        assert with_ctx or event["snap"]["visible"] == []
     assert run["snap"]["wraps"] == ["5y"] and run["snap"]["groups"]["5y"] == at_position(3, "5y")
     assert run["snap"]["groups"]["1y"]["hidden"] is True
 
@@ -1240,19 +1222,25 @@ def test_the_overlay_buttons_keep_the_start_and_the_series_survives_every_move(n
     assert all(state[name]["writes"] == 1 for name in ("overlay click keeps the start", "release keeps the series"))
 
 
-def test_a_drag_only_toggles_which_prerendered_window_is_hidden(node_state):
+def shown_key(span: str, starts: list[str], position: int) -> str:
+    """The key of the window in view at ``position``: the last position is the latest window, with no start."""
+    return span if position == len(starts) - 1 else f"win-{span}-{starts[position]}"
+
+
+def test_a_drag_only_toggles_which_fetched_window_is_shown(node_state):
     with_ctx, state = node_state
     run = state["twenty input events"]
     assert len(run["events"]) == 20
     assert run["writes"] == 0 and run["hash"] == "#span=1y"  # nothing is written until the release
-    for event in run["events"]:
-        assert event["created"] == 0 and event["appended"] == 0 and event["hashWrites"] == 0
-        assert event["read"] == 1 and event["valuetext"] == 1  # one read-out write and one aria-valuetext write
-        wraps = [w for w in event["hidden"] if w["kind"] == "wrap"]
-        assert len(wraps) <= 2
-        layers = [w for w in event["hidden"] if w["kind"] == "layer"]
-        if not with_ctx:
-            assert layers == []
+    asked = [url for url in run["fetches"] if url != "/v1/history"]
+    assert len(asked) == len(set(asked))  # a window is fetched once, then only shown or hidden
+    assert set(asked) <= {window_url("1y", start) for start in [None, *STARTS[:-1]]}
+    for i, event in enumerate(run["events"]):
+        position = i % (LAST + 1)
+        assert event["hashWrites"] == 0
+        assert event["snap"]["wraps"] == [shown_key("1y", STARTS, position)]  # one window in view, the others hidden
+        assert event["snap"]["groups"]["1y"] == at_position(position)  # the read-out and the aria-valuetext follow
+        assert with_ctx or event["snap"]["visible"] == []
     # the 20 events move the range over positions 0 to 3 and back: the last one is position (19 % 4) = 3
     assert run["snap"]["wraps"] == ["1y"] and run["snap"]["groups"]["1y"] == at_position(LAST)
 
@@ -1264,8 +1252,8 @@ def test_a_release_writes_the_hash_once_after_the_input_events_and_a_hashchange_
     assert [e["hashWrites"] for e in events] == [0, 0, 0, 1, 0]  # three inputs, the release, the hashchange
     assert run["hash"] == "#span=1y&from=2014-03"
     assert run["snap"]["groups"]["1y"] == at_position(2) and run["snap"]["wraps"] == ["win-1y-2014-03"]
-    assert events[3]["hidden"] == []  # the release only writes the hash
-    assert [w for w in events[4]["hidden"] if w["kind"] == "wrap"] == []  # the window in view is already the one
+    assert events[3]["fetches"] == [] and events[3]["snap"] == events[2]["snap"]  # the release only writes the hash
+    assert events[4]["fetches"] == [] and events[4]["snap"] == events[3]["snap"]  # the window in view is already the one
 
 
 # =============================================================================================================
@@ -1456,11 +1444,27 @@ def test_the_labels_of_every_window_and_of_the_latest_year_keep_the_monthly_rule
         assert all(b - a >= 30.0 for a, b in zip(xs, xs[1:], strict=False))
 
 
+def without_boxes(body: str) -> str:
+    """A lazy wrapper without the empty boxes that wait for a layer."""
+    return re.sub(r'<div class="ctx" data-series="[^"]+" hidden></div>\n', "", body)
+
+
+def without_layers(body: str) -> str:
+    return re.sub(r"\n{2,}", "\n", LEGEND.sub("", LAYER.sub("", body))).strip("\n")
+
+
 @pytest.mark.parametrize("count", [13, 130])
-def test_strip_removing_the_additions_recovers_the_head_page_with_two_series(count):
-    text = render(count, context=two_series())
-    assert text != strip_shift(text)
-    assert sha(strip_shift(text)) == HEAD_PAGE_HASHES["two"][count]
+def test_the_lazy_page_with_two_series_has_the_pinned_bytes_and_the_head_max_wrapper(count):
+    text = lazy_render(count, context=two_series())
+    assert sha(text) == LAZY_PAGE_HASHES["two"][count]
+    lazy = wrapper_bodies(text)["max"]
+    assert lazy.count('<div class="ctx" data-series="') == (1 if count == 13 else 2)  # an empty box per usable series
+    assert "ctx-line" not in lazy and "ctx-legend" not in lazy
+    # the Max wrapper as the page held it (chart, markers, layers, legends) is the HEAD bytes ...
+    assert head_wrapper_hashes(render(count, context=two_series()))["max"] == HEAD_MAX_HASHES["two"][count]
+    held = wrapper_bodies(render(count, context=two_series()))["max"]
+    # ... and the lazy wrapper is that wrapper with the layers left to the route: the chart and the markers are equal
+    assert without_boxes(lazy) == without_layers(held)
 
 
 @pytest.mark.parametrize("count", [13, 130])
@@ -1475,32 +1479,30 @@ def test_through_the_store_the_window_holds_the_seeded_layer_and_the_other_wrapp
     assert outcomes[1].status == "ok"
     key = KEYS[1]
     operations = long_history_operations(13)
-    layered = get(db, repo_root, "/", operations=operations, env={"GLI_CONTEXT": "1"}).text
+    env = {"GLI_CONTEXT": "1"}
+    layered = get(db, repo_root, "/", operations=operations, env=env).text
     plain = get(db, repo_root, "/", operations=operations).text
-    ((month, _start, body),) = windows_of(layered)
-    assert month == "2014-01"
-    assert list(layers_of(body)) == [key]
-    (line,) = polylines(layers_of(body)[key])
+    reply = get(db, repo_root, window_url("1y", "2014-01", key), operations=operations, env=env)
+    assert reply.status_code == 200
+    body = reply.text
+    root = ET.fromstring(body)
+    assert (root.get("data-from"), root.get("data-ctx"), root.get("data-available")) == ("2014-01", key, key)
+    found = re.search(rf'<g class="ctx" data-series="{key}">\n(<svg .*?</svg>)\n</g>', body, re.DOTALL)
+    assert found and list(layers_of(f'<div class="ctx" data-series="{key}" hidden>\n{found.group(1)}\n</div>')) == [key]
+    (line,) = polylines(found.group(1))
     assert line[0][1] == "204.00" and line[-1][1] == "36.00" and len(line) == 12
     words = chart.CONTEXT_TEXT[key]
     sentence = (
         f"{words.name}: {words.basis}, rebased to 100 at 2014-01, on its own right-hand scale. "
         f"Context only: not a forecast and not part of the index. Source: {words.source}."
     )
-    assert legends_of(body)[key] == f'<span class="ctx-swatch">&#9632;</span> {html_escape(sentence)}'
+    legend = re.search(rf'<desc class="ctx-legend" data-series="{key}">(.*?)</desc>', body, re.DOTALL)
+    assert legend and html.unescape(legend.group(1)) == sentence
 
-    def bare(text: str) -> str:
-        return re.sub(r"\n{2,}", "\n", LEGEND.sub("", LAYER.sub("", text))).strip("\n")
-
-    for name in ("max", "1y"):
-        assert bare(wrapper_bodies(layered)[name]) == wrapper_bodies(plain)[name]
-    assert bare(body) == windows_of(plain)[0][2]
-
-
-def html_escape(text: str) -> str:
-    import html
-
-    return html.escape(text, quote=True)
+    # the page keeps its Max wrapper (with empty boxes where the layers will go), and the window is the plain one plus the layer
+    assert without_boxes(wrapper_bodies(layered)["max"]) == wrapper_bodies(plain)["max"]
+    plain_reply = get(db, repo_root, window_url("1y", "2014-01"), operations=operations).text
+    assert plain_reply.split("\n", 1)[1].rsplit("</svg>\n", 1)[0] in body
 
 
 # -- the node runs with layers, the reload and the hover -------------------------------------------------------
@@ -1569,16 +1571,15 @@ def test_with_overlay_buttons_a_drag_event_writes_flags_only_inside_the_newly_sh
     assert run["snap"]["wraps"] == ["win-1y-2014-01"]
     assert run["snap"]["visible"] == [f"layer:win-1y-2014-01:{K1}", f"legend:win-1y-2014-01:{K1}"]
     assert run["hash"] == f"#span=1y&from=2014-01&ctx={K1}"
-    for event, old, new in ((first, "1y", "win-1y-2014-02"), (second, "win-1y-2014-02", "win-1y-2014-03"), (third, "win-1y-2014-03", "win-1y-2014-01")):
-        assert [w for w in event["hidden"] if w["kind"] == "wrap"] == [
-            {"kind": "wrap", "key": old},
-            {"kind": "wrap", "key": new},
-        ]
-        assert all(w["key"] == new for w in event["hidden"] if w["kind"] == "layer")
-        assert event["created"] == 0 and event["appended"] == 0 and event["hashWrites"] == 0
-    assert [w["key"] for w in first["hidden"] if w["kind"] == "layer"] == ["win-1y-2014-02"] * 2  # layer and legend
-    assert [w for w in second["hidden"] if w["kind"] == "layer"] == []  # the window of position 2 holds no layer
-    assert release["hidden"] == [] and release["hashWrites"] == 1
+    for event, new in ((first, "win-1y-2014-02"), (second, "win-1y-2014-03"), (third, "win-1y-2014-01")):
+        assert event["snap"]["wraps"] == [new]  # one window in view
+        assert all(item.split(":")[1] == new for item in event["snap"]["visible"])  # a layer is shown only inside it
+        assert all(f"ctx={K1}" in url for url in event["fetches"])  # the chosen series rides on every request
+        assert event["hashWrites"] == 0
+    assert first["snap"]["visible"] == [f"layer:win-1y-2014-02:{K1}", f"legend:win-1y-2014-02:{K1}"]  # layer and legend
+    assert second["snap"]["visible"] == []  # the window of position 2 holds no layer
+    assert third["snap"]["visible"] == run["snap"]["visible"]
+    assert release["snap"] == third["snap"] and release["fetches"] == [] and release["hashWrites"] == 1
 
 
 def test_a_start_with_another_span_or_a_repeated_start_resets_to_max_and_none_with_layers(node_layers):
@@ -1862,25 +1863,44 @@ def history_with(periods: list[str]):
     return history
 
 
-def page_of(history, **kwargs) -> str:
+def lazy_page_of(history, **kwargs) -> str:
     return chart.page_html(history=history, status=None, edges=EDGES, names=NAMES, standing_line="S", nonce="n", **kwargs)
+
+
+def page_of(history, **kwargs) -> str:
+    """The page of ``lazy_page_of`` with its windows put back in their wrappers (as ``render`` does)."""
+    page = lazy_page_of(history, **kwargs)
+    return old_page(page, direct_points(history), EDGES, NAMES, "S", kwargs.get("context") or [])
+
+
+def offers(history, span: str, start: str) -> bool:
+    """Whether the route would answer 200 for this start: ``chart.window_for`` is what the route calls."""
+    window = chart.window_for(direct_points(history), EDGES, NAMES, "S", None, span, start, None)
+    return window is not None
 
 
 def test_a_hostile_middle_period_gives_no_window_that_covers_it_and_the_lists_agree():
     periods = months_from(40)
     periods[20] = '<img src=x onerror=alert(1)>"&'
-    text = page_of(history_with(periods))
+    history = history_with(periods)
+    text = page_of(history)
     assert "<img" not in text.replace("&lt;img", "")
     offered = [o for o in range(28) if o + 12 <= 20 or o > 20]
     assert [m for m, _s, _b in windows_of(text)] == [periods[o] for o in offered]
     assert [label[:7] for label in groups_of(text)["1y"][0]] == [periods[o] for o in offered] + [periods[28]]
+    assert [w.first for w in chart.shift_windows(direct_points(history), "1y").windows] == [periods[o] for o in offered]
+    assert [o for o in range(28) if offers(history, "1y", periods[o])] == offered  # the starts the route answers
     assert text.count("<script") == 1
+    lazy = lazy_page_of(history)
+    assert [label[:7] for label in groups_of(lazy)["1y"][0]] == [periods[o] for o in offered] + [periods[28]]
+    assert "<img" not in lazy.replace("&lt;img", "") and lazy.count("<script") == 1
 
 
 def test_a_missing_month_gives_no_window_across_the_gap_and_the_starts_stay_in_order():
     periods = months_from(41)
     del periods[20]
-    text = page_of(history_with(periods))
+    history = history_with(periods)
+    text = page_of(history)
     offered = [
         o
         for o in range(len(periods) - 12)
@@ -1889,13 +1909,16 @@ def test_a_missing_month_gives_no_window_across_the_gap_and_the_starts_stay_in_o
     found = [m for m, _s, _b in windows_of(text)]
     assert found == [periods[o] for o in offered]
     assert [label[:7] for label in groups_of(text)["1y"][0]] == [*found, periods[-12]]
+    assert found == sorted(found)
     assert 0 < len(found) < len(periods) - 12
+    assert [o for o in range(len(periods) - 12) if offers(history, "1y", periods[o])] == offered  # 404 across the gap
 
 
 def test_a_hostile_middle_period_gives_no_five_year_window_that_covers_it_and_the_lists_agree():
     periods = months_from(100)
     periods[20] = '<img src=x onerror=alert(1)>"&'
-    text = page_of(history_with(periods))
+    history = history_with(periods)
+    text = page_of(history)
     assert "<img" not in text.replace("&lt;img", "")
     offered = [o for o in range(0, 40, 12) if o + 60 <= 20 or o > 20]
     assert offered == [24, 36]
@@ -1904,6 +1927,8 @@ def test_a_hostile_middle_period_gives_no_five_year_window_that_covers_it_and_th
     labels, lines = groups_of(text)["5y"]
     assert [label[:7] for label in labels] == [periods[o] for o in offered] + [periods[40]]
     assert f'max="{len(offered)}"' in lines[3] and f'value="{len(offered)}"' in lines[3]
+    assert [w.first for w in chart.shift_windows(direct_points(history), "5y").windows] == [periods[o] for o in offered]
+    assert [o for o in range(0, 40, 12) if offers(history, "5y", periods[o])] == offered  # the starts the route answers
     one = [o for o in range(88) if o + 12 <= 20 or o > 20]
     assert [m for m, _s, _b in windows_of(text)] == [periods[o] for o in one]
     assert text.count("<script") == 1
@@ -1912,7 +1937,8 @@ def test_a_hostile_middle_period_gives_no_five_year_window_that_covers_it_and_th
 def test_a_missing_month_gives_no_five_year_window_across_the_gap():
     periods = months_from(100)
     del periods[20]
-    text = page_of(history_with(periods))
+    history = history_with(periods)
+    text = page_of(history)
     offered = [
         o
         for o in range(0, len(periods) - 60, 12)
@@ -1922,33 +1948,66 @@ def test_a_missing_month_gives_no_five_year_window_across_the_gap():
     assert [m for m, _s, _b in windows_of(text, "5y")] == [periods[o] for o in offered]
     labels, _lines = groups_of(text)["5y"]
     assert [label[:7] for label in labels] == [periods[o] for o in offered] + [periods[-60]]
+    assert [o for o in range(0, len(periods) - 60, 12) if offers(history, "5y", periods[o])] == offered
 
 
 def test_a_gap_inside_the_latest_sixty_months_but_outside_the_latest_twelve_gives_a_one_year_group_only():
     periods = months_from(100)
     del periods[70]
-    text = page_of(history_with(periods))
+    history = history_with(periods)
+    lazy = lazy_page_of(history)
+    assert list(groups_of(lazy)) == ["1y"]  # only the one year group is on the page
+    assert all(not offers(history, "5y", period) for period in periods)  # the route answers 404 for every 5y start
+    assert any(offers(history, "1y", period) for period in periods)
+    text = page_of(history)
     assert list(groups_of(text)) == ["1y"]
     assert windows_of(text, "5y") == [] and len(windows_of(text)) > 0
     assert 'id="shift-5y' not in text and 'id="win-5y-' not in text
-    assert 'data-span="5y"' in text  # the five year span itself is still drawn, without its shift
+    assert 'data-span="5y"' in text  # the five year span itself is still offered, without its shift
 
 
-def test_a_hostile_last_period_gives_the_page_without_any_shift_code():
+def test_a_hostile_last_period_gives_the_page_without_any_shift_group():
     periods = months_from(130)
     periods[-1] = '"><script>alert(2)</script>'
-    text = page_of(history_with(periods))
-    for absent in ('id="windows"', 'class="shift"', "shift-", "data-from", "win-"):
-        assert absent not in text
-    assert chart._script("n") in text and chart.SHIFT_STYLE not in text
+    history = history_with(periods)
+    text = lazy_page_of(history)
+    markup = re.sub(r"<script.*?</script>", "", text, flags=re.DOTALL)
+    for absent in ('id="windows"></div>\n<div class="span win"', 'class="shift"', "shift-", "data-windows", "win-"):
+        assert absent not in markup
+    assert chart.SHIFT_STYLE not in text
+    assert chart._script("n", lazy=True) in text  # the lazy script is the one on the page (it holds the layers)
     assert text.count("<script") == 1 and "alert(2)</script" not in text
+    assert not any(offers(history, span, period) for span in ("1y", "5y") for period in periods)  # the route: 404
 
 
 def test_a_page_whose_latest_year_has_a_gap_offers_no_shift():
     periods = months_from(40)
     del periods[35]
-    text = page_of(history_with(periods))
-    assert 'id="windows"' not in text and chart._script("n") in text
+    history = history_with(periods)
+    text = lazy_page_of(history)
+    markup = re.sub(r"<script.*?</script>", "", text, flags=re.DOTALL)
+    assert 'class="shift"' not in markup and "data-windows" not in markup
+    assert chart._script("n", lazy=True) in text
+    assert not any(offers(history, "1y", period) for period in periods)  # the route answers 404 for every start
+    assert '<div id="windows"' not in page_of(history)
+
+
+def periods_of(history) -> list[str]:
+    return [p.ref_period for p in history.points]
+
+
+def assert_replies_are_clean(history, context, span: str, starts: list[str], hostile: str) -> None:
+    """The reply of the window route for each start, with and without the layer: well formed, no raw hostile text."""
+    points = direct_points(history)
+    for start in starts:
+        for key in (None, *(s.key for s in context)):
+            window = chart.window_for(points, EDGES, NAMES, "S", context, span, start, key)
+            assert window is not None, (span, start, key)
+            body = chart.window_xml(window)
+            reply_tree(body)  # well formed xml: raises otherwise
+            for raw in (hostile, "<b>x</b>", "alert(3)</", "<img"):
+                assert raw not in body
+            assert "<script" not in body and " onerror" not in body
 
 
 def test_hostile_reference_display_band_and_context_strings_never_reach_a_window_or_an_option():
@@ -1966,6 +2025,10 @@ def test_hostile_reference_display_band_and_context_strings_never_reach_a_window
     block = windows_block(text) + "".join(GROUP.findall(text)[0])
     assert "alert" not in block and "&lt;" not in block
     assert text.count("<script") == 1 and text.count("</script>") == 1 and text.count("<style") == 1
+    lazy = lazy_page_of(history, context=[series])
+    assert all(raw not in lazy for raw in (hostile, "<b>x</b>", "alert(3)</", "<img"))
+    assert "alert" not in "".join(GROUP.findall(lazy)[0]) and lazy.count("<script") == 1
+    assert_replies_are_clean(history, [series], "1y", [periods_of(history)[o] for o in (0, 5, 17)], hostile)
 
 
 def test_hostile_strings_never_reach_a_five_year_window_a_label_or_an_attribute():
@@ -1983,6 +2046,10 @@ def test_hostile_strings_never_reach_a_five_year_window_a_label_or_an_attribute(
     markup = windows_block(text) + "".join("".join(parts) for parts in GROUP.findall(text))
     assert "alert" not in markup and "&lt;" not in markup
     assert text.count("<script") == 1 and text.count("</script>") == 1 and text.count("<style") == 1
+    lazy = lazy_page_of(history, context=[series])
+    assert all(raw not in lazy for raw in (hostile, "<b>x</b>", "alert(3)</", "<img"))
+    assert "alert" not in "".join("".join(parts) for parts in GROUP.findall(lazy)) and lazy.count("<script") == 1
+    assert_replies_are_clean(history, [series], "5y", [periods_of(history)[o] for o in (0, 12, 36)], hostile)
 
 
 def assert_nothing_external(text: str) -> None:
@@ -2013,29 +2080,35 @@ def test_through_get_the_shifted_page_has_one_script_one_style_and_the_pinned_po
     assert re.findall(r'<script nonce="([^"]*)"', text) == [script_nonce]
     assert re.findall(r'<style nonce="([^"]*)"', text) == [script_nonce]
     assert response.headers["content-security-policy"] == chart.page_csp(script_nonce)
-    assert len(windows_of(text)) == 28
+    assert windows_of(text) == [] and '<div id="windows"></div>' in text  # the page holds no window, the route does
+    assert len(groups_of(text)["1y"][0]) == 28 + 1
+    assert chart._script(script_nonce, lazy=True) in text and text.count(chart.SHIFT_STYLE) == 1
     assert_nothing_external(text)
 
 
 # -- the byte cost, decided and guarded ------------------------------------------------------------------------
 
 
-def test_the_page_at_154_months_stays_under_the_byte_budget(page154_five):
-    # The threshold with series was 1,600,000 with two series (K185); five series measured about 1.78 MB in the
-    # synthetic world before the windows of the five year span (K187), so it was 2,000,000 and stays 2,000,000 (the
-    # literal below) with 142 one year windows and 8 five year windows. A regression guard on a fixed 154-month
-    # history, not a limit: nothing is raised past 3,000,000 without the owner.
-    size = len(page154_five.encode("utf-8"))
+def test_the_page_at_154_months_stays_under_the_byte_budget():
+    # The page ships the Max chart, the controls and an empty holder (K197); the windows are fetched. These are the P11
+    # budgets of the lazy page, regression guards on fixed synthetic histories, not limits: the page was about
+    # 1.95 MB at 154 months with five series before the windows were fetched, and the first limit of this guard
+    # (K185, K187) was 2,000,000. Nothing is raised without the owner.
+    five = lazy_render(154, context=five_series())
+    size = len(five.encode("utf-8"))
     print(f"page bytes with five series: {size}")
-    assert size < 2_000_000
-    assert page154_five.count('<div class="span win"') == 142 + 8
-    assert len(windows_of(page154_five)) == 142 and len(windows_of(page154_five, "5y")) == 8
-    plain = render(154)
+    assert size < 38_000
+    assert 'class="span win"' not in five and windows_of(five) == [] and '<div id="windows"></div>' in five
+    assert list(wrapper_bodies(five)) == ["max"] and len(groups_of(five)["1y"][0]) == 142 + 1
+    plain = lazy_render(154)
     plain_size = len(plain.encode("utf-8"))
     print(f"page bytes without context: {plain_size}")
-    assert plain_size < 1_000_000 and plain.count('<div class="span win"') == 142 + 8
-    assert len(windows_of(plain)) == 142 and len(windows_of(plain, "5y")) == 8
-    assert '<div id="windows"' not in render(12) and '<div id="windows"' not in render(12, context=two_series())
+    assert plain_size < 36_000 and 'class="span win"' not in plain
+    long = lazy_render(310, context=five_series())
+    long_size = len(long.encode("utf-8"))
+    print(f"page bytes with five series at 310 months: {long_size}")
+    assert long_size < 46_000 and 'class="span win"' not in long
+    assert '<div id="windows"' not in lazy_render(12) and '<div id="windows"' not in lazy_render(12, context=two_series())
 
 
 def test_five_series_the_buttons_list_is_none_then_every_key_in_order(page154_five):
@@ -2043,7 +2116,7 @@ def test_five_series_the_buttons_list_is_none_then_every_key_in_order(page154_fi
     assert "<button" not in windows_block(page154_five)
 
 
-def test_five_series_every_window_equals_the_direct_calls(page154_five):
+def test_five_series_every_window_equals_the_direct_calls(page154_five, db, repo_root, monkeypatch):
     history = fake_history(154)
     points = direct_points(history)
     periods = [p.ref_period for p in points]
@@ -2058,6 +2131,42 @@ def test_five_series_every_window_equals_the_direct_calls(page154_five):
     for offset, (month, start, body) in zip(FIVE_OFFSETS_154, five, strict=True):
         assert (month, start) == (periods[offset], periods[offset])
         assert body == direct_body(points, periods, offset, context_series, 60), offset
+    # every window with every series, by direct call: the layer and the sentence are those of ``context_layers``
+    for span, months, offsets in (("1y", 12, range(142)), ("5y", 60, FIVE_OFFSETS_154)):
+        for offset in offsets:
+            records = {r.key: r for r in chart.context_layers(periods[offset : offset + months], context_series)}
+            for series in context_series:
+                window = chart.window_for(points, EDGES, NAMES, "S", context_series, span, periods[offset], series.key)
+                assert window is not None
+                assert tuple(window.available) == tuple(k for k in KEYS if k in records), (span, offset)
+                if series.key in records:
+                    assert window.layer.svg == records[series.key].svg and window.layer.sentence == records[series.key].sentence
+                else:
+                    assert window.layer is None
+                reply_tree(chart.window_xml(window))
+    # the real route for the first, the middle and the last start of each span with each series: equal to the direct calls
+    monkeypatch.setattr(view, "page_series", lambda _settings: five_series())
+    operations = long_history_operations(154)
+    ops = make_ops(db, repo_root, operations=operations)
+    methodology = ops.call("methodology", {})
+    served = chart_points(ops.call("history", {}))
+    for span, offsets in (("1y", (0, 70, 141)), ("5y", (FIVE_OFFSETS_154[0], FIVE_OFFSETS_154[4], FIVE_OFFSETS_154[-1]))):
+        for offset in offsets:
+            for series in [None, *context_series]:
+                key = None if series is None else series.key
+                reply = get(db, repo_root, window_url(span, periods[offset], key), operations=operations)
+                assert reply.status_code == 200
+                window = chart.window_for(
+                    served,
+                    methodology.band_edges,
+                    methodology.band_names,
+                    disclaimer.STANDING_LINE,
+                    context_series,
+                    span,
+                    periods[offset],
+                    key,
+                )
+                assert reply.text == chart.window_xml(window), (span, offset, key)
 
 
 # -- the pins, observed after the last script edit -------------------------------------------------------------
@@ -2065,14 +2174,15 @@ def test_five_series_every_window_equals_the_direct_calls(page154_five):
 
 def test_the_new_style_and_script_are_pinned_and_the_old_ones_stay():
     assert sha(chart.SHIFT_STYLE) == SHIFT_STYLE_HASH
-    assert sha(chart._script("n", shift=True)) == SHIFT_SCRIPT_HASH
-    assert chart._script("n", shift=True) == chart._script("n", context=True, shift=True)
+    lazy = chart._script("n", lazy=True)
+    assert sha(lazy) == LAZY_SCRIPT_SHA256  # the pin of the lazy script (nonce "n"), the one of test_svc_chart_lazy
+    assert lazy == chart._script("n", context=True, lazy=True)
     assert sha(chart.STYLE) == STYLE_HASH and sha(chart.CONTEXT_STYLE) == CONTEXT_STYLE_HASH
     assert sha(chart._script("n")) == PLAIN_SCRIPT_HASH and sha(chart._script("n", context=True)) == CONTEXT_SCRIPT_HASH
 
 
-def test_the_shift_script_has_no_series_key_no_markup_sink_no_double_slash_and_no_on_property():
-    script = script_body(chart._script("n", shift=True))
+def test_the_lazy_script_has_no_series_key_no_markup_sink_no_double_slash_and_no_on_property():
+    script = script_body(chart._script("n", lazy=True))
     for key in KEYS:
         assert key not in script
     for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):

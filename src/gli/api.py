@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import gzip
+import hashlib
 import inspect
 import json
 import logging
@@ -41,6 +43,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from gli import __version__, auth, chart, disclaimer, mcp_server, pagecache, prints, svg
+from gli.context import view as context_view
 from gli.errors import HTTP_STATUS, ErrorBody, GliError
 from gli.operations import Operation, Ops
 from gli.redact import SECRET_PARAMS
@@ -160,6 +163,36 @@ def _accepts_gzip(header: str | None) -> bool:
     return found is not None and float(found[1] or 1) > 0
 
 
+WINDOW_CACHE_CONTROL = "private, no-cache"
+WINDOW_PARAMS = {"span": chart.SPAN_KEY, "from": chart.START_KEY, "ctx": chart.SERIES_KEY}
+
+
+def _window_query(request: Request) -> tuple[str, str | None, str | None]:
+    """``(span, start, series)`` of a window request; a repeated, unknown or malformed parameter is a bad request.
+
+    Only the names ``span`` (required), ``from`` and ``ctx`` are read, each once, each against a fixed pattern of
+    ASCII letters and digits; ``ctx=none`` is no series. The error names the fixed fields that failed (an unknown
+    name is a bad request with no field), never a value and never a name the caller chose.
+    """
+    items = request.query_params.multi_items()
+    names = [name for name, _value in items]
+    repeated = [name for name in WINDOW_PARAMS if names.count(name) > 1]
+    if repeated or "span" not in names or not set(names) <= set(WINDOW_PARAMS):
+        raise GliError("bad_request", fields=repeated or [name for name in ("span",) if name not in names])
+    values = dict(items)
+    bad = [name for name, pattern in WINDOW_PARAMS.items() if name in values and not pattern.fullmatch(values[name])]
+    if bad:
+        raise GliError("bad_request", fields=bad)
+    series = values.get("ctx")
+    return values["span"], values.get("from"), None if series in (None, "none") else series
+
+
+def _etag_matches(header: str | None, etag: str) -> bool:
+    """True when an ``If-None-Match`` value lists ``etag`` (weak comparison); ``*`` and anything unclear is no."""
+    wanted = etag.removeprefix("W/")
+    return any(item.strip().removeprefix("W/") == wanted for item in (header or "").split(","))
+
+
 def _add_asset_routes(app: FastAPI, ops: Ops, scheduler: Any) -> None:
     @app.get("/healthz", include_in_schema=False)
     def healthz() -> dict[str, Any]:
@@ -202,6 +235,59 @@ def _add_asset_routes(app: FastAPI, ops: Ops, scheduler: Any) -> None:
                 "X-Content-Type-Options": "nosniff",
                 "X-GLI-Chart-Source": source,
             },
+        )
+
+    @app.get(chart.WINDOW_PATH, include_in_schema=False)
+    def chart_window(request: Request) -> Response:
+        span, start, series = _window_query(request)
+        try:  # the key is read before the data, so a change in between can only make the ETag older, never newer
+            version = pagecache.data_version(ops, ops.ctx.now())
+        except (sqlite3.Error, OSError) as exc:
+            logger.error("window route failed (%s)", type(exc).__name__)
+            raise GliError("fault") from None
+        history = pagecache._try_call(ops, "history")
+        methodology = pagecache._try_call(ops, "methodology")
+        if history is None or methodology is None:
+            raise GliError("not_found")
+        context = context_view.page_series(ops.settings)
+        etag = (
+            'W/"'
+            + hashlib.sha256(
+                f"{chart.WINDOW_FORMAT}|{__version__}|{version}|{span}|{start}|{series}".encode()
+            ).hexdigest()[:32]
+            + '"'
+        )
+        headers = {
+            "Content-Security-Policy": chart.SVG_CSP,
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": WINDOW_CACHE_CONTROL,
+            "ETag": etag,
+            "Vary": "Accept-Encoding",
+        }
+        if _etag_matches(request.headers.get("if-none-match"), etag):
+            return Response(status_code=304, headers=headers)
+        points = [
+            svg.ChartPoint(ref_period=p.ref_period, score=p.score, origin=p.origin, kind=p.kind, print_id=p.print_id)
+            for p in history.points
+        ]
+        window = chart.window_for(
+            points,
+            methodology.band_edges,
+            methodology.band_names,
+            disclaimer.STANDING_LINE,
+            context,
+            span,
+            start,
+            series,
+        )
+        if window is None:
+            raise GliError("not_found")
+        body = chart.window_xml(window).encode("utf-8")
+        packed = _accepts_gzip(request.headers.get("accept-encoding"))
+        return Response(
+            gzip.compress(body, compresslevel=9, mtime=0) if packed else body,
+            media_type="image/svg+xml",
+            headers={**headers, **({"Content-Encoding": "gzip"} if packed else {})},
         )
 
 

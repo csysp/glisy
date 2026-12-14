@@ -29,6 +29,7 @@ from svc_context import (
     yahoo_body,
     yahoo_doc,
 )
+from svc_lazy import old_page
 from svc_stores import METHODOLOGY, context
 from svc_support import FakeClock
 from svc_surfaces import rest_call, rest_client
@@ -47,14 +48,28 @@ EDGES = (16.0, 31.0, 69.0, 84.0)
 NAMES = ("A", "B", "C", "D", "E")
 
 # sha256 of page_html(...) at HEAD 1afc155, per history length, and for no history (see the plan). The 13 and 130
-# entries were re-pinned for the range controls (windows, scroll-bar groups, style suffix, shift script); the HEAD
-# values live in test_svc_chart_shift.py as the proof that nothing else moved.
+# entries were re-pinned for the range controls (windows, scroll-bar groups, style suffix, shift script) and again
+# for the lazy page (K197, quick task 261214-jn1): 13 was 147b3ad6...1efa38 and 130 was 0fbd7d64...e2272 when the
+# page held every window; a page of more than twelve months now holds the Max chart and fetches the rest. The
+# wrapper bytes of the old page are still pinned (HEAD_WRAPPER_HASHES below).
 PAGE_HASHES = {
     1: "106262168626eda39e4d01dc5846139e947227b57da13e84f22e42eca987662e",
     4: "5b0ae71eb17ded0fb3730d5616b4320eb177ad1386bf26684f4b5a1bb020b046",
-    13: "147b3ad61db68c99e367cf4878aa2604a9f0752cc0eca96af0ee8a6b4f1efa38",
-    130: "0fbd7d64f724c63bd1828026f40803e21a4127a6f9a8ee2ef569ab71b6fe2272",
+    13: "6290aee19a4bfb0fa889c25e7e58c06ba040ae6f8a397f0e69d163cbd548ec56",
+    130: "c6adfe95f582472e398087f8c20d5f1cdf3d72141f37b1e31d0b7de7daed9b91",
     0: "392938b186d333b1bd6fb186611a36f6c0db5cc17350f1f7d475649a08690873",
+}
+HEAD_WRAPPER = re.compile(
+    r'<div class="span" id="span-([^"]+)" data-span="([^"]+)" data-months="(\d+)"( hidden)?>\n(.*?)\n</div>\n'
+    r'(?=<div class="span"|<p id="hover")',
+    re.DOTALL,
+)
+# The HEAD wrapper bytes of the 130-month page without context (the same values test_svc_chart_shift.py pins).
+HEAD_WRAPPER_HASHES = {
+    "max": "dccce31e311766be0bc35629af3dd15bb74686ee40b3f77aaf9d9c7658b8ffef",
+    "10y": "9fae59d0484a47562fb845c0ee97504abe964b6cc0cc37197528918148ee97cc",
+    "5y": "80e12f22e37365a16e9ec11388e5689f396dddd522299b88899d48deeacf9022",
+    "1y": "496c6d331d467d66e5b7fbb3e1748af527bf4a87997806e9d7ac86d9da1e138e",
 }
 STYLE_HASH = "6c041664efff8c6c0abe5c82c9d31fee6a8d246b5b506b3769a2e8d5f129067a"
 PLAIN_SCRIPT_HASH = "b15c70994d7fb8a7139475e94afba37cd8a7d294fccbd4ea2bad5874a1cc5f54"
@@ -127,11 +142,28 @@ def test_the_pins_of_the_unchanged_style_and_plain_script():
     assert sha(chart._script("n")) == PLAIN_SCRIPT_HASH
 
 
-@pytest.mark.parametrize("count", [1, 4, 13, 130, 0])
+@pytest.mark.parametrize("count", [1, 4, 0])
 def test_without_context_the_page_equals_the_pinned_head_bytes(count):
     assert sha(render(count)) == PAGE_HASHES[count]
     assert sha(render(count, context=None)) == PAGE_HASHES[count]
     assert sha(render(count, context=())) == PAGE_HASHES[count]
+
+
+@pytest.mark.parametrize("count", [13, 130])
+def test_without_context_the_lazy_page_has_the_pinned_bytes_and_the_head_wrappers(count):
+    # K197: the page of more than twelve months is lazy; its bytes are pinned anew and the wrapper bytes of the old
+    # page, rebuilt from the direct calls the window route makes, still hash to the HEAD values (130 months).
+    assert sha(render(count)) == PAGE_HASHES[count]
+    assert sha(render(count, context=None)) == PAGE_HASHES[count]
+    assert sha(render(count, context=())) == PAGE_HASHES[count]
+    lazy = render(count)
+    assert lazy.count('<div id="windows"></div>') == 1 and lazy.count('<div class="span win"') == 0
+    held = wrapper_bodies(lazy)
+    rebuilt = wrapper_bodies(old_form(None, count))
+    assert held["max"] == rebuilt["max"]  # without context the Max wrapper of the page is the old one
+    if count == 130:
+        found = HEAD_WRAPPER.findall(old_form(None, count))
+        assert {key: sha(body) for _ident, key, _months, _hidden, body in found} == HEAD_WRAPPER_HASHES
 
 
 @pytest.mark.parametrize("count", [1, 4, 13, 130, 0])
@@ -149,6 +181,18 @@ def test_a_context_with_nothing_usable_leaves_the_page_unchanged(count):
         [two_months_no_history] if count == 0 else [],
     ):
         assert sha(render(count, context=ctx)) == PAGE_HASHES[count]
+        if count > 12:  # the lazy page: byte for byte the page without context, no placeholder, no layer in any reply
+            assert render(count, context=ctx) == render(count)
+            assert 'class="ctx"' not in render(count, context=ctx)
+            for span, months in SPAN_MONTHS.items():
+                if months and count <= months:
+                    continue
+                for series in [item.key for item in ctx if item.key in chart.CONTEXT_TEXT]:
+                    window = chart.window_for(
+                        chart_points(count), EDGES, NAMES, "S", ctx, span, None, series
+                    )
+                    assert window is not None and window.available == () and window.layer is None
+                    assert "data-available=\"\"" in chart.window_xml(window) and "ctx-legend" not in chart.window_xml(window)
 
 
 # -- the tracer: GET / ------------------------------------------------------------------------------
@@ -418,6 +462,11 @@ def page(context, count: int = 130) -> str:
     return render(count, context=context)
 
 
+def old_form(context, count: int = 130) -> str:
+    """The page as it was before the windows were fetched: the lazy page with every span wrapper put back (K197)."""
+    return old_page(render(count, context=context), chart_points(count), EDGES, NAMES, "S", context)
+
+
 def expected_line(periods: list[str], series: view.MonthlySeries):
     """``([(x, y)], [rebased values], first period, last period)`` written out from the formulas."""
     levels = {p.ref_period: p.value for p in series.points}
@@ -437,7 +486,7 @@ def expected_line(periods: list[str], series: view.MonthlySeries):
 def test_each_span_holds_its_own_rebased_layer_for_both_series(key, series_fn):
     series = series_fn()
     periods = span_periods(key)
-    bodies = wrapper_bodies(page([sp_like(), nq_like()]))
+    bodies = wrapper_bodies(old_form([sp_like(), nq_like()]))
     layer = layers_of(bodies[key])[series.key]
     pairs, values, first, last = expected_line(periods, series)
     (line,) = polylines(layer)
@@ -453,7 +502,7 @@ def test_each_span_holds_its_own_rebased_layer_for_both_series(key, series_fn):
 
 
 def test_the_late_start_of_the_sp500_is_stated_where_it_applies():
-    bodies = wrapper_bodies(page([sp_like(), nq_like()]))
+    bodies = wrapper_bodies(old_form([sp_like(), nq_like()]))
     late = " The chart starts earlier than the line: its source keeps only ten years of daily history."
     for key, starts_late in (("max", True), ("10y", True), ("5y", False), ("1y", False)):
         legend = legends_of(bodies[key])["sp500"]
@@ -471,13 +520,13 @@ def test_the_late_start_of_the_sp500_is_stated_where_it_applies():
 
 def test_a_series_with_no_ten_year_note_uses_its_own_fixed_limit_words():
     late = ramp(months_from(40, 2020, 1), key="nasdaqcom")
-    legend = legends_of(wrapper_bodies(page([late]))["max"])["nasdaqcom"]
+    legend = legends_of(wrapper_bodies(old_form([late]))["max"])["nasdaqcom"]
     assert "The chart starts earlier than the line: no earlier month of this series is stored." in legend
 
 
 def test_an_early_end_is_stated_and_nothing_is_drawn_beyond_it():
     ending = ramp(months_from(80, 2016, 12), key="sp500")  # 2016-12 to 2023-07
-    bodies = wrapper_bodies(page([ending]))
+    bodies = wrapper_bodies(old_form([ending]))
     for key in ("max", "10y", "5y", "1y"):
         legend = legends_of(bodies.get(key, ""))
         if "sp500" not in legend:
@@ -488,24 +537,34 @@ def test_an_early_end_is_stated_and_nothing_is_drawn_beyond_it():
         n = len(span_periods(key))
         assert line[-1][0] == formula_x(span_periods(key).index("2023-07"), n)
         assert float(line[-1][0]) < float(svg.WIDTH - svg.RIGHT)
-    full = legends_of(wrapper_bodies(page([sp_like()]))["max"])["sp500"]
+    full = legends_of(wrapper_bodies(old_form([sp_like()]))["max"])["sp500"]
     assert "The line ends at" not in full
 
 
 def test_a_series_with_one_month_in_a_span_has_no_layer_there_but_keeps_the_others():
     one_in_1y = ramp(months_from(119, 2014, 1), key="sp500")  # 2014-01 to 2023-11: one month in the 1y span
-    bodies = wrapper_bodies(page([one_in_1y]))
+    bodies = wrapper_bodies(old_form([one_in_1y]))
     assert set(layers_of(bodies["1y"])) == set() and legends_of(bodies["1y"]) == {}
     for key in ("max", "10y", "5y"):
         assert set(layers_of(bodies[key])) == {"sp500"} and set(legends_of(bodies[key])) == {"sp500"}
     text = page([one_in_1y])
     assert 'data-ctx="sp500"' in text  # a layer in at least one span: the button exists
+    # through the route's own calls: the 1y window lacks the key in data-available and carries no layer (K197)
+    points = chart_points(130)
+    window = chart.window_for(points, EDGES, NAMES, "S", [one_in_1y], "1y", None, "sp500")
+    assert window is not None and window.available == () and window.layer is None
+    other = chart.window_for(points, EDGES, NAMES, "S", [one_in_1y], "5y", None, "sp500")
+    assert other is not None and other.available == ("sp500",) and other.layer is not None
 
 
 def test_a_series_with_no_span_at_all_has_no_button_no_layer_and_the_pinned_page():
     outside = ramp(months_from(30, 1990, 1), key="sp500")
     text = page([outside])
-    assert sha(text) == PAGE_HASHES[130]
+    assert sha(text) == PAGE_HASHES[130]  # K197: the pin of the lazy page; it was 0fbd7d64...e2272
+    assert text == render(130) and 'class="ctx"' not in wrapper_bodies(text)["max"]  # no placeholder
+    for span in SPAN_MONTHS:  # and no reply carries a layer or a series
+        window = chart.window_for(chart_points(130), EDGES, NAMES, "S", [outside], span, None, "sp500")
+        assert window is not None and window.available == () and window.layer is None
     # The one shift script serves pages with and without context (K183), so its text legitimately contains
     # overlays and ctx; the claim (no overlay markup) is checked on everything outside the script element,
     # and the overlay group element is refused on the full text.
@@ -605,9 +664,17 @@ def test_hostile_keys_labels_and_citations_never_reach_the_page():
     text = page([named, stranger])
     assert hostile not in text and "<script>alert" not in text and "alert(1)" not in text
     assert text.count("<script") == 1 and text.count("</script>") == 1
-    assert set(layers_of(wrapper_bodies(text)["max"])) == {"sp500"}
     assert [m for m in re.findall(r'data-ctx="([^"]*)"', text)] == ["none", "sp500"]
+    assert wrapper_bodies(text)["max"].count('<div class="ctx" data-series="sp500" hidden></div>') == 1
     assert sha(page([stranger])) == PAGE_HASHES[130]
+    full = old_form([named, stranger])
+    assert hostile not in full and set(layers_of(wrapper_bodies(full)["max"])) == {"sp500"}
+    for span in SPAN_MONTHS:  # no reply holds a hostile string either, and the stranger has no layer
+        for series in ("sp500", None):
+            window = chart.window_for(chart_points(130), EDGES, NAMES, "S", [named, stranger], span, None, series)
+            xml = chart.window_xml(window)
+            assert hostile not in xml and "alert(1)" not in xml and "<script" not in xml
+            assert window.available == ("sp500",)
 
 
 def test_hostile_gli_periods_and_display_strings_never_appear_inside_a_layer():
@@ -641,7 +708,7 @@ def chart_points(count: int):
 
 
 def test_the_chart_and_the_marker_layer_are_the_old_bytes_and_come_before_every_layer():
-    bodies = wrapper_bodies(page([sp_like(), nq_like()]))
+    bodies = wrapper_bodies(old_form([sp_like(), nq_like()]))
     points = chart_points(130)
     for key, count in SPAN_MONTHS.items():
         body = bodies[key]
@@ -690,8 +757,15 @@ def test_the_style_grows_only_when_a_series_is_offered():
 
 
 def test_the_script_variant_is_used_exactly_when_a_series_is_offered():
-    assert chart._script("n", context=True, shift=True) in page([sp_like()])
-    assert chart._script("n", shift=True) in page([])
+    # K197: a page of at most twelve months keeps the plain and the context script; a longer page is lazy and one
+    # lazy script serves it with and without a series.
+    lazy = chart._script("n", lazy=True)
+    assert lazy in page([sp_like()]) and lazy in page([])
+    assert chart._script("n", context=True) not in page([sp_like()]) and chart._script("n") not in page([])
+    short = ramp(months_from(12))
+    assert chart._script("n", context=True) in render(12, context=[short])
+    assert chart._script("n") in render(12, context=[]) and chart._script("n") in render(12)
+    assert chart._script("n", lazy=True) not in render(12, context=[short])
     assert chart._script("n", context=True) != chart._script("n")
     assert chart._script("n") == chart._script("n", context=False)
     assert sha(chart._script("n")) == PLAIN_SCRIPT_HASH
@@ -1192,7 +1266,8 @@ def test_legacy_ecb_absence_no_module_no_fixed_text_and_the_fred_host_unchanged(
 def test_legacy_ecb_key_in_a_caller_object_gives_the_pinned_page_bytes():
     for count in (13, 130):
         stray = ramp(months_from(count), base=100.0, step=2.0, key=OLD_KEY)
-        assert sha(render(count, context=[stray])) == PAGE_HASHES[count], count
+        assert sha(render(count, context=[stray])) == PAGE_HASHES[count], count  # the lazy pin of K197
+        assert render(count, context=[stray]) == render(count), count  # the same page without that object
 
 
 # -- the Yahoo series (K187): S&P 500 Equal Weight through the real route ------------------------------------------
@@ -1268,7 +1343,7 @@ def test_a_hostile_meta_text_in_the_body_never_reaches_the_page_yahoo_overlay(db
 
 def test_the_nasdaqus500ew_line_says_its_source_starts_in_june_2017_when_the_chart_starts_earlier_yahoo_overlay():
     series = ramp(months_from(114, 2017, 6), base=70.0, step=0.4, key="nasdaqus500ew")  # to 2026-11
-    bodies = wrapper_bodies(render(154, context=[series]))
+    bodies = wrapper_bodies(old_form([series], 154))
     legend = legends_of(bodies["max"])["nasdaqus500ew"]
     assert "rebased to 100 at 2017-06," in legend
     assert " The chart starts earlier than the line: its source starts in June 2017." in legend
@@ -1282,7 +1357,7 @@ def test_an_rsp_object_with_the_index_name_still_prints_only_the_rsp_fixed_strin
     )
     impostor = view.MonthlySeries("rsp", "S&P 500 Equal Weight", "basis", "HOSTILE citation", None, points)
     text = render(154, context=[impostor])
-    bodies = wrapper_bodies(text)
+    bodies = wrapper_bodies(old_form([impostor], 154))
     legend = legends_of(bodies["max"])["rsp"]
     assert legend == '<span class="ctx-swatch">&#9632;</span> ' + RSP_LEGEND_TEXT.replace("2026-07", "2014-01")
     assert "HOSTILE" not in text and re.findall(r'data-ctx="([^"]*)"', text) == ["none", "rsp"]
