@@ -8,10 +8,13 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import sqlite3
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
+from svc_lazy import old_page_for, page_tree, reply_tree, run, window_url
 from svc_stores import METHODOLOGY, context
 from svc_support import FakeClock
 from svc_surfaces import rest_call, rest_client
@@ -24,6 +27,7 @@ from gli.operations import OPERATIONS, Operation, Ops
 from gli.store import open_reader
 
 HOSTS = ("127.0.0.1:*",)
+NODE = shutil.which("node")
 SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 FORBIDDEN = ("DX" + "Y", "US" + "DX")
 PAGE_CSP_PREFIX = "default-src 'none'; script-src 'nonce-"
@@ -378,6 +382,14 @@ def long_page(db, repo_root, count: int, **kwargs):
     return get(db, repo_root, "/", operations=long_history_operations(count, **kwargs))
 
 
+def old_text(db, repo_root, count: int | None = None, *, operations=None, **kwargs) -> str:
+    """The page text as it was before the windows were fetched (K197): the lazy page with the wrapper of every span
+    put back, each body built by ``svc_lazy.old_body`` from the same ``chart.window_for`` call the route makes."""
+    ops_tuple = long_history_operations(count, **kwargs) if operations is None else operations
+    text = get(db, repo_root, "/", operations=ops_tuple).text
+    return old_page_for(text, make_ops(db, repo_root, operations=ops_tuple))
+
+
 @pytest.mark.parametrize(
     ("count", "expected"),
     [
@@ -393,7 +405,9 @@ def long_page(db, repo_root, count: int, **kwargs):
     ],
 )
 def test_a_span_is_offered_only_when_the_history_has_more_months_than_the_span(db, repo_root, count, expected):
-    text = long_page(db, repo_root, count).text
+    page = long_page(db, repo_root, count).text
+    assert [b[0] for b in buttons(page)] == expected  # the page lists the spans (K197: a window is fetched)
+    text = old_text(db, repo_root, count)
     found = wrappers(text)
     assert [w[0] for w in found] == expected
     assert [b[0] for b in buttons(text)] == expected
@@ -404,6 +418,10 @@ def test_a_span_is_offered_only_when_the_history_has_more_months_than_the_span(d
     windows = (count - 12 if count > 12 else 0) + (len(range(0, count - 60, 12)) if count > 60 else 0)
     # one hidden one-year window per earlier start month, one hidden five-year window per earlier yearly start
     assert text.count("</svg>") == 2 * len(expected) + 2 * windows
+    with rest_client(make_app(db, repo_root, operations=long_history_operations(count))) as client:
+        for span in ("max", "10y", "5y", "1y"):  # the route answers exactly the spans the page offers
+            status = client.get(window_url(span)).status_code
+            assert status == (200 if span in expected else 404), (count, span)
 
 
 def test_each_span_chart_holds_only_its_last_months(db, repo_root):
@@ -411,7 +429,7 @@ def test_each_span_chart_holds_only_its_last_months(db, repo_root):
     ops = make_ops(db, repo_root, operations=long_history_operations(count))
     history = ops.call("history", {})
     methodology = ops.call("methodology", {})
-    text = long_page(db, repo_root, count).text
+    text = old_text(db, repo_root, count)
     found = {key: (months, body) for key, months, _hidden, body in wrappers(text)}
     for key, months in (("10y", 120), ("5y", 60), ("1y", 12)):
         given_months, body = found[key]
@@ -448,7 +466,9 @@ def test_the_max_chart_is_byte_identical_to_the_old_single_chart_on_the_real_wor
     assert text.count("</svg>") == 2 and text.count('<svg class="marks"') == 1 and text.count('class="band"') == 5
 
 
-def test_a_span_whose_chart_cannot_be_rendered_is_left_out(db, repo_root, monkeypatch):
+def test_a_span_whose_chart_cannot_be_rendered_is_left_out(db, repo_root, monkeypatch, tmp_path):
+    # K197: the claim moves from the page to the route and the script. The page still lists the span by its month
+    # count, the window cannot be drawn, so the route says not_found and the script shows the failed text.
     real = svg.render_svg
 
     def picky(points, **kwargs):
@@ -457,9 +477,32 @@ def test_a_span_whose_chart_cannot_be_rendered_is_left_out(db, repo_root, monkey
         return real(points, **kwargs)
 
     monkeypatch.setattr(svg, "render_svg", picky)
-    text = long_page(db, repo_root, 130).text
-    assert [w[0] for w in wrappers(text)] == ["max", "10y", "1y"]
-    assert [b[0] for b in buttons(text)] == ["max", "10y", "1y"]
+    operations = long_history_operations(130)
+    ops = make_ops(db, repo_root, operations=operations)
+    points = [
+        svg.ChartPoint(ref_period=p.ref_period, score=p.score, origin=p.origin, kind=p.kind, print_id=p.print_id)
+        for p in ops.call("history", {}).points
+    ]
+    methodology = ops.call("methodology", {})
+    assert chart.window_for(points, methodology.band_edges, methodology.band_names, "S", None, "5y") is None
+    assert chart.window_for(points, methodology.band_edges, methodology.band_names, "S", None, "10y") is not None
+    page = get(db, repo_root, "/", operations=operations).text
+    assert [b[0] for b in buttons(page)] == ["max", "10y", "5y", "1y"]
+    with rest_client(make_app(db, repo_root, operations=operations)) as client:
+        reply = client.get(window_url("5y"))
+        assert (reply.status_code, reply.json()["code"]) == (404, "not_found")
+        assert client.get(window_url("10y")).status_code == 200
+    if NODE is None:
+        pytest.skip("node is not installed")
+    tree, script = page_tree(page)
+    scenario = [{"name": "s", "hash": "", "ops": [{"op": "spanbtn", "key": "5y"}]}]
+    out = run(tmp_path, script, tree, {window_url("5y"): {"status": 404, "body": "", "tree": None}}, scenario)["s"]
+    after = out["steps"][-1]["snap"]
+    assert after["status"] == {
+        "hidden": False,
+        "text": "The chart could not be loaded. The chart shown is the previous one.",
+    }
+    assert after["holder"] == [] and after["shownSvgs"] == 2 and out["sinks"] == []
 
 
 def test_when_no_chart_can_be_rendered_there_is_no_button_and_no_wrapper(db, repo_root, monkeypatch):
@@ -548,6 +591,19 @@ def test_hostile_strings_on_a_long_history_appear_only_in_escaped_form(db, repo_
     escaped_connector = "&quot;&gt;&lt;script&gt;alert(2)&lt;/script&gt;&amp;amp;"
     assert f"<strong>{escaped_connector}</strong> &middot; {escaped_id} &middot; &lt;b&gt;x&lt;/b&gt;&quot;" in text
     assert f">{escaped_id}</text>" in wrappers(text)[0][3]  # the axis label of the Max chart
+    operations = hostile_operations(base)
+    full = old_page_for(text, make_ops(db, repo_root, operations=operations))
+    assert [w[0] for w in wrappers(full)] == ["max", "10y", "5y", "1y"]
+    for key, _months, _hidden, body in wrappers(full):  # the other spans, built as the route builds them
+        assert f">{escaped_id}</text>" in body, key
+        assert HOSTILE_ID not in body and "<img" not in body, key
+    with rest_client(make_app(db, repo_root, operations=operations)) as client:
+        for span in ("max", "10y", "5y", "1y"):  # and the replies of the real route, each well-formed xml
+            reply = client.get(window_url(span))
+            assert reply.status_code == 200
+            for raw in (HOSTILE_ID, HOSTILE_CONNECTOR, "<b>x</b>", "<img"):
+                assert raw not in reply.text, (span, raw)
+            assert ET.fromstring(reply.text) is not None and reply_tree(reply.text)["tag"] == "svg"
     assert "<img" not in text
     assert text.count("<script") == 1 and text.count("</script>") == 1
 
@@ -628,7 +684,7 @@ def check_overlay_on_chart(overlay: str, chart_svg: str, periods: list[str]) -> 
 @pytest.mark.parametrize("count", [1, 12, 60, 120, 130])
 def test_every_marker_line_sits_on_the_x_of_the_chart_point_of_its_month(db, repo_root, count):
     periods = month_list(count)
-    text = long_page(db, repo_root, count).text
+    text = old_text(db, repo_root, count)
     charts = {key: body for key, _months, _hidden, body in wrappers(text)}
     found = overlays(text)
     assert set(found) == set(charts)
@@ -643,7 +699,7 @@ def test_the_overlay_follows_the_chart_inside_each_wrapper_and_the_chart_is_unch
     ops = make_ops(db, repo_root, operations=long_history_operations(count))
     history = ops.call("history", {})
     methodology = ops.call("methodology", {})
-    text = long_page(db, repo_root, count).text
+    text = old_text(db, repo_root, count)
     bodies = {key: body for _ident, key, _months, _hidden, body in WRAPPER.findall(text)}
     for body in bodies.values():
         chart_part, overlay = split_wrapper_body(body)
@@ -689,7 +745,7 @@ def overlay_label_xs(overlay: str) -> list[float]:
 
 
 def test_the_label_rules_per_span_on_a_130_month_page(db, repo_root):
-    found = overlays(long_page(db, repo_root, 130).text)
+    found = overlays(old_text(db, repo_root, 130))
     assert overlay_marks(found["1y"]) == (MONTHLY_130_1Y, [])
     assert overlay_marks(found["5y"]) == (QUARTER_LABELS, [])
     julys = [f"{year}-07" for year in range(2015, 2025)]
@@ -720,7 +776,7 @@ def test_the_max_rule_follows_the_number_of_months_shown():
 
 @pytest.mark.parametrize("count", [1, 4, 12, 13, 40, 60, 61, 120, 121, 130, 154])
 def test_labels_never_crowd_on_any_page_length(db, repo_root, count):
-    found = overlays(long_page(db, repo_root, count).text)
+    found = overlays(old_text(db, repo_root, count))
     assert found
     for key, overlay in found.items():
         if not overlay:
@@ -756,7 +812,7 @@ def test_a_hostile_ref_period_gives_no_marker():
 def test_a_hostile_last_period_is_in_no_overlay(db, repo_root):
     hostile_last = {"ref_period": HOSTILE_ID, "display": HOSTILE_CONNECTOR, "band": '<b>x</b>"'}
     base = long_history_operations(130, last_update=hostile_last)
-    text = get(db, repo_root, "/", operations=hostile_operations(base)).text
+    text = old_text(db, repo_root, operations=hostile_operations(base))
     escaped_id = "&lt;img src=x onerror=alert(1)&gt;&quot;&amp;&#x27;"
     found = overlays(text)
     assert set(found) == {"max", "10y", "5y", "1y"}
@@ -771,7 +827,7 @@ def test_a_hostile_last_period_is_in_no_overlay(db, repo_root):
 
 def test_the_layers_stack_chart_first_overlay_second_with_pointer_events_off(db, repo_root):
     text = long_page(db, repo_root, 130).text
-    for _ident, key, _months, _hidden, body in WRAPPER.findall(text):
+    for _ident, key, _months, _hidden, body in WRAPPER.findall(old_text(db, repo_root, 130)):
         chart_part, overlay = split_wrapper_body(body)
         assert chart_part.startswith("<svg xmlns=") and 'role="img"' in chart_part.split(">", 1)[0]
         assert overlay.startswith(OVERLAY_OPEN)

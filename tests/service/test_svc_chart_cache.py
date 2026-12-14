@@ -585,7 +585,7 @@ def test_the_compressed_page_of_the_154_month_world_decodes_to_the_page_under_th
     assert plain == expected and gzip.decompress(packed) == expected
     assert len(plain) < base.UNCOMPRESSED_CEILING and len(packed) < base.COMPRESSED_CEILING
     whole = len(gzip.compress(plain, compresslevel=9, mtime=0))
-    assert len(packed) <= whole * 1.01  # joined parts cost about what one stream costs (a gain or a loss under 1 per cent)
+    assert len(packed) <= whole + 300  # joined parts cost about what one stream costs: a fixed splice overhead (K197)
     assert packed == packed_again  # the nonce is fixed here; with the real one the bytes differ (tested above)
     print(f"page bytes {len(plain)}, joined gzip bytes {len(packed)}, one-stream level 9 bytes {whole}")
 

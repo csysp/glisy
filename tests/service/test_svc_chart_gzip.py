@@ -33,12 +33,13 @@ HOSTS = ("127.0.0.1:*",)
 NONCE = "FIXEDNONCE0123456789ab"
 GZIP_MAGIC = b"\x1f\x8b"
 PROTOCOLS = ("2025-11-25", "2026-07-28")
-# Chosen from the planning observation of about 63,650 bytes gzipped for the 154-month five-series page, with
-# about 25 per cent headroom. A regression guard on a fixed synthetic history, not a limit: nothing is raised
-# without the owner.
-COMPRESSED_CEILING = 80_000
-# Restates the budget guard of tests/service/test_svc_chart_shift.py (not edited): the uncompressed page.
-UNCOMPRESSED_CEILING = 2_000_000
+# K197 (quick task 261214-jn1): the page holds the Max chart and the controls and every other window is fetched, so the
+# 154-month five-series page is about 30.9 KB plain and 8.5 KB gzipped (it was about 1.95 MB and 63.6 KB with the
+# ceilings 2,000,000 and 80,000 that stood here). Chosen with about 19 per cent headroom: a regression guard on a fixed
+# synthetic history, not a limit; nothing is raised without the owner.
+COMPRESSED_CEILING = 10_500
+# Restates the budget of tests/service/test_svc_chart_shift.py and test_svc_chart_lazy.py: the uncompressed page.
+UNCOMPRESSED_CEILING = 38_000
 SAME_HEADERS = ("content-security-policy", "x-content-type-options", "referrer-policy", "cache-control", "content-type")
 
 
@@ -215,7 +216,7 @@ def test_one_nonce_gives_one_compressed_body_and_a_fresh_nonce_a_fresh_one(db, r
 # -- only the page is compressed -----------------------------------------------------------------------------
 
 
-def test_nothing_but_the_page_goes_through_the_compressor(db, repo_root, compress_calls):
+def test_nothing_but_the_page_and_the_window_route_go_through_the_compressor(db, repo_root, compress_calls):
     paths = ["/healthz", "/v1/latest", "/v1/history", "/v1/freshness", "/v1/methodology", "/openapi.json", "/v1/nope"]
     with rest_client(make_app(db, repo_root)) as client:
         print_id = make_ops(db, repo_root).call("history", {}).points[-1].print_id
@@ -233,6 +234,15 @@ def test_nothing_but_the_page_goes_through_the_compressor(db, repo_root, compres
         assert compress_calls == []  # a hit in the identity coding never compresses
         fetch(client, "/", "gzip")
         assert compress_calls == [-1, -1]  # a hit in gzip deflates the two stamped strings (nonce, clock), nothing else
+    # the one other route that compresses (K197): a window of a history long enough to offer one
+    window = f"{chart.WINDOW_PATH}?span=1y"
+    with rest_client(make_app(db, repo_root, operations=long_history_operations(30))) as client:
+        compress_calls.clear()
+        status, headers, plain = fetch(client, window, "identity")
+        assert status == 200 and "content-encoding" not in headers and compress_calls == []
+        status, headers, packed = fetch(client, window, "gzip")
+        assert status == 200 and headers["content-encoding"] == "gzip"
+        assert compress_calls == [len(plain)] and gzip.decompress(packed) == plain
 
 
 def test_the_middleware_stack_has_no_compressor(db, repo_root):
@@ -426,7 +436,9 @@ def test_the_compressed_page_of_154_months_with_five_series_stays_under_its_ceil
     assert status == 200
     assert plain == expected
     assert len(plain) < UNCOMPRESSED_CEILING
-    assert plain.decode("utf-8").count('<div class="span win"') == 142 + 8
+    page_text = plain.decode("utf-8")
+    assert page_text.count('<div class="span win"') == 0  # K197: the 142 + 8 windows are fetched, not held
+    assert page_text.count('<div class="span"') == 1 and page_text.count('<div id="windows"></div>') == 1
     assert headers["content-encoding"] == "gzip"
     assert headers["content-length"] == str(len(packed))
     assert len(packed) < COMPRESSED_CEILING
@@ -442,5 +454,5 @@ def test_the_openapi_document_says_nothing_about_encodings_and_lists_no_asset_ro
     text = json.dumps(openapi).lower()
     for word in ("gzip", "accept-encoding", "content-encoding"):
         assert word not in text, word
-    for hidden in ("/", "/healthz", "/v1/prints/{print_id}/chart.svg"):
+    for hidden in ("/", "/healthz", "/v1/prints/{print_id}/chart.svg", chart.WINDOW_PATH):
         assert hidden not in openapi["paths"]

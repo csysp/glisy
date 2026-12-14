@@ -352,6 +352,8 @@ class ContextLayer(NamedTuple):
     first: str
     last: str
     points: int
+    svg: str = ""
+    sentence: str = ""
 
 
 def _context_level(value: object) -> float | None:
@@ -470,22 +472,20 @@ def context_layers(periods: Sequence[str], context: Sequence[Any] | None) -> lis
             f'<p class="ctx-legend" data-series="{key}" hidden><span class="ctx-swatch">&#9632;</span> '
             f"{_e(sentence)}</p>"
         )
-        records.append(ContextLayer(key, layer, legend, first, last, len(drawn)))
+        records.append(ContextLayer(key, layer, legend, first, last, len(drawn), "\n".join(out), sentence))
     return records
 
 
 class ShiftWindow(NamedTuple):
-    """One hidden shifted window: its first and last month, its chart text, marker overlay and context layers."""
+    """One offered earlier window: its first and last month and its offset among the points."""
 
     first: str
     last: str
-    chart: str
-    overlay: str
-    layers: list[ContextLayer]
+    offset: int
 
 
 class ShiftWindows(NamedTuple):
-    """The windows of one span in ascending start order, and the first and last month of its latest window."""
+    """The earlier windows of one span in ascending start order, and the first and last month of its latest window."""
 
     spec: ShiftSpec
     windows: list[ShiftWindow]
@@ -507,22 +507,13 @@ def _consecutive(periods: Sequence[str]) -> bool:
     return True
 
 
-def shift_windows(
-    points: Sequence[svg.ChartPoint],
-    edges: Sequence[float],
-    names: Sequence[str],
-    standing_line: str,
-    context: Sequence[Any] | None = None,
-    key: str = SHIFT_SPANS[0].key,
-) -> ShiftWindows | None:
-    """One window per offered start of the span ``key`` over ``points``, or ``None`` when no shift can be offered.
+def shift_windows(points: Sequence[svg.ChartPoint], key: str = SHIFT_SPANS[0].key) -> ShiftWindows | None:
+    """The offered earlier windows of the span ``key`` over ``points``, or ``None`` when no shift can be offered.
 
-    A window is ``months`` consecutive valid months drawn by the same ``svg.render_svg`` call as every span
-    chart; its marker overlay and context layers come from ``overlay_svg`` and ``context_layers`` over the
-    window's own months, so a layer is rebased to 100 at the window's first month that has a value. The offered
-    starts are the offsets 0, ``step``, 2 * ``step`` and so on below the offset of the latest window, counted from
-    the first point. The shift is offered only when there are more points than a window, the latest window is
-    valid and at least one earlier window is valid; an invalid window, or one that cannot be rendered, is left out.
+    A window is ``months`` consecutive valid months. The offered starts are the offsets 0, ``step``, 2 * ``step``
+    and so on below the offset of the latest window, counted from the first point. The shift is offered only when
+    there are more points than a window, the latest window is valid and at least one earlier window is valid; an
+    invalid window is left out. Nothing is drawn here: ``window_for`` draws one window on request.
     """
     specs = {spec.key: spec for spec in SHIFT_SPANS}
     if key not in specs:
@@ -532,23 +523,107 @@ def shift_windows(
     periods = [p.ref_period for p in points]
     if count <= spec.months or not _consecutive(periods[-spec.months :]):
         return None
-    windows: list[ShiftWindow] = []
-    for offset in range(0, count - spec.months, spec.step):
-        shown = periods[offset : offset + spec.months]
-        if not _consecutive(shown):
-            continue
-        try:
-            drawn = svg.render_svg(
-                points[offset : offset + spec.months], edges=edges, names=names, standing_line=standing_line
-            )
-        except ValueError:
-            continue
-        windows.append(
-            ShiftWindow(shown[0], shown[-1], drawn.rstrip("\n"), overlay_svg(shown), context_layers(shown, context))
-        )
+    windows = [
+        ShiftWindow(periods[offset], periods[offset + spec.months - 1], offset)
+        for offset in range(0, count - spec.months, spec.step)
+        if _consecutive(periods[offset : offset + spec.months])
+    ]
     if not windows:
         return None
     return ShiftWindows(spec, windows, periods[-spec.months], periods[-1])
+
+
+WINDOW_PATH = "/v1/chart/window"
+WINDOW_FORMAT = "1"
+SERIES_KEY = re.compile(r"[a-z0-9]{1,24}")
+SPAN_KEY = re.compile(r"[a-z0-9]{1,8}")
+START_KEY = re.compile(r"[0-9]{4}-[0-9]{2}")
+
+
+class Window(NamedTuple):
+    """One window of one span as the route serves it: the chart, its markers and the layer asked for."""
+
+    span: str
+    start: str | None
+    months: int
+    chart: str
+    marks: str
+    available: tuple[str, ...]
+    layer: ContextLayer | None
+
+
+def window_for(
+    points: Sequence[svg.ChartPoint],
+    edges: Sequence[float],
+    names: Sequence[str],
+    standing_line: str,
+    context: Sequence[Any] | None,
+    span: str,
+    start: str | None = None,
+    series: str | None = None,
+) -> Window | None:
+    """The window ``span`` (an earlier window when ``start`` is given) with the layer of ``series``, or ``None``.
+
+    ``None`` means the page does not offer it: an unknown span, a span with more months than there are points, a
+    start that is not one of the offered earlier starts of a shiftable span, a series key that is not in
+    ``CONTEXT_TEXT`` or a chart that cannot be drawn. A known series with nothing usable in this window gives a
+    window without a layer (its key is then missing from ``available``). The chart is the same
+    ``svg.render_svg`` call as every span chart and the markers and the layer are ``overlay_svg`` and
+    ``context_layers`` over the window's own months, so the geometry equals the page's by construction.
+    """
+    months = {key: n for key, _label, n in SPANS}.get(span)
+    if months is None or (series is not None and series not in CONTEXT_TEXT):
+        return None
+    if months == 0:
+        if start is not None:
+            return None
+        shown_points = list(points)
+    else:
+        if len(points) <= months:
+            return None
+        if start is None:
+            shown_points = list(points[-months:])
+        else:
+            plan = shift_windows(points, span) if span in {s.key for s in SHIFT_SPANS} else None
+            offsets = {w.first: w.offset for w in plan.windows} if plan is not None else {}
+            if start not in offsets:
+                return None
+            shown_points = list(points[offsets[start] : offsets[start] + months])
+    try:
+        drawn = svg.render_svg(shown_points, edges=edges, names=names, standing_line=standing_line)
+    except ValueError:
+        return None
+    shown = [p.ref_period for p in shown_points]
+    records = context_layers(shown, context)
+    chosen = next((r for r in records if r.key == series), None) if series is not None else None
+    return Window(span, start, months, drawn.rstrip("\n"), overlay_svg(shown), tuple(r.key for r in records), chosen)
+
+
+def window_xml(window: Window) -> str:
+    """The body of the window route: one svg document that holds the chart, the markers and the layer asked for.
+
+    The chart, the markers and the layer are inserted as the renderer wrote them; the legend sentence is the
+    text of a ``desc`` element (the page writes it with ``textContent``). The root carries the span, the start,
+    the month count, the keys of the series with a usable layer here and the key of the layer present.
+    """
+    head = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" class="gli-window" data-span="{_e(window.span)}"'
+        + (f' data-from="{_e(window.start)}"' if window.start is not None else "")
+        + f' data-months="{window.months}" data-available="{_e(",".join(window.available))}"'
+        + (f' data-ctx="{_e(window.layer.key)}"' if window.layer is not None else "")
+        + ">"
+    )
+    out = [head, window.chart]
+    if window.marks:
+        out.append(window.marks)
+    if window.layer is not None:
+        key = _e(window.layer.key)
+        out.append(f'<g class="ctx" data-series="{key}">')
+        out.append(window.layer.svg)
+        out.append("</g>")
+        out.append(f'<desc class="ctx-legend" data-series="{key}">{_e(window.layer.sentence)}</desc>')
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
 
 
 _SCRIPT_HEAD = (
@@ -648,17 +723,19 @@ _SCRIPT_SPAN_AND_CTX = (
 )
 
 
-# One variant serves pages with and without context series: the state is the triple (span, start, series) in
-# location.hash, written as #span=<key>[&from=<YYYY-MM>][&ctx=<series>] in that order only. A start is accepted
-# only for a span that has a control group and only when it is one of that group's own starts (read from its
-# data-windows labels); the last label is the latest window and its start is never written. Any part that is not
-# on the page's own whitelist sends the whole state back to Max, no start and no series, without rewriting the
-# hash. The range input previews (it hides the window in view and shows the one for the new position) and the
-# change event, at the end of a drag or a key press, writes the hash. The script holds no span key and no series
-# key: they come from the markup.
-_SCRIPT_SHIFT = (
+# The lazy page (a page that offers more than Max): the Max chart is in the markup and every other window, and every
+# layer, is fetched from WINDOW_PATH when it is wanted. The state is the triple (span, start, series) in location.hash,
+# written as #span=<key>[&from=<YYYY-MM>][&ctx=<series>] in that order only; a part that is not on the page's own
+# whitelist (the span buttons, the data-windows labels of the control groups, the overlay buttons) sends the whole state
+# back to Max and None without rewriting the hash. A drag previews: the read-out follows at once and the chart of the
+# position is shown as soon as it is in the cache, otherwise the previous chart stays with a fixed loading note. What
+# comes back is parsed as svg, checked tag by tag and attribute by attribute against a fixed list, and only then
+# imported node by node; text from the reply is written with textContent only.
+_SCRIPT_LAZY = (
     "  var picks = Array.prototype.slice.call(document.querySelectorAll('#overlays button'));\n"
     "  var note = document.getElementById('ctx-note');\n"
+    "  var status = document.getElementById('window-status');\n"
+    "  var holder = document.getElementById('windows');\n"
     "  var groups = Array.prototype.slice.call(document.querySelectorAll('div.shift')).map(function (g) {\n"
     "    var labels = g.getAttribute('data-windows').split(',');\n"
     "    return {\n"
@@ -672,10 +749,22 @@ _SCRIPT_SHIFT = (
     "      note: g.querySelector('.shift-note')\n"
     "    };\n"
     "  });\n"
-    "  var table = {};\n"
-    "  wraps.forEach(function (w) {\n"
-    "    table[w.getAttribute('data-span') + '|' + (w.getAttribute('data-from') || '')] = w;\n"
-    "  });\n"
+    "  var LIMIT = 12;\n"
+    "  var LOADING = 'Loading the chart.';\n"
+    "  var FAILED = 'The chart could not be loaded. The chart shown is the previous one.';\n"
+    "  var TAGS = ['svg', 'g', 'desc', 'title', 'rect', 'line', 'polyline', 'circle', 'text'];\n"
+    "  var ATTRS = ['xmlns', 'viewBox', 'width', 'height', 'role', 'font-family', 'font-size', 'class', 'x', 'y', 'x1', 'y1',\n"
+    "    'x2', 'y2', 'cx', 'cy', 'r', 'points', 'fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity',\n"
+    "    'stroke-dasharray', 'text-anchor', 'aria-hidden', 'pointer-events', 'data-month', 'data-series', 'data-span',\n"
+    "    'data-from', 'data-months', 'data-available', 'data-ctx'];\n"
+    "  var cache = {};\n"
+    "  var order = [];\n"
+    "  var pending = {};\n"
+    "  var failed = {};\n"
+    "  var pts = null;\n"
+    "  var busy = false;\n"
+    "  var queued = null;\n"
+    "  wraps.forEach(function (w) { cache[w.getAttribute('data-span') + '|'] = w; });\n"
     "  var shown = wraps.filter(function (w) { return !w.hidden; })[0] || null;\n"
     "  var current = { span: 'max', from: null, ctx: 'none' };\n"
     "  function has(items, name, value) {\n"
@@ -694,7 +783,7 @@ _SCRIPT_SHIFT = (
     "    var h = location.hash;\n"
     "    if (h.indexOf('#span=') !== 0) { return state; }\n"
     "    var parts = h.slice('#span='.length).split('&');\n"
-    "    if (parts.length > 3 || !has(wraps, 'data-span', parts[0])) { return state; }\n"
+    "    if (parts.length > 3 || !has(buttons, 'data-span', parts[0])) { return state; }\n"
     "    var from = null;\n"
     "    var series = 'none';\n"
     "    var rest = parts.slice(1);\n"
@@ -717,33 +806,56 @@ _SCRIPT_SHIFT = (
     "    location.hash = 'span=' + span + (from === null ? '' : '&from=' + from)\n"
     "      + (series === 'none' ? '' : '&ctx=' + series);\n"
     "  }\n"
-    "  function draw(state) {\n"
-    "    current = state;\n"
-    "    var target = table[state.span + '|' + (state.from === null ? '' : state.from)] || null;\n"
-    "    if (target !== shown) {\n"
+    "  function keyOf(state) {\n"
+    "    return state.span + '|' + (state.from === null ? '' : state.from);\n"
+    "  }\n"
+    "  function wantOf(state) {\n"
+    "    return keyOf(state) + '|' + state.ctx;\n"
+    "  }\n"
+    "  function boxes(wrap) {\n"
+    "    return Array.prototype.slice.call(wrap.querySelectorAll('div.ctx'));\n"
+    "  }\n"
+    "  function needed(state) {\n"
+    "    var wrap = cache[keyOf(state)] || null;\n"
+    "    if (wrap === null) { return wantOf(state); }\n"
+    "    if (state.ctx === 'none') { return null; }\n"
+    "    var open = boxes(wrap).filter(function (d) {\n"
+    "      return d.getAttribute('data-series') === state.ctx && d.getAttribute('data-loaded') !== 'yes';\n"
+    "    });\n"
+    "    return open.length > 0 ? wantOf(state) : null;\n"
+    "  }\n"
+    "  function render() {\n"
+    "    var state = current;\n"
+    "    var key = keyOf(state);\n"
+    "    var target = cache[key] || null;\n"
+    "    if (target !== null && target !== shown) {\n"
     "      if (shown !== null) { shown.hidden = true; }\n"
-    "      if (target !== null) { target.hidden = false; }\n"
+    "      target.hidden = false;\n"
     "      shown = target;\n"
+    "      var at = order.indexOf(key);\n"
+    "      if (at >= 0) { order.splice(at, 1); order.push(key); }\n"
     "    }\n"
     "    buttons.forEach(function (b) {\n"
     "      b.setAttribute('aria-pressed', b.getAttribute('data-span') === state.span ? 'true' : 'false');\n"
     "    });\n"
-    "    var here = [];\n"
-    "    var layers = [];\n"
-    "    if (shown !== null) {\n"
-    "      Array.prototype.slice.call(shown.querySelectorAll('div.ctx')).forEach(function (d) {\n"
-    "        here.push(d.getAttribute('data-series'));\n"
+    "    if (target !== null) {\n"
+    "      var here = boxes(target).map(function (d) { return d.getAttribute('data-series'); });\n"
+    "      var effective = here.indexOf(state.ctx) >= 0 ? state.ctx : 'none';\n"
+    "      Array.prototype.slice.call(target.querySelectorAll('[data-series]')).forEach(function (e) {\n"
+    "        e.hidden = e.getAttribute('data-series') !== effective;\n"
     "      });\n"
-    "      layers = Array.prototype.slice.call(shown.querySelectorAll('[data-series]'));\n"
+    "      picks.forEach(function (b) {\n"
+    "        var series = b.getAttribute('data-ctx');\n"
+    "        b.disabled = series !== 'none' && here.indexOf(series) < 0;\n"
+    "        b.setAttribute('aria-pressed', series === effective ? 'true' : 'false');\n"
+    "      });\n"
+    "      if (note) { note.hidden = !(state.ctx !== 'none' && effective === 'none'); }\n"
     "    }\n"
-    "    var effective = here.indexOf(state.ctx) >= 0 ? state.ctx : 'none';\n"
-    "    layers.forEach(function (e) { e.hidden = e.getAttribute('data-series') !== effective; });\n"
-    "    picks.forEach(function (b) {\n"
-    "      var key = b.getAttribute('data-ctx');\n"
-    "      b.disabled = key !== 'none' && here.indexOf(key) < 0;\n"
-    "      b.setAttribute('aria-pressed', key === effective ? 'true' : 'false');\n"
-    "    });\n"
-    "    if (note) { note.hidden = !(state.ctx !== 'none' && effective === 'none'); }\n"
+    "    var want = needed(state);\n"
+    "    if (status) {\n"
+    "      status.hidden = want === null;\n"
+    "      status.textContent = want === null ? '' : (failed[want] ? FAILED : LOADING);\n"
+    "    }\n"
     "    groups.forEach(function (g) {\n"
     "      var inView = g.span === state.span;\n"
     "      g.group.hidden = !inView;\n"
@@ -755,6 +867,162 @@ _SCRIPT_SHIFT = (
     "      g.latest.disabled = p === g.starts.length - 1;\n"
     "      g.note.hidden = p === g.starts.length - 1;\n"
     "    });\n"
+    "  }\n"
+    "  function clean(node) {\n"
+    "    if (node.nodeType === 3) { return true; }\n"
+    "    if (node.nodeType !== 1 || TAGS.indexOf(node.localName) < 0) { return false; }\n"
+    "    for (var i = 0; i < node.attributes.length; i += 1) {\n"
+    "      if (ATTRS.indexOf(node.attributes[i].name) < 0) { return false; }\n"
+    "    }\n"
+    "    return Array.prototype.slice.call(node.childNodes).every(clean);\n"
+    "  }\n"
+    "  function parts(root) {\n"
+    "    return Array.prototype.slice.call(root.childNodes).filter(function (n) { return n.nodeType === 1; });\n"
+    "  }\n"
+    "  function hook(w) {\n"
+    "    var chart = w.querySelector('svg');\n"
+    "    if (!chart) { return; }\n"
+    "    chart.addEventListener('mousemove', function (e) {\n"
+    "      if (pts === null) { return; }\n"
+    "      var n = Number(w.getAttribute('data-months'));\n"
+    "      var span = n > 0 ? pts.slice(-n) : pts;\n"
+    "      var from = w.getAttribute('data-from');\n"
+    "      if (from) {\n"
+    "        var at = -1;\n"
+    "        pts.forEach(function (p, k) { if (p.ref_period === from) { at = k; } });\n"
+    "        span = at < 0 ? [] : pts.slice(at, at + n);\n"
+    "      }\n"
+    "      if (span.length < 2) { return; }\n"
+    "      var box = chart.getBoundingClientRect();\n"
+    "      var x = (e.clientX - box.left) / box.width * 720;\n"
+    "      var i = Math.round((x - 48) / (696 - 48) * (span.length - 1));\n"
+    "      i = Math.max(0, Math.min(span.length - 1, i));\n"
+    "      hover.textContent = line(span[i]);\n"
+    "    });\n"
+    "  }\n"
+    "  function absorb(state, root) {\n"
+    "    if (root.getAttribute('data-span') !== state.span) { return false; }\n"
+    "    if ((root.getAttribute('data-from') || '') !== (state.from === null ? '' : state.from)) { return false; }\n"
+    "    var key = keyOf(state);\n"
+    "    var wrap = cache[key] || null;\n"
+    "    var items = parts(root);\n"
+    "    if (wrap === null) {\n"
+    "      var months = root.getAttribute('data-months');\n"
+    "      if (!/^[0-9]{1,3}$/.test(months)) { return false; }\n"
+    "      wrap = document.createElement('div');\n"
+    "      wrap.setAttribute('class', 'span win');\n"
+    "      wrap.setAttribute('data-span', state.span);\n"
+    "      wrap.setAttribute('data-months', months);\n"
+    "      if (state.from !== null) { wrap.setAttribute('data-from', state.from); }\n"
+    "      wrap.hidden = true;\n"
+    "      items.forEach(function (k) {\n"
+    "        if (k.localName === 'svg') { wrap.appendChild(document.importNode(k, true)); }\n"
+    "      });\n"
+    "      holder.appendChild(wrap);\n"
+    "      hook(wrap);\n"
+    "      cache[key] = wrap;\n"
+    "      order.push(key);\n"
+    "    }\n"
+    "    var have = {};\n"
+    "    boxes(wrap).forEach(function (d) { have[d.getAttribute('data-series')] = d; });\n"
+    "    (root.getAttribute('data-available') || '').split(',').forEach(function (s) {\n"
+    "      if (s === '' || have[s] || !has(picks, 'data-ctx', s)) { return; }\n"
+    "      var box = document.createElement('div');\n"
+    "      box.setAttribute('class', 'ctx');\n"
+    "      box.setAttribute('data-series', s);\n"
+    "      box.hidden = true;\n"
+    "      wrap.appendChild(box);\n"
+    "      have[s] = box;\n"
+    "    });\n"
+    "    items.forEach(function (k) {\n"
+    "      var s = k.getAttribute('data-series');\n"
+    "      var box = s === null ? null : have[s];\n"
+    "      if (box === null || box === undefined) { return; }\n"
+    "      var legends = Array.prototype.slice.call(wrap.querySelectorAll('p.ctx-legend'));\n"
+    "      if (k.localName === 'g' && box.getAttribute('data-loaded') !== 'yes') {\n"
+    "        parts(k).forEach(function (layer) {\n"
+    "          if (layer.localName === 'svg') { box.appendChild(document.importNode(layer, true)); }\n"
+    "        });\n"
+    "        box.setAttribute('data-loaded', 'yes');\n"
+    "      }\n"
+    "      if (k.localName === 'desc' && !has(legends, 'data-series', s)) {\n"
+    "        var legend = document.createElement('p');\n"
+    "        legend.setAttribute('class', 'ctx-legend');\n"
+    "        legend.setAttribute('data-series', s);\n"
+    "        legend.hidden = true;\n"
+    "        var swatch = document.createElement('span');\n"
+    "        swatch.setAttribute('class', 'ctx-swatch');\n"
+    "        swatch.textContent = '\\u25a0';\n"
+    "        var words = document.createElement('span');\n"
+    "        words.textContent = ' ' + k.textContent;\n"
+    "        legend.appendChild(swatch);\n"
+    "        legend.appendChild(words);\n"
+    "        wrap.appendChild(legend);\n"
+    "      }\n"
+    "    });\n"
+    "    var i = 0;\n"
+    "    while (order.length > LIMIT && i < order.length) {\n"
+    "      if (cache[order[i]] === shown || order[i] === key) { i += 1; } else {\n"
+    "        holder.removeChild(cache[order[i]]);\n"
+    "        delete cache[order[i]];\n"
+    "        order.splice(i, 1);\n"
+    "      }\n"
+    "    }\n"
+    "    return true;\n"
+    "  }\n"
+    "  function release(state, wanted) {\n"
+    "    if (wanted) { busy = false; }\n"
+    "    var next = queued;\n"
+    "    if (!busy && next !== null) {\n"
+    "      queued = null;\n"
+    "      var want = needed(next);\n"
+    "      if (want !== null && !pending[want] && keyOf(next) === keyOf(current) && next.ctx === current.ctx) {\n"
+    "        fetchWindow(next, true);\n"
+    "      }\n"
+    "    }\n"
+    "    if (!busy && keyOf(state) === keyOf(current)) { neighbours(state); }\n"
+    "  }\n"
+    "  function fetchWindow(state, wanted) {\n"
+    "    var want = wantOf(state);\n"
+    "    pending[want] = true;\n"
+    "    if (wanted) { busy = true; }\n"
+    "    var url = '/v1/chart/window?span=' + state.span + (state.from === null ? '' : '&from=' + state.from)\n"
+    "      + (state.ctx === 'none' ? '' : '&ctx=' + state.ctx);\n"
+    "    fetch(url).then(function (r) {\n"
+    "      if (!r.ok) { throw new Error('status'); }\n"
+    "      return r.text();\n"
+    "    }).then(function (text) {\n"
+    "      var root = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;\n"
+    "      if (!root || root.localName !== 'svg' || !clean(root) || !absorb(state, root)) { throw new Error('bundle'); }\n"
+    "      delete pending[want];\n"
+    "      render();\n"
+    "      release(state, wanted);\n"
+    "    }).catch(function () {\n"
+    "      delete pending[want];\n"
+    "      failed[want] = true;\n"
+    "      render();\n"
+    "      release(state, wanted);\n"
+    "    });\n"
+    "  }\n"
+    "  function neighbours(state) {\n"
+    "    var g = groupOf(state.span);\n"
+    "    if (g === null) { return; }\n"
+    "    var p = state.from === null ? g.starts.length - 1 : g.starts.indexOf(state.from);\n"
+    "    [p - 1, p + 1].forEach(function (q) {\n"
+    "      if (q < 0 || q >= g.starts.length) { return; }\n"
+    "      var next = { span: state.span, from: startAt(g, q), ctx: state.ctx };\n"
+    "      var want = needed(next);\n"
+    "      if (want !== null && !pending[want] && !failed[want]) { fetchWindow(next, false); }\n"
+    "    });\n"
+    "  }\n"
+    "  function go(state) {\n"
+    "    current = state;\n"
+    "    var want = needed(state);\n"
+    "    if (want !== null && !pending[want]) {\n"
+    "      delete failed[want];\n"
+    "      if (busy) { queued = state; } else { fetchWindow(state, true); }\n"
+    "    }\n"
+    "    render();\n"
     "  }\n"
     "  function position(g) {\n"
     "    var p = Math.round(Number(g.range.value));\n"
@@ -773,49 +1041,51 @@ _SCRIPT_SHIFT = (
     "  groups.forEach(function (g) {\n"
     "    g.latest.addEventListener('click', function () { write(g.span, null, parse().ctx); });\n"
     "    g.range.addEventListener('input', function () {\n"
-    "      draw({ span: g.span, from: startAt(g, position(g)), ctx: current.ctx });\n"
+    "      go({ span: g.span, from: startAt(g, position(g)), ctx: current.ctx });\n"
     "    });\n"
     "    g.range.addEventListener('change', function () {\n"
     "      write(g.span, startAt(g, position(g)), parse().ctx);\n"
     "    });\n"
     "  });\n"
-    "  window.addEventListener('hashchange', function () { draw(parse()); });\n"
-    "  draw(parse());\n"
-)
-
-# The hover of a window wrapper (data-from): the fetched points that start at that period, as many as it shows.
-_SCRIPT_SHIFT_HOVER = (
-    "      var from = w.getAttribute('data-from');\n"
-    "      if (from) {\n"
-    "        var at = -1;\n"
-    "        pts.forEach(function (p, k) { if (p.ref_period === from) { at = k; } });\n"
-    "        span = at < 0 ? [] : pts.slice(at, at + n);\n"
-    "      }\n"
+    "  window.addEventListener('hashchange', function () { go(parse()); });\n"
+    "  wraps.forEach(hook);\n"
+    "  go(parse());\n"
 )
 
 
-def _script(nonce: str, context: bool = False, shift: bool = False) -> str:
+def _script(nonce: str, context: bool = False, lazy: bool = False) -> str:
     """Span toggle (kept in ``location.hash``), hover read-out and reload: same-origin fetch, ``textContent`` only.
 
-    With ``context`` the state is the pair span and overlay series (``#span=5y&ctx=sp500``) and the overlay
-    buttons are wired; without it the text is the span-only script. With ``shift`` the state is the triple span,
-    start month and series (``#span=1y&from=2024-04&ctx=sp500``, in that order only) and the control group of
-    each shiftable span is wired: an input event on its range only previews (it hides the window in view and
-    shows the pre-rendered window of the new position, and sets the read-out), the change event at the end of a
-    drag or a key press writes the hash, and the Latest button writes the span without a start. A start is
-    accepted only for a span with a group and only when it is one of that group's own starts, read from the
-    group's ``data-windows`` labels; the script holds no span key and no series key. The hover of a window
-    wrapper reads the months from its start. This one variant serves pages with and without context series, so
-    ``shift`` makes ``context`` irrelevant. Without ``shift`` the text is the same as it was before the windows
-    existed.
+    Without ``lazy`` the page holds every chart it offers (the page of at most twelve months). With ``context``
+    the state is the pair span and overlay series (``#span=5y&ctx=sp500``) and the overlay buttons are wired;
+    without it the text is the span-only script. With ``lazy`` the state is the triple span, start month and series
+    (``#span=1y&from=2024-04&ctx=sp500``, in that order only) and the window asked for is fetched from
+    ``WINDOW_PATH`` (see ``_SCRIPT_LAZY``); that one variant serves pages with and without context series.
     """
     left, right, width = svg.LEFT, svg.WIDTH - svg.RIGHT, svg.WIDTH
-    stateful = _SCRIPT_SHIFT if shift else (_SCRIPT_SPAN_AND_CTX if context else _SCRIPT_SPAN_ONLY)
+    reload_line = f"  window.setTimeout(function () {{ location.reload(); }}, {RELOAD_MS});\n"
+    if lazy:
+        body = (
+            _SCRIPT_HEAD
+            + _SCRIPT_LAZY
+            + reload_line
+            + "  fetch('/v1/history').then(function (r) { return r.json(); }).then(function (d) {\n"
+            "    pts = d.points || [];\n"
+            "    pts.forEach(function (p) {\n"
+            "      var li = document.createElement('li');\n"
+            "      li.textContent = line(p);\n"
+            "      list.appendChild(li);\n"
+            "    });\n"
+            "  }).catch(function () { hover.textContent = 'read-out not available'; });\n"
+            "})();\n"
+        )
+        return f'<script nonce="{_e(nonce)}">\n{body}</script>'
+    stateful = _SCRIPT_SPAN_AND_CTX if context else _SCRIPT_SPAN_ONLY
     body = (
         _SCRIPT_HEAD
         + stateful
-        + f"  window.setTimeout(function () {{ location.reload(); }}, {RELOAD_MS});\n"
-        "  fetch('/v1/history').then(function (r) { return r.json(); }).then(function (d) {\n"
+        + reload_line
+        + "  fetch('/v1/history').then(function (r) { return r.json(); }).then(function (d) {\n"
         "    var pts = d.points || [];\n"
         "    pts.forEach(function (p) {\n"
         "      var li = document.createElement('li');\n"
@@ -826,8 +1096,6 @@ def _script(nonce: str, context: bool = False, shift: bool = False) -> str:
         "      var chart = w.querySelector('svg');\n"
         "      var n = Number(w.getAttribute('data-months'));\n"
         "      var span = n > 0 ? pts.slice(-n) : pts;\n"
-        + (_SCRIPT_SHIFT_HOVER if shift else "")
-        +
         "      if (!chart || span.length < 2) { return; }\n"
         "      chart.addEventListener('mousemove', function (e) {\n"
         "        var box = chart.getBoundingClientRect();\n"
@@ -880,26 +1148,16 @@ def _shift_group(shift: ShiftWindows) -> list[str]:
     ]
 
 
-def _windows_container(shifts: Sequence[ShiftWindows]) -> list[str]:
-    """One hidden wrapper per window, inside one container that comes before the first span wrapper."""
-    lines = ['<div id="windows">']
-    for shift in shifts:
-        key = _e(shift.spec.key)
-        for window in shift.windows:
-            first = _e(window.first)
-            lines.append(
-                f'<div class="span win" id="win-{key}-{first}" data-span="{key}" data-from="{first}" '
-                f'data-months="{shift.spec.months}" hidden>'
-            )
-            lines.append(window.chart)
-            if window.overlay:
-                lines.append(window.overlay)
-            for record in window.layers:
-                lines.append(record.layer)
-                lines.append(record.legend)
-            lines.append("</div>")
-    lines.append("</div>")
-    return lines
+STATUS_ID = "window-status"
+
+
+class ChartBlock(NamedTuple):
+    """The chart block, the keys of the context series it offers, whether it offers the shift and whether it is lazy."""
+
+    html: str
+    offered: tuple[str, ...]
+    shifted: bool
+    lazy: bool
 
 
 def _chart_section(
@@ -908,52 +1166,46 @@ def _chart_section(
     names: Sequence[str] | None,
     standing_line: str,
     context: Sequence[Any] | None = None,
-) -> tuple[str, tuple[str, ...], bool]:
-    """The chart block, the keys of the context series it offers and whether it offers the shift.
+) -> ChartBlock:
+    """The chart block.
 
-    With nothing to offer (no context series, no shiftable window) the block is the same bytes as before.
+    With nothing but Max to offer (at most twelve months) the block is what it always was: every span chart and
+    its layers inline. With more spans the page is lazy: the Max chart and its markers are inline and every other
+    window, and every layer, is fetched from ``WINDOW_PATH`` when it is wanted.
     """
     if history is None or edges is None or names is None:
-        return f'<p class="muted">Chart {NOT_AVAILABLE}.</p>', (), False
+        return ChartBlock(f'<p class="muted">Chart {NOT_AVAILABLE}.</p>', (), False, False)
     points = [
-        svg.ChartPoint(
-            ref_period=p.ref_period, score=p.score, origin=p.origin, kind=p.kind, print_id=p.print_id
-        )
+        svg.ChartPoint(ref_period=p.ref_period, score=p.score, origin=p.origin, kind=p.kind, print_id=p.print_id)
         for p in history.points
     ]
     try:
         full = svg.render_svg(points, edges=edges, names=names, standing_line=standing_line)
     except ValueError:
-        return f'<p class="muted">Chart {NOT_AVAILABLE}.</p>', (), False
+        return ChartBlock(f'<p class="muted">Chart {NOT_AVAILABLE}.</p>', (), False, False)
     all_periods = [p.ref_period for p in points]
-    offered: list[tuple[str, str, int, str, str, list[ContextLayer]]] = [
-        ("max", "Max", 0, full.rstrip("\n"), overlay_svg(all_periods), context_layers(all_periods, context))
-    ]
-    for key, label, months in SPANS:
-        if months == 0 or len(points) <= months:
-            continue
-        try:
-            span_chart = svg.render_svg(points[-months:], edges=edges, names=names, standing_line=standing_line)
-        except ValueError:
-            continue
-        shown = [p.ref_period for p in points[-months:]]
-        offered.append((key, label, months, span_chart.rstrip("\n"), overlay_svg(shown), context_layers(shown, context)))
+    spans = [(key, label, months) for key, label, months in SPANS if months == 0 or len(points) > months]
+    lazy = len(spans) > 1
+    layers_of: dict[str, list[ContextLayer]] = {}
+    for key, _label, months in spans:
+        shown = all_periods if months == 0 else all_periods[-months:]
+        layers_of[key] = context_layers(shown, context)
     available: list[str] = []
-    for *_head, layers in offered:
-        for record in layers:
+    for records in layers_of.values():
+        for record in records:
             if record.key not in available:
                 available.append(record.key)
     lines = ['<div id="spans" role="group" aria-label="Time span">']
-    for key, label, _months, _chart, _overlay, _layers in offered:
+    for key, label, _months in spans:
         pressed = "true" if key == "max" else "false"
         lines.append(f'<button type="button" data-span="{_e(key)}" aria-pressed="{pressed}">{_e(label)}</button>')
     lines.append("</div>")
-    offered_keys = {o[0] for o in offered}
+    offered_keys = {key for key, _label, _months in spans}
     shifts = [
         found
         for spec in SHIFT_SPANS
         if spec.key in offered_keys
-        for found in [shift_windows(points, edges, names, standing_line, context, spec.key)]
+        for found in [shift_windows(points, spec.key)]
         if found is not None
     ]
     for shift in shifts:
@@ -968,21 +1220,22 @@ def _chart_section(
             )
         lines.append("</div>")
         lines.append(f'<p id="ctx-note" class="muted" hidden>{_e(CONTEXT_NOTE)}</p>')
-    if shifts:
-        lines.extend(_windows_container(shifts))
-    for key, _label, months, chart, overlay, layers in offered:
-        hidden = "" if key == "max" else " hidden"
-        lines.append(
-            f'<div class="span" id="span-{_e(key)}" data-span="{_e(key)}" data-months="{_e(months)}"{hidden}>'
-        )
-        lines.append(chart)
-        if overlay:
-            lines.append(overlay)
-        for record in layers:
+    if lazy:
+        lines.append(f'<p id="{STATUS_ID}" class="muted" role="status" aria-live="polite" hidden></p>')
+        lines.append('<div id="windows"></div>')
+    lines.append('<div class="span" id="span-max" data-span="max" data-months="0">')
+    lines.append(full.rstrip("\n"))
+    overlay = overlay_svg(all_periods)
+    if overlay:
+        lines.append(overlay)
+    for record in layers_of["max"]:
+        if lazy:  # the layer itself is fetched when it is chosen; the empty box tells the script it exists
+            lines.append(f'<div class="ctx" data-series="{record.key}" hidden></div>')
+        else:
             lines.append(record.layer)
             lines.append(record.legend)
-        lines.append("</div>")
-    return "\n".join(lines), tuple(available), bool(shifts)
+    lines.append("</div>")
+    return ChartBlock("\n".join(lines), tuple(available), bool(shifts), lazy)
 
 
 def _freshness_section(status: Any) -> str:
@@ -1035,7 +1288,7 @@ def page_html(
     """
     points = [] if history is None else list(history.points)
     latest = _latest_section(points) if history is not None else f'<p class="muted">Latest value {NOT_AVAILABLE}.</p>'
-    chart_block, offered, shifted = _chart_section(history, edges, names, standing_line, context)
+    chart_block, offered, shifted, lazy = _chart_section(history, edges, names, standing_line, context)
     style = (STYLE + CONTEXT_STYLE if offered else STYLE) + (SHIFT_STYLE if shifted else "")
     parts = [
         "<!DOCTYPE html>",
@@ -1057,7 +1310,7 @@ def page_html(
         "<h2>Freshness</h2>",
         _freshness_section(status),
         f'<p class="standing">{_e(standing_line)}</p>',
-        _script(nonce, context=bool(offered), shift=shifted),
+        _script(nonce, context=bool(offered), lazy=lazy),
         "</body>",
         "</html>",
     ]
