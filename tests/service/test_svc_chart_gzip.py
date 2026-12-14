@@ -14,6 +14,7 @@ import gzip
 import json
 import re
 import types
+import zlib
 from pathlib import Path
 
 import pytest
@@ -59,15 +60,24 @@ def fixed_nonce(monkeypatch):
 
 @pytest.fixture
 def compress_calls(monkeypatch) -> list[int]:
-    """A spy on ``gzip.compress``: the input length of each call, delegating to the real function."""
+    """A spy on both compressors a response can reach, delegating to the real ones.
+
+    ``gzip.compress`` (the page of a request the cache cannot serve) records the input length; ``zlib.compressobj``
+    (the cached page deflates its parts and its two stamped strings, K196) records -1 for each compressor made.
+    """
     calls: list[int] = []
-    real = gzip.compress
+    real_whole, real_part = gzip.compress, zlib.compressobj
 
-    def spy(data, *args, **kwargs):
+    def whole(data, *args, **kwargs):
         calls.append(len(data))
-        return real(data, *args, **kwargs)
+        return real_whole(data, *args, **kwargs)
 
-    monkeypatch.setattr(gzip, "compress", spy)
+    def part(*args, **kwargs):
+        calls.append(-1)
+        return real_part(*args, **kwargs)
+
+    monkeypatch.setattr(gzip, "compress", whole)
+    monkeypatch.setattr(zlib, "compressobj", part)
     return calls
 
 
@@ -216,10 +226,13 @@ def test_nothing_but_the_page_goes_through_the_compressor(db, repo_root, compres
             assert "content-encoding" not in headers and "vary" not in headers, path
             assert raw[:2] != GZIP_MAGIC, path
         assert compress_calls == []
+        fetch(client, "/", "identity")  # builds the cached page, which deflates its parts for a client that offers gzip
+        assert compress_calls
+        compress_calls.clear()
         fetch(client, "/", "identity")
-        assert compress_calls == []
+        assert compress_calls == []  # a hit in the identity coding never compresses
         fetch(client, "/", "gzip")
-        assert len(compress_calls) == 1
+        assert compress_calls == [-1, -1]  # a hit in gzip deflates the two stamped strings (nonce, clock), nothing else
 
 
 def test_the_middleware_stack_has_no_compressor(db, repo_root):
