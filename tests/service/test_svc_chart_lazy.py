@@ -42,8 +42,8 @@ from gli.context import view
 
 # The drafted pin 55cfd9a6...1cc9 (13,745 bytes) was superseded: its absorb skipped the legend of every series (found
 # by the tests of a series click, a reload with a series and the legend written from the reply; K197).
-LAZY_SCRIPT_SHA256 = "d1f278b143b20a1f4381aeb8c3cf3ca3edb32dafb1c342fbe1f9fbf7798e3473"
-LAZY_SCRIPT_BYTES = 13_867
+LAZY_SCRIPT_SHA256 = "3e92dc428b5fed1ba1f3f91a572b0e2607f1520c9e94664a703776a0007f9036"
+LAZY_SCRIPT_BYTES = 14_891
 SINKS = ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function")
 FIRST_KEY = list(chart.CONTEXT_TEXT)[0]
 
@@ -128,11 +128,12 @@ def test_one_earlier_window_is_fetched_and_shown_end_to_end_under_the_stub_dom(d
     start, dragged, released = out["steps"]
     assert start["snap"]["wraps"] == ["max|"]
     assert start["fetches"] == ["/v1/history"]
-    assert sorted(dragged["fetches"]) == sorted(window_url("1y", s) for s in ("2020-04", "2020-05", "2020-06"))
-    assert dragged["fetches"][0] == window_url("1y", "2020-05")  # the wanted window first, then its neighbours
+    radius = consts(script)["RADIUS"]
+    assert len(dragged["fetches"]) == 1 + 2 * radius  # the wanted window, then the ring around it (the rest answer 404)
+    assert dragged["fetches"][:3] == [window_url("1y", s) for s in ("2020-05", "2020-04", "2020-06")]  # wanted, then nearest
     assert dragged["snap"]["wraps"] == ["1y|2020-05"]
     assert dragged["snap"]["shownSvgs"] == 2  # the chart and its markers
-    assert dragged["snap"]["status"]["hidden"] is True
+    assert dragged["snap"]["status"] == {"hidden": False, "text": ""}
     assert dragged["snap"]["groups"]["1y"]["value"] == "76"
     assert dragged["snap"]["groups"]["1y"]["read"] == "2020-05 to 2021-04"
     assert dragged["writes"] == 0  # a drag previews, only the release writes the hash
@@ -212,7 +213,8 @@ class Shared:
         self.points = chart_points(self.history)
         self.edges, self.names = methodology.band_edges, methodology.band_names
         self.series = five_series()
-        self.tree, self.script = page_tree(page_of(db, repo_root, 154, self.series))
+        self.page = page_of(db, repo_root, 154, self.series)
+        self.tree, self.script = page_tree(self.page)
         one = chart.shift_windows(self.points, "1y")
         five = chart.shift_windows(self.points, "5y")
         self.starts = {"1y": [w.first for w in one.windows] + [one.latest_first], "5y": [w.first for w in five.windows] + [five.latest_first]}
@@ -530,6 +532,23 @@ def test_the_budgets_of_the_page_its_growth_and_the_windows(db, repo_root, share
 needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
 
+def consts(script: str) -> dict[str, int]:
+    """The numbers the served script names (``var NAME = 123;``), so the tests follow the script and not a copy."""
+    return {name: int(value) for name, value in re.findall(r"var ([A-Z]+) = ([0-9]+);", script)}
+
+
+def ring(position: int, last: int, radius: int) -> list[int]:
+    """The positions around ``position`` on a bar of ``last + 1`` positions, nearest first, the earlier one first."""
+    out: list[int] = []
+    for d in range(1, radius + 1):
+        out += [q for q in (position - d, position + d) if 0 <= q <= last]
+    return out
+
+
+def noted(snap: dict) -> str:
+    return snap["status"]["text"]
+
+
 def play(shared, tmp_path, scenarios, replies, **extra):
     return run(tmp_path, shared.script, shared.tree, replies, scenarios, **extra)
 
@@ -585,41 +604,54 @@ def test_a_hostile_reply_is_refused_and_the_previous_chart_stays(shared, tmp_pat
 
 @needs_node
 def test_the_window_cache_is_bounded_and_max_is_never_evicted(shared, tmp_path):
-    positions = list(range(40, 76))
-    replies = shared.replies("1y", range(39, 77))
+    k = consts(shared.script)
+    positions = list(range(40, 100))
+    replies = shared.replies("1y", range(40 - k["RADIUS"], 100 + k["RADIUS"] + 1))
     ops = [{"op": "input", "span": "1y", "position": p} for p in positions]
-    scenarios = [{"name": "s", "hash": "", "ops": [*ops, {"op": "sethash", "hash": ""}]}]
+    scenarios = [{"name": "s", "hash": "", "ops": [*ops, {"op": "advance", "ms": 5000}, {"op": "sethash", "hash": ""}]}]
     out = play(shared, tmp_path, scenarios, replies)["s"]
     held = [len(step["snap"]["holder"]) for step in out["steps"]]
-    assert max(held) <= 12, held
-    assert held[-2] == 12  # the slide ends with a full cache
+    assert max(held) <= k["LIMIT"], held
+    assert held[-3] == k["LIMIT"]  # the slide ends with a full cache
+    resting = out["steps"][-2]
+    assert resting["fetches"] == [] and held[-2] == k["LIMIT"]  # at rest the ring is held: nothing is fetched again and again
     last = out["steps"][-1]
     assert last["snap"]["wraps"] == ["max|"] and last["fetches"] == []
     assert "max|" not in last["snap"]["holder"]
-    assert len(positions) >= 30 and len(out["steps"][-2]["snap"]["holder"]) == 12
+    assert len(positions) > k["LIMIT"]
 
 
 @needs_node
-def test_a_fast_drag_asks_for_one_wanted_window_and_then_the_last_position(shared, tmp_path):
-    positions = list(range(60, 80))
-    replies = shared.replies("1y", range(58, 82))
-    ops = [{"op": "input", "span": "1y", "position": p} for p in positions]
-    ops += [{"op": "settle"}, {"op": "settle"}, {"op": "settle"}]
-    scenarios = [{"name": "s", "hash": "", "manual": True, "ops": ops}]
-    out = play(shared, tmp_path, scenarios, replies)["s"]
-    asked = [step["fetches"] for step in out["steps"][1:]]
-    assert asked[0] == [shared.url("1y", 60)]
-    assert all(step == [] for step in asked[1 : len(positions)])
-    flat = [url for step in asked for url in step]
-    assert flat[:2] == [shared.url("1y", 60), shared.url("1y", 79)]  # the first position and the last, none between
-    assert flat[2:] == [shared.url("1y", 78), shared.url("1y", 80)]  # then the neighbours of the position in view
-    assert out["steps"][-1]["snap"]["wraps"] == ["1y|" + shared.start_at("1y", 79)]
+def test_a_drag_across_thirty_positions_shows_the_previous_chart_and_then_the_final_one(shared, tmp_path):
+    k = consts(shared.script)
+    last = len(shared.starts["1y"]) - 1
+    positions = list(range(60, 90))
+    around = ring(89, last, k["RADIUS"])
+    replies = shared.replies("1y", [60, 89, *around])
+    ops = [{"op": "input", "span": "1y", "position": p} for p in positions] + [{"op": "settle"}] * 40
+    out = play(shared, tmp_path, [{"name": "s", "hash": "", "manual": True, "ops": ops}], replies)["s"]
+    steps = out["steps"][1:]
+    drag, rest = steps[: len(positions)], steps[len(positions) :]
+    assert all(step["snap"]["wraps"] == ["max|"] and step["snap"]["shownSvgs"] == 2 for step in drag)  # the previous chart
+    assert [step["fetches"] for step in drag] == [[shared.url("1y", 60)]] + [[]] * 29  # one wanted window, none between
+    assert [step["snap"]["groups"]["1y"]["value"] for step in drag] == [str(p) for p in positions]
+    assert all(step["writes"] == 0 for step in drag)  # a drag only previews
+    asked = [url for step in rest for url in step["fetches"]]
+    assert rest[0]["snap"]["wraps"] == ["max|"]  # the reply for position 60 came after the thumb had left it
+    assert asked[0] == shared.url("1y", 89)  # the last position, then the ring around it, nearest first
+    assert asked[1:] == [shared.url("1y", q) for q in around]
+    assert len(asked) + 1 <= 2 + 2 * k["RADIUS"]  # the drag asked for 60 and 89 and the ring, nothing else
+    assert rest[-1]["snap"]["wraps"] == ["1y|" + shared.start_at("1y", 89)]  # the final chart
+    assert max(step["inflight"] for step in out["steps"]) <= 1 + k["AHEAD"]
+    assert all(len(step["fetches"]) <= k["AHEAD"] for step in rest[1:])  # no round asks for more than the limit
     assert out["steps"][-1]["writes"] == 0
 
 
 @needs_node
 def test_neighbours_are_fetched_when_idle_and_a_failed_one_is_not_asked_again(shared, tmp_path):
-    replies = shared.replies("1y", [73, 74, 76, 77])
+    k = consts(shared.script)
+    last = len(shared.starts["1y"]) - 1
+    replies = shared.replies("1y", [q for q in [76, *ring(76, last, k["RADIUS"]), 59, 58] if q != 75])
     replies[shared.url("1y", 75)] = {"fail": True}
     ops = [
         {"op": "input", "span": "1y", "position": 76},
@@ -628,40 +660,49 @@ def test_neighbours_are_fetched_when_idle_and_a_failed_one_is_not_asked_again(sh
     ]
     out = play(shared, tmp_path, [{"name": "s", "hash": "", "ops": ops}], replies)["s"]
     _start, first, second, third = out["steps"]
-    assert first["fetches"] == [shared.url("1y", p) for p in (76, 75, 77)]  # the wanted one, then both neighbours
-    assert second["fetches"] == [shared.url("1y", 74), shared.url("1y", 73)]  # the failed 75 is not asked for again
+    assert first["fetches"] == [shared.url("1y", p) for p in [76, *ring(76, last, k["RADIUS"])]]  # wanted, then nearest first
+    assert second["fetches"] == [shared.url("1y", 59), shared.url("1y", 58)]  # the failed 75 is not asked for again
     assert third["fetches"] == [shared.url("1y", 75)]  # the reader drags to it: asked for again
     assert third["snap"]["status"] == {"hidden": False, "text": FAILED_TEXT}
 
 
 @needs_node
 def test_loading_and_failed_states_use_the_fixed_strings_and_keep_the_previous_chart(shared, tmp_path):
-    replies = shared.replies("1y", [59, 60, 61, 75, 76, 77])
+    k = consts(shared.script)
+    replies = shared.replies("1y", [76, 60])
     replies[shared.url("1y", 50)] = {"status": 404, "body": "", "tree": None}
     ops = [
         {"op": "input", "span": "1y", "position": 76},
+        {"op": "advance", "ms": k["DELAY"]},
         {"op": "settle"},
-        {"op": "settle"},
+        {"op": "advance", "ms": k["HOLD"]},
         {"op": "input", "span": "1y", "position": 50},
         {"op": "settle"},
         {"op": "input", "span": "1y", "position": 60},
         {"op": "settle"},
+        {"op": "advance", "ms": k["HOLD"]},
     ]
     out = play(shared, tmp_path, [{"name": "s", "hash": "", "manual": True, "ops": ops}], replies)["s"]
-    _start, loading, shown, _more, failing, failed, loading2, good = out["steps"]
+    _start, asked, loading, shown, held, failing, failed, loading2, good, cleared = out["steps"]
+    assert noted(asked["snap"]) == ""  # a reply within the delay needs no note
     assert loading["snap"]["status"] == {"hidden": False, "text": LOADING_TEXT}
-    assert loading["snap"]["wraps"] == ["max|"] and loading["snap"]["shownSvgs"] == 2
-    assert shown["snap"]["status"]["hidden"] is True and shown["snap"]["wraps"] == ["1y|2020-05"]
-    assert failing["snap"]["status"] == {"hidden": False, "text": LOADING_TEXT}
-    assert failed["snap"]["status"] == {"hidden": False, "text": FAILED_TEXT}
+    assert loading["snap"]["wraps"] == ["max|"] and loading["snap"]["shownSvgs"] == 2  # the previous chart stays
+    assert shown["snap"]["wraps"] == ["1y|2020-05"] and noted(shown["snap"]) == LOADING_TEXT  # held, not flashed
+    assert noted(held["snap"]) == ""  # the hold is over and nothing is wanted
+    assert failing["snap"]["status"] == {"hidden": False, "text": ""}  # a new wait starts again from the delay
+    assert failed["snap"]["status"] == {"hidden": False, "text": FAILED_TEXT}  # a failure is shown at once
     assert failed["snap"]["wraps"] == ["1y|2020-05"] and failed["writes"] == 0
-    assert loading2["snap"]["status"]["text"] == LOADING_TEXT
-    assert good["snap"]["status"]["hidden"] is True and good["snap"]["wraps"] == ["1y|" + shared.start_at("1y", 60)]
+    assert failed["fetches"] == []  # a window in view that failed stops the prefetch: a failing server is not asked 32 times
+    assert loading2["snap"]["status"]["text"] == LOADING_TEXT  # the note is already up: it only changes its words
+    assert good["snap"]["wraps"] == ["1y|" + shared.start_at("1y", 60)]
+    assert noted(good["snap"]) == LOADING_TEXT and noted(cleared["snap"]) == ""  # held for its minimum, then gone
     assert out["hash"] == "" and out["sinks"] == []
 
 
 @needs_node
 def test_a_reload_with_a_hash_fetches_only_the_window_in_view_and_keeps_the_hash(shared, tmp_path):
+    k = consts(shared.script)
+    last = len(shared.starts["1y"]) - 1
     hash_text = f"#span=1y&from=2020-05&ctx={FIRST_KEY}"
     replies = shared.replies("1y", [75, 76, 77], FIRST_KEY)
     ops = [{"op": "timer"}]
@@ -674,14 +715,158 @@ def test_a_reload_with_a_hash_fetches_only_the_window_in_view_and_keeps_the_hash
     start = first["steps"][0]
     wanted = shared.url("1y", 76, FIRST_KEY)
     assert start["fetches"][0] == wanted and "/v1/history" in start["fetches"]
-    neighbours = {shared.url("1y", 75, FIRST_KEY), shared.url("1y", 77, FIRST_KEY)}
-    assert set(start["fetches"]) == {wanted, "/v1/history", *neighbours}
+    around = {shared.url("1y", q, FIRST_KEY) for q in ring(76, last, k["RADIUS"])}
+    assert set(start["fetches"]) == {wanted, "/v1/history", *around}  # the window in view, then the ring around it
     assert start["writes"] == 0
     assert start["snap"]["wraps"] == ["1y|2020-05"] and start["snap"]["groups"]["1y"]["read"] == "2020-05 to 2021-04"
     assert [layer.split(":")[:2] for layer in start["snap"]["layers"]] == [["div", FIRST_KEY], ["p", FIRST_KEY]]
-    assert first["timers"] == [900_000] and first["reloads"] == 1
+    assert first["timers"].count(900_000) == 1 and first["reloads"] == 1
     assert first["hash"] == hash_text
     assert out["second"]["steps"][0]["snap"] == start["snap"] and out["second"]["steps"][1]["fetches"] == []
+
+
+@needs_node
+def test_a_fast_reply_never_shows_the_loading_note(shared, tmp_path):
+    k = consts(shared.script)
+    replies = shared.replies("1y", [76])
+    ops = [
+        {"op": "input", "span": "1y", "position": 76},
+        {"op": "advance", "ms": k["DELAY"] + k["HOLD"] + 1000},
+    ]
+    out = play(shared, tmp_path, [{"name": "s", "hash": "", "ops": ops}], replies)["s"]
+    _start, answered, later = out["steps"]
+    assert answered["snap"]["wraps"] == later["snap"]["wraps"] == ["1y|2020-05"]
+    assert all(step["snap"]["status"] == {"hidden": False, "text": ""} for step in out["steps"])
+    assert later["snap"]["statusWrites"] == []  # the line was never written, not even with an empty text
+
+
+@needs_node
+def test_a_slow_reply_shows_the_note_after_the_delay_and_keeps_it_for_the_hold(shared, tmp_path):
+    k = consts(shared.script)
+    replies = shared.replies("1y", [76])
+    ops = [
+        {"op": "input", "span": "1y", "position": 76},
+        {"op": "advance", "ms": k["DELAY"] - 1},
+        {"op": "advance", "ms": 1},
+        {"op": "settle"},
+        {"op": "advance", "ms": k["HOLD"] - 1},
+        {"op": "advance", "ms": 1},
+    ]
+    out = play(shared, tmp_path, [{"name": "s", "hash": "", "manual": True, "ops": ops}], replies)["s"]
+    _start, asked, early, due, answered, still, over = out["steps"]
+    assert [noted(s["snap"]) for s in (asked, early)] == ["", ""]  # nothing before the delay
+    assert noted(due["snap"]) == LOADING_TEXT and due["snap"]["clock"] == k["DELAY"]
+    assert due["snap"]["wraps"] == ["max|"]  # the previous chart stays under the note
+    assert answered["snap"]["wraps"] == ["1y|2020-05"] and noted(answered["snap"]) == LOADING_TEXT
+    assert noted(still["snap"]) == LOADING_TEXT  # the note stays for the hold after it appeared
+    assert noted(over["snap"]) == "" and over["snap"]["clock"] == k["DELAY"] + k["HOLD"]
+    assert over["snap"]["statusWrites"] == [LOADING_TEXT, ""]  # written twice in all: no flicker
+    assert all(s["snap"]["statusHiddenWrites"] == [] for s in out["steps"])
+
+
+@needs_node
+def test_dragging_never_toggles_the_status_line_and_the_page_reserves_its_space(shared, tmp_path):
+    k = consts(shared.script)
+    last = len(shared.starts["1y"]) - 1
+    replies = shared.replies("1y", range(0, last + 1))
+    ops = [{"op": "input", "span": "1y", "position": p} for p in range(60, 90)]
+    ops += [{"op": "advance", "ms": k["DELAY"] + k["HOLD"]}]
+    for manual in (False, True):
+        scenarios = [{"name": "s", "hash": "", "manual": manual, "ops": ops + ([{"op": "settle"}] * 5 if manual else [])}]
+        out = play(shared, tmp_path, scenarios, replies)["s"]
+        for step in out["steps"]:
+            assert step["snap"]["status"]["hidden"] is False
+            assert step["snap"]["statusHiddenWrites"] == [], manual
+    page = shared.page
+    assert '<p id="window-status" class="muted" role="status" aria-live="polite"></p>' in page
+    assert "hidden" not in re.search(r'<p id="window-status"[^>]*>', page).group(0)
+    assert page.count(chart.LAZY_STYLE) == 1 and page.count(chart.SHIFT_STYLE) == 1
+    assert chart.LAZY_STYLE == "#window-status{margin:.25rem 0;min-height:1.25rem;line-height:1.25rem}\n"
+    assert ".shift-note[hidden]{display:block;visibility:hidden}\n" in chart.SHIFT_STYLE
+    assert "display" not in chart.LAZY_STYLE and chart.SHIFT_STYLE.count("display") == 1
+    assert "status.hidden" not in shared.script
+
+
+@needs_node
+def test_prefetch_goes_outward_from_the_window_in_view_nearest_first(shared, tmp_path):
+    k = consts(shared.script)
+    last = len(shared.starts["1y"]) - 1
+    around = ring(76, last, k["RADIUS"])
+    replies = shared.replies("1y", [76, *around])
+    out = play(shared, tmp_path, [{"name": "s", "hash": "", "ops": [{"op": "input", "span": "1y", "position": 76}]}], replies)["s"]
+    assert out["steps"][1]["fetches"] == [shared.url("1y", q) for q in [76, *around]]
+    assert around[:6] == [75, 77, 74, 78, 73, 79]
+    # at the latest window only the earlier side exists: the first drag has its windows waiting
+    tail = [last - d for d in range(1, k["RADIUS"] + 1)]
+    replies = shared.replies("1y", [last, *tail])
+    out = play(shared, tmp_path, [{"name": "s", "hash": "#span=1y", "ops": []}], replies)["s"]
+    assert [u for u in out["steps"][0]["fetches"] if u != "/v1/history"] == [shared.url("1y", q) for q in [last, *tail]]
+    # a span with few positions is covered whole: nine five year starts, the ring stops at the ends
+    five_last = len(shared.starts["5y"]) - 1
+    replies = shared.replies("5y", range(0, five_last + 1))
+    out = play(shared, tmp_path, [{"name": "s", "hash": "#span=5y&from=" + shared.start_at("5y", 4), "ops": []}], replies)["s"]
+    asked = [u for u in out["steps"][0]["fetches"] if u != "/v1/history"]
+    assert asked == [shared.url("5y", q) for q in [4, *ring(4, five_last, k["RADIUS"])]] and len(asked) == five_last + 1
+
+
+@needs_node
+def test_prefetch_waits_for_the_wanted_window_and_never_exceeds_the_parallel_limit(shared, tmp_path):
+    k = consts(shared.script)
+    last = len(shared.starts["1y"]) - 1
+    around = ring(76, last, k["RADIUS"])
+    replies = shared.replies("1y", [76, *around])
+    ops = [{"op": "input", "span": "1y", "position": 76}] + [{"op": "settle"}] * (len(around) + 3)
+    out = play(shared, tmp_path, [{"name": "s", "hash": "", "manual": True, "ops": ops}], replies)["s"]
+    _start, asked, *rest = out["steps"]
+    assert asked["fetches"] == [shared.url("1y", 76)] and asked["inflight"] == 1  # nothing else while it is awaited
+    assert [len(s["fetches"]) for s in rest[:3]] == [k["AHEAD"]] * 3  # then AHEAD at a time, nearest first
+    assert max(s["inflight"] for s in out["steps"]) <= k["AHEAD"]
+    flat = [u for s in out["steps"] for u in s["fetches"] if u != "/v1/history"]
+    assert flat == [shared.url("1y", q) for q in [76, *around]]
+    assert out["steps"][-1]["inflight"] == 0 and out["steps"][-1]["fetches"] == []  # and then it stops
+
+
+@needs_node
+def test_prefetch_never_starts_while_a_wanted_request_is_in_flight(shared, tmp_path):
+    k = consts(shared.script)
+    last = len(shared.starts["1y"]) - 1
+    held = [76, *ring(76, last, k["RADIUS"])]
+    replies = shared.replies("1y", [*held, 40, 59, 58, 57, 56, 55, 54])
+    ops = [{"op": "input", "span": "1y", "position": 76}] + [{"op": "settle"}] * (len(held) + 2)
+    ops += [
+        {"op": "input", "span": "1y", "position": 40},  # not held: asked for at once
+        {"op": "input", "span": "1y", "position": 70},  # held: shown at once, and nothing is fetched while 40 is awaited
+        {"op": "settle"},
+    ]
+    out = play(shared, tmp_path, [{"name": "s", "hash": "", "manual": True, "ops": ops}], replies)["s"]
+    *_before, far, near, answered = out["steps"]
+    assert far["fetches"] == [shared.url("1y", 40)] and far["inflight"] == 1
+    assert near["fetches"] == [] and near["inflight"] == 1
+    assert near["snap"]["wraps"] == ["1y|" + shared.start_at("1y", 70)]
+    assert answered["fetches"][:1] == [shared.url("1y", 59)]  # the answer arrives, then the ring around 70 resumes
+    assert answered["snap"]["wraps"] == near["snap"]["wraps"]  # the late window for position 40 is not shown
+
+
+@needs_node
+def test_a_cached_window_is_shown_at_once_and_without_a_request_for_it(shared, tmp_path):
+    k = consts(shared.script)
+    last = len(shared.starts["1y"]) - 1
+    replies = shared.replies("1y", [76, *ring(76, last, k["RADIUS"]), *ring(70, last, k["RADIUS"])])
+    ops = [{"op": "input", "span": "1y", "position": 76}, {"op": "input", "span": "1y", "position": 70}]
+    out = play(shared, tmp_path, [{"name": "s", "hash": "", "ops": ops}], replies)["s"]
+    moved = out["steps"][2]
+    assert moved["sync"]["snap"]["wraps"] == ["1y|" + shared.start_at("1y", 70)]  # shown before any reply could arrive
+    assert moved["sync"]["snap"]["shownSvgs"] == 2 and moved["sync"]["snap"]["status"]["text"] == ""
+    assert shared.url("1y", 70) not in moved["sync"]["fetches"] + moved["fetches"]  # it was held: no request for it
+
+
+def test_the_smoothness_numbers_are_the_planned_ones_and_hold_together(shared):
+    k = consts(shared.script)
+    assert {name: k[name] for name in ("LIMIT", "RADIUS", "AHEAD", "DELAY", "HOLD")} == {
+        "LIMIT": 48, "RADIUS": 16, "AHEAD": 2, "DELAY": 300, "HOLD": 500,
+    }  # fmt: skip
+    assert k["LIMIT"] >= 2 * k["RADIUS"] + 1 + 8  # the ring and the window in view fit with room for other spans
+    assert 1 <= k["AHEAD"] <= 2 and k["DELAY"] < k["HOLD"] < 1000
 
 
 @needs_node

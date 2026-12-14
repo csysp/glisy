@@ -55,8 +55,8 @@ NAMES = ("A", "B", "C", "D", "E")
 PAGE_HASHES = {
     1: "106262168626eda39e4d01dc5846139e947227b57da13e84f22e42eca987662e",
     4: "5b0ae71eb17ded0fb3730d5616b4320eb177ad1386bf26684f4b5a1bb020b046",
-    13: "6290aee19a4bfb0fa889c25e7e58c06ba040ae6f8a397f0e69d163cbd548ec56",
-    130: "c6adfe95f582472e398087f8c20d5f1cdf3d72141f37b1e31d0b7de7daed9b91",
+    13: "8c6530d231a66b487040ab84767a7b26d05619508ce15994e4b104cc090a7e66",
+    130: "2e6e2e36a075cc88536bf47a90501b22647e7a174d687d9602de46352653ba8d",
     0: "392938b186d333b1bd6fb186611a36f6c0db5cc17350f1f7d475649a08690873",
 }
 HEAD_WRAPPER = re.compile(
@@ -749,9 +749,9 @@ def test_a_page_with_both_series_keeps_the_page_rules():
 
 def test_the_style_grows_only_when_a_series_is_offered():
     style = re.search(r"<style nonce=\"n\">\n(.*?)</style>", page([sp_like()]), re.DOTALL).group(1)
-    assert style == chart.STYLE + chart.CONTEXT_STYLE + chart.SHIFT_STYLE
+    assert style == chart.STYLE + chart.CONTEXT_STYLE + chart.SHIFT_STYLE + chart.LAZY_STYLE
     plain = re.search(r"<style nonce=\"n\">\n(.*?)</style>", page([]), re.DOTALL).group(1)
-    assert plain == chart.STYLE + chart.SHIFT_STYLE
+    assert plain == chart.STYLE + chart.SHIFT_STYLE + chart.LAZY_STYLE
     assert "display" not in chart.CONTEXT_STYLE and "display:none" not in chart.CONTEXT_STYLE
     assert chart.CONTEXT_STYLE.count("\n") == 6
 

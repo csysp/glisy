@@ -65,12 +65,12 @@ HEAD_WRAPPER_HASHES = {
 }
 LAZY_PAGE_HASHES = {  # observed after the lazy windows (quick 261214-jn1), nonce "n", the pages of ``lazy_render``
     "plain": {
-        13: "6290aee19a4bfb0fa889c25e7e58c06ba040ae6f8a397f0e69d163cbd548ec56",
-        130: "c6adfe95f582472e398087f8c20d5f1cdf3d72141f37b1e31d0b7de7daed9b91",
+        13: "8c6530d231a66b487040ab84767a7b26d05619508ce15994e4b104cc090a7e66",
+        130: "2e6e2e36a075cc88536bf47a90501b22647e7a174d687d9602de46352653ba8d",
     },
     "two": {
-        13: "fda024aad8e81214b5385360b77cf25189e713f187784136a13f4058802eacaa",
-        130: "7cce2976e46c6070913004abc97ca84fe4047f68b08277eea3f24a5d73ea6cc5",
+        13: "dfd90b33cf74c5c151f3cada007c052741f0bdbcead33f032c94e35b8bc5dd81",
+        130: "4ce1a3efd08198ddc1b5619ecf2f0a0e6f8408fe249843fc358a5aaefd17c02a",
     },
 }
 # The Max wrapper of the page as the tree of fd9705a (before the change) wrote it, same inputs, same nonce.
@@ -78,9 +78,10 @@ HEAD_MAX_HASHES = {
     "plain": {13: "6bee2b571d5d6314ae7845cb752013a8c348e9665a09bb89f6f4cdc2766c6fcf", 130: HEAD_WRAPPER_HASHES["plain"]["max"]},
     "two": {13: "cc3de9c457a485ded2a7d88d1d948fb8d808071e16475ee35d22e276e93c756c", 130: HEAD_WRAPPER_HASHES["two"]["max"]},
 }
-LAZY_SCRIPT_SHA256 = "d1f278b143b20a1f4381aeb8c3cf3ca3edb32dafb1c342fbe1f9fbf7798e3473"  # the lazy script, K197
+LAZY_SCRIPT_SHA256 = "3e92dc428b5fed1ba1f3f91a572b0e2607f1520c9e94664a703776a0007f9036"  # the lazy script, K200
 # Observed after the last edit of the shift script (not planner values); the plain and context variants are unchanged.
-SHIFT_STYLE_HASH = "48d259c11960e173d0fbe7d155d91a6f3368513c3437ceeffb7ec8e558e0b34e"
+SHIFT_STYLE_HASH = "dfd10d7ee03caea1c71f1c69747516d4477e569313608f0e1b6d6ecd39b5fe62"
+LAZY_STYLE_HASH = "d9c1f197ebe9520bf929d5183b060a3e3f1b4d8ce81454040013086aa18919e8"
 STYLE_HASH = "6c041664efff8c6c0abe5c82c9d31fee6a8d246b5b506b3769a2e8d5f129067a"
 CONTEXT_STYLE_HASH = "4daf71db91ba1dcbeb132c7ff73f9adf0dfda7cd198a7676695eab5b605d5e82"
 PLAIN_SCRIPT_HASH = "b15c70994d7fb8a7139475e94afba37cd8a7d294fccbd4ea2bad5874a1cc5f54"
@@ -353,15 +354,16 @@ def test_the_shift_constants_and_the_style_suffix():
     second = chart.SHIFT_SPANS[1]
     assert (second.name, second.caption, second.latest) == ("five year", "Start month (yearly steps):", "Latest five years")
     assert second.note == "Shifted window: a view of stored history, not the latest five years."
-    assert chart.SHIFT_STYLE.count("\n") == 5
+    assert chart.SHIFT_STYLE.count("\n") == 6
     assert chart.SHIFT_STYLE == (
         ".shift{margin:.25rem 0 .5rem}\n"
         ".shift button{font:inherit;margin-left:.5rem}\n"
         ".shift input{width:100%;margin:.25rem 0}\n"
         ".shift-read{margin-left:.5rem}\n"
         ".shift-note{margin:.25rem 0}\n"
+        ".shift-note[hidden]{display:block;visibility:hidden}\n"
     )
-    assert "display" not in chart.SHIFT_STYLE
+    assert chart.SHIFT_STYLE.count("display") == 1 and "display:none" not in chart.SHIFT_STYLE  # only the reserve of the hidden note
     assert "#shift" not in chart.SHIFT_STYLE and "select" not in chart.SHIFT_STYLE
 
 
@@ -841,7 +843,7 @@ def run_node(folder: Path, with_ctx: bool, **cfg_parts) -> dict:
     for h in reloads:
         timed = done["reload " + h]
         out["reload " + h] = {
-            "delay": timed["timers"][0], "timers": len(timed["timers"]), "reloads": timed["reloads"], "hash": timed["hash"],
+            "delay": chart.RELOAD_MS if chart.RELOAD_MS in timed["timers"] else None, "timers": timed["timers"].count(chart.RELOAD_MS), "reloads": timed["reloads"], "hash": timed["hash"],
             "same": old_snap(again["fresh " + h]["steps"][0]["snap"]) == old_snap(timed["steps"][0]["snap"]),
             "snapshot": old_snap(timed["steps"][0]["snap"]),
         }  # fmt: skip
@@ -2173,7 +2175,7 @@ def test_five_series_every_window_equals_the_direct_calls(page154_five, db, repo
 
 
 def test_the_new_style_and_script_are_pinned_and_the_old_ones_stay():
-    assert sha(chart.SHIFT_STYLE) == SHIFT_STYLE_HASH
+    assert sha(chart.SHIFT_STYLE) == SHIFT_STYLE_HASH and sha(chart.LAZY_STYLE) == LAZY_STYLE_HASH
     lazy = chart._script("n", lazy=True)
     assert sha(lazy) == LAZY_SCRIPT_SHA256  # the pin of the lazy script (nonce "n"), the one of test_svc_chart_lazy
     assert lazy == chart._script("n", context=True, lazy=True)

@@ -162,6 +162,11 @@ SHIFT_STYLE = """\
 .shift input{width:100%;margin:.25rem 0}
 .shift-read{margin-left:.5rem}
 .shift-note{margin:.25rem 0}
+.shift-note[hidden]{display:block;visibility:hidden}
+"""
+
+LAZY_STYLE = """\
+#window-status{margin:.25rem 0;min-height:1.25rem;line-height:1.25rem}
 """
 
 
@@ -728,9 +733,13 @@ _SCRIPT_SPAN_AND_CTX = (
 # written as #span=<key>[&from=<YYYY-MM>][&ctx=<series>] in that order only; a part that is not on the page's own
 # whitelist (the span buttons, the data-windows labels of the control groups, the overlay buttons) sends the whole state
 # back to Max and None without rewriting the hash. A drag previews: the read-out follows at once and the chart of the
-# position is shown as soon as it is in the cache, otherwise the previous chart stays with a fixed loading note. What
-# comes back is parsed as svg, checked tag by tag and attribute by attribute against a fixed list, and only then
-# imported node by node; text from the reply is written with textContent only.
+# position is shown as soon as it is in the cache, otherwise the previous chart stays. The status line is always in
+# the page (its height is reserved by LAZY_STYLE) and only its text changes: the loading note appears after DELAY
+# milliseconds of waiting and stays at least HOLD milliseconds once it is up, a failure is shown at once. When no
+# wanted request is in flight and the window in view is in hand, the windows around it are fetched nearest first,
+# at most AHEAD at a time and at most RADIUS positions each side, and at most LIMIT windows are kept. What comes back
+# is parsed as svg, checked tag by tag and attribute by attribute against a fixed list, and only then imported node
+# by node; text from the reply is written with textContent only.
 _SCRIPT_LAZY = (
     "  var picks = Array.prototype.slice.call(document.querySelectorAll('#overlays button'));\n"
     "  var note = document.getElementById('ctx-note');\n"
@@ -749,7 +758,11 @@ _SCRIPT_LAZY = (
     "      note: g.querySelector('.shift-note')\n"
     "    };\n"
     "  });\n"
-    "  var LIMIT = 12;\n"
+    "  var LIMIT = 48;\n"
+    "  var RADIUS = 16;\n"
+    "  var AHEAD = 2;\n"
+    "  var DELAY = 300;\n"
+    "  var HOLD = 500;\n"
     "  var LOADING = 'Loading the chart.';\n"
     "  var FAILED = 'The chart could not be loaded. The chart shown is the previous one.';\n"
     "  var TAGS = ['svg', 'g', 'desc', 'title', 'rect', 'line', 'polyline', 'circle', 'text'];\n"
@@ -764,6 +777,10 @@ _SCRIPT_LAZY = (
     "  var pts = null;\n"
     "  var busy = false;\n"
     "  var queued = null;\n"
+    "  var ahead = 0;\n"
+    "  var lit = false;\n"
+    "  var holding = false;\n"
+    "  var waitTimer = null;\n"
     "  wraps.forEach(function (w) { cache[w.getAttribute('data-span') + '|'] = w; });\n"
     "  var shown = wraps.filter(function (w) { return !w.hidden; })[0] || null;\n"
     "  var current = { span: 'max', from: null, ctx: 'none' };\n"
@@ -824,6 +841,35 @@ _SCRIPT_LAZY = (
     "    });\n"
     "    return open.length > 0 ? wantOf(state) : null;\n"
     "  }\n"
+    "  function show(text) {\n"
+    "    if (status.textContent !== text) { status.textContent = text; }\n"
+    "    if (lit) { return; }\n"
+    "    lit = true;\n"
+    "    holding = true;\n"
+    "    window.setTimeout(function () {\n"
+    "      holding = false;\n"
+    "      inform(needed(current));\n"
+    "    }, HOLD);\n"
+    "  }\n"
+    "  function inform(want) {\n"
+    "    if (!status) { return; }\n"
+    "    if (want === null || failed[want]) {\n"
+    "      if (waitTimer !== null) { window.clearTimeout(waitTimer); waitTimer = null; }\n"
+    "    }\n"
+    "    if (want === null) {\n"
+    "      if (lit && !holding) { status.textContent = ''; lit = false; }\n"
+    "    } else if (failed[want]) {\n"
+    "      show(FAILED);\n"
+    "    } else if (lit) {\n"
+    "      show(LOADING);\n"
+    "    } else if (waitTimer === null) {\n"
+    "      waitTimer = window.setTimeout(function () {\n"
+    "        waitTimer = null;\n"
+    "        var now = needed(current);\n"
+    "        if (now !== null && !failed[now]) { show(LOADING); }\n"
+    "      }, DELAY);\n"
+    "    }\n"
+    "  }\n"
     "  function render() {\n"
     "    var state = current;\n"
     "    var key = keyOf(state);\n"
@@ -852,10 +898,7 @@ _SCRIPT_LAZY = (
     "      if (note) { note.hidden = !(state.ctx !== 'none' && effective === 'none'); }\n"
     "    }\n"
     "    var want = needed(state);\n"
-    "    if (status) {\n"
-    "      status.hidden = want === null;\n"
-    "      status.textContent = want === null ? '' : (failed[want] ? FAILED : LOADING);\n"
-    "    }\n"
+    "    inform(want);\n"
     "    groups.forEach(function (g) {\n"
     "      var inView = g.span === state.span;\n"
     "      g.group.hidden = !inView;\n"
@@ -970,8 +1013,8 @@ _SCRIPT_LAZY = (
     "    }\n"
     "    return true;\n"
     "  }\n"
-    "  function release(state, wanted) {\n"
-    "    if (wanted) { busy = false; }\n"
+    "  function release(wanted) {\n"
+    "    if (wanted) { busy = false; } else { ahead -= 1; }\n"
     "    var next = queued;\n"
     "    if (!busy && next !== null) {\n"
     "      queued = null;\n"
@@ -980,12 +1023,12 @@ _SCRIPT_LAZY = (
     "        fetchWindow(next, true);\n"
     "      }\n"
     "    }\n"
-    "    if (!busy && keyOf(state) === keyOf(current)) { neighbours(state); }\n"
+    "    pump();\n"
     "  }\n"
     "  function fetchWindow(state, wanted) {\n"
     "    var want = wantOf(state);\n"
     "    pending[want] = true;\n"
-    "    if (wanted) { busy = true; }\n"
+    "    if (wanted) { busy = true; } else { ahead += 1; }\n"
     "    var url = '/v1/chart/window?span=' + state.span + (state.from === null ? '' : '&from=' + state.from)\n"
     "      + (state.ctx === 'none' ? '' : '&ctx=' + state.ctx);\n"
     "    fetch(url).then(function (r) {\n"
@@ -996,24 +1039,27 @@ _SCRIPT_LAZY = (
     "      if (!root || root.localName !== 'svg' || !clean(root) || !absorb(state, root)) { throw new Error('bundle'); }\n"
     "      delete pending[want];\n"
     "      render();\n"
-    "      release(state, wanted);\n"
+    "      release(wanted);\n"
     "    }).catch(function () {\n"
     "      delete pending[want];\n"
     "      failed[want] = true;\n"
     "      render();\n"
-    "      release(state, wanted);\n"
+    "      release(wanted);\n"
     "    });\n"
     "  }\n"
-    "  function neighbours(state) {\n"
-    "    var g = groupOf(state.span);\n"
+    "  function pump() {\n"
+    "    if (busy || queued !== null || needed(current) !== null) { return; }\n"
+    "    var g = groupOf(current.span);\n"
     "    if (g === null) { return; }\n"
-    "    var p = state.from === null ? g.starts.length - 1 : g.starts.indexOf(state.from);\n"
-    "    [p - 1, p + 1].forEach(function (q) {\n"
-    "      if (q < 0 || q >= g.starts.length) { return; }\n"
-    "      var next = { span: state.span, from: startAt(g, q), ctx: state.ctx };\n"
-    "      var want = needed(next);\n"
-    "      if (want !== null && !pending[want] && !failed[want]) { fetchWindow(next, false); }\n"
-    "    });\n"
+    "    var p = current.from === null ? g.starts.length - 1 : g.starts.indexOf(current.from);\n"
+    "    for (var d = 1; d <= RADIUS; d += 1) {\n"
+    "      [p - d, p + d].forEach(function (q) {\n"
+    "        if (ahead >= AHEAD || q < 0 || q >= g.starts.length) { return; }\n"
+    "        var next = { span: current.span, from: startAt(g, q), ctx: current.ctx };\n"
+    "        var want = needed(next);\n"
+    "        if (want !== null && !pending[want] && !failed[want]) { fetchWindow(next, false); }\n"
+    "      });\n"
+    "    }\n"
     "  }\n"
     "  function go(state) {\n"
     "    current = state;\n"
@@ -1023,6 +1069,7 @@ _SCRIPT_LAZY = (
     "      if (busy) { queued = state; } else { fetchWindow(state, true); }\n"
     "    }\n"
     "    render();\n"
+    "    pump();\n"
     "  }\n"
     "  function position(g) {\n"
     "    var p = Math.round(Number(g.range.value));\n"
@@ -1221,7 +1268,7 @@ def _chart_section(
         lines.append("</div>")
         lines.append(f'<p id="ctx-note" class="muted" hidden>{_e(CONTEXT_NOTE)}</p>')
     if lazy:
-        lines.append(f'<p id="{STATUS_ID}" class="muted" role="status" aria-live="polite" hidden></p>')
+        lines.append(f'<p id="{STATUS_ID}" class="muted" role="status" aria-live="polite"></p>')
         lines.append('<div id="windows"></div>')
     lines.append('<div class="span" id="span-max" data-span="max" data-months="0">')
     lines.append(full.rstrip("\n"))
@@ -1290,6 +1337,7 @@ def page_html(
     latest = _latest_section(points) if history is not None else f'<p class="muted">Latest value {NOT_AVAILABLE}.</p>'
     chart_block, offered, shifted, lazy = _chart_section(history, edges, names, standing_line, context)
     style = (STYLE + CONTEXT_STYLE if offered else STYLE) + (SHIFT_STYLE if shifted else "")
+    style += LAZY_STYLE if lazy else ""
     parts = [
         "<!DOCTYPE html>",
         '<html lang="en">',

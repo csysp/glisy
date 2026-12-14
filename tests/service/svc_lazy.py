@@ -328,15 +328,15 @@ class El {
     this.childNodes = []; this.parentNode = null; this.listeners = {}; this._hidden = ('hidden' in this.attrmap); this.disabled = ('disabled' in this.attrmap); this.value = this.attrmap.value || '';
   }
   get hidden() { return this._hidden; }
-  set hidden(v) { this._hidden = !!v; if (v) { this.attrmap.hidden = ''; } else { delete this.attrmap.hidden; } }
+  set hidden(v) { if (this.hlog) { this.hlog.push(!!v); } this._hidden = !!v; if (v) { this.attrmap.hidden = ''; } else { delete this.attrmap.hidden; } }
   get attributes() { return Object.keys(this.attrmap).map((n) => ({ name: n, value: this.attrmap[n] })); }
   getAttribute(n) { return Object.prototype.hasOwnProperty.call(this.attrmap, n) ? this.attrmap[n] : null; }
-  setAttribute(n, v) { this.attrmap[n] = String(v); }
+  setAttribute(n, v) { if (this.hlog && n === 'hidden') { this.hlog.push(true); } this.attrmap[n] = String(v); }
   addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); }
   appendChild(k) { if (k.parentNode) { k.parentNode.removeChild(k); } k.parentNode = this; this.childNodes.push(k); return k; }
   removeChild(k) { const i = this.childNodes.indexOf(k); if (i < 0) { throw new Error('not a child'); } this.childNodes.splice(i, 1); k.parentNode = null; return k; }
   get textContent() { return this.childNodes.map((k) => k.textContent).join(''); }
-  set textContent(v) { this.childNodes.forEach((k) => { k.parentNode = null; }); this.childNodes = [new Text(String(v))]; this.childNodes[0].parentNode = this; }
+  set textContent(v) { if (this.tlog) { this.tlog.push(String(v)); } this.childNodes.forEach((k) => { k.parentNode = null; }); this.childNodes = [new Text(String(v))]; this.childNodes[0].parentNode = this; }
   get children() { return this.childNodes.filter((k) => k.nodeType === 1); }
   getBoundingClientRect() { return { left: 0, width: 720 }; }
   descendants() { const out = []; const walk = (n) => n.childNodes.forEach((k) => { if (k.nodeType === 1) { out.push(k); walk(k); } }); walk(this); return out; }
@@ -368,8 +368,8 @@ function start(sc) {
   const byId = {}; all.forEach((e) => { if (e.getAttribute('id')) { byId[e.getAttribute('id')] = e; } });
   const log = { fetches: [], writes: 0, reloads: 0, created: 0, imported: 0, removed: 0 };
   const loc = { value: sc.hash || '', get hash() { return this.value; }, set hash(v) { log.writes += 1; this.value = (String(v)[0] === '#' ? '' : '#') + String(v); fire(win, 'hashchange'); }, reload() { log.reloads += 1; } };
-  const winL = {}; const win = { listeners: winL, addEventListener(t, f) { (winL[t] = winL[t] || []).push(f); }, setTimeout(f, ms) { timers.push({ f, ms }); return 1; } };
-  const timers = [];
+  const clock = { now: 0, next: 1 }; const timers = [];
+  const winL = {}; const win = { listeners: winL, addEventListener(t, f) { (winL[t] = winL[t] || []).push(f); }, setTimeout(f, ms) { const t = { id: clock.next++, f, ms, due: clock.now + ms, live: true }; timers.push(t); return t.id; }, clearTimeout(id) { const t = timers.find((x) => x.id === id); if (t) { t.live = false; } } };
   const doc = {
     getElementById(id) { return byId[id] || null; },
     querySelectorAll(sel) {
@@ -401,11 +401,21 @@ function start(sc) {
   }
   global.DOMParser = class { parseFromString(text) { const r = Object.values(cfg.replies).find((x) => x.body === text); const tree = (cfg.trees || {})[text] || (r && r.tree); return { documentElement: tree ? build(tree) : null }; } };
   new Function('document', 'window', 'location', 'fetch', source)(doc, win, loc, fetchStub);
-  return { root, byId, all, doc, loc, win, timers, log, pending, settle, sc };
+  const st = byId['window-status']; if (st) { st.tlog = []; st.hlog = []; }
+  return { root, byId, all, doc, loc, win, timers, clock, log, pending, settle, sc };
 }
 function fire(w, type) { (w.listeners[type] || []).forEach((f) => f()); }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 async function drain(n) { for (let i = 0; i < (n || 6); i += 1) { await tick(); } }
+async function advance(run, ms) {
+  const end = run.clock.now + ms;
+  for (;;) {
+    const due = run.timers.filter((t) => t.live && t.due <= end).sort((a, b) => a.due - b.due || a.id - b.id)[0];
+    if (!due) { break; }
+    run.clock.now = due.due; due.live = false; due.f(); await drain();
+  }
+  run.clock.now = end;
+}
 
 function ser(n) { if (n.nodeType === 3) { return { text: n.data }; } return { tag: n.localName, attrs: n.attrmap, kids: n.childNodes.map(ser) }; }
 
@@ -420,7 +430,7 @@ function snap(run) {
   const cn = run.byId['ctx-note'];
   const sw = all.filter((e) => matches(e, 'div.span') && !e.hidden)[0];
   const hv = run.byId.hover;
-  return { visible: shownLayers, ctxNoteHidden: cn ? cn.hidden : true, lines: run.byId.readout ? run.byId.readout.children.length : 0, hoverText: hv ? hv.textContent : null, shownSvgs: sw ? sw.querySelectorAll('svg').length : 0, wraps: shownWraps, layers: visibleLayers, status: status ? { hidden: status.hidden, text: status.textContent } : null, groups: g,
+  return { visible: shownLayers, ctxNoteHidden: cn ? cn.hidden : true, lines: run.byId.readout ? run.byId.readout.children.length : 0, hoverText: hv ? hv.textContent : null, shownSvgs: sw ? sw.querySelectorAll('svg').length : 0, wraps: shownWraps, layers: visibleLayers, status: status ? { hidden: status.hidden, text: status.textContent } : null, statusWrites: status ? status.tlog.slice() : [], statusHiddenWrites: status ? status.hlog.slice() : [], clock: run.clock.now, groups: g,
     holder: run.byId.windows.children.map((e) => (e.getAttribute('data-span') + '|' + (e.getAttribute('data-from') || ''))),
     dom: run.sc.dump ? run.byId.windows.children.map(ser) : null,
     pressed: run.byId.spans.querySelectorAll('button').filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.getAttribute('data-span')),
@@ -435,7 +445,7 @@ function snap(run) {
     const run = start(sc);
     await drain();
     if (sc.manual) { run.settle(); }
-    const steps = [{ snap: snap(run), fetches: run.log.fetches.slice(), writes: run.log.writes }];
+    const steps = [{ snap: snap(run), fetches: run.log.fetches.slice(), writes: run.log.writes, inflight: run.pending.length }];
     for (const op of sc.ops || []) {
       run.log.fetches.length = 0; run.log.writes = 0;
       if (op.op === 'input') { const x = run.all.filter((e) => matches(e, 'div.shift') && e.getAttribute('data-span') === op.span)[0]; const r = x.querySelector('input'); r.value = String(op.position); (r.listeners.input || []).forEach((f) => f()); }
@@ -446,10 +456,12 @@ function snap(run) {
       if (op.op === 'ctxbtn') { run.byId.overlays.querySelectorAll('button')[op.index].listeners.click.forEach((f) => f()); }
       if (op.op === 'hover') { const w = run.root.descendants().filter((e) => matches(e, 'div.span') && (e.getAttribute('data-span') + '|' + (e.getAttribute('data-from') || '')) === op.key)[0]; (w.querySelector('svg').listeners.mousemove || []).forEach((f) => f({ clientX: op.x })); }
       if (op.op === 'settle') { run.settle(); }
-      if (op.op === 'timer') { run.timers[0].f(); }
+      if (op.op === 'timer') { run.timers.filter((t) => t.ms === (cfg.reloadMs || 900000))[0].f(); }
+      if (op.op === 'advance') { await advance(run, op.ms); }
       if (op.op === 'sethash') { run.loc.value = op.hash; fire(run.win, 'hashchange'); }
+      const sync = { snap: snap(run), fetches: run.log.fetches.slice() };
       await drain();
-      steps.push({ snap: snap(run), fetches: run.log.fetches.slice(), writes: run.log.writes });
+      steps.push({ snap: snap(run), fetches: run.log.fetches.slice(), writes: run.log.writes, sync, inflight: run.pending.length });
     }
     out[sc.name] = { reloads: run.log.reloads, steps, hash: run.loc.value, sinks, timers: run.timers.map((t) => t.ms), created: run.log.created, imported: run.log.imported };
   }
