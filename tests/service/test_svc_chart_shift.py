@@ -47,11 +47,15 @@ NODE = shutil.which("node")
 # earlier whole-page pins of the page with its shift additions stripped are not kept: that page no longer exists.
 # Re-pinned for the page shell (K203, quick task 261214-sev): 0 was 392938b186d3...0873, 1 was 106262168626...662e and
 # 4 was 5b0ae71eb17d...b046, the lazy pages 13 and 130 were 8c6530d23176...7e66 and 2e6e2e36a075...ba8d (plain) and
-# dfd90b33cf74...dd81 and 4ce1a3efd081...c02a (two series), and STYLE was 6c041664efff...067a.
+# dfd90b33cf74...dd81 and 4ce1a3efd081...c02a (two series), and STYLE was 6c041664efff...067a. Re-pinned again for the
+# History card (K206, quick task 261215-p2u): 0 was 5061b50853de...dac0, 1 was 6e115b0479a9...007e, 4 was
+# bb35488eb14a...3923, the lazy pages 13 and 130 were 21acc6f8d8e7...8e9d and f8e932b40191...9533 (plain) and
+# 65d2cf2547f9...8567 and 724f9a599870...a971 (two series), STYLE was b11e3f373716...9ffc, SHIFT_STYLE dfd10d7ee03c...fe62,
+# LAZY_STYLE d9c1f197ebe9...19e8, CONTEXT_STYLE 4daf71db91ba...5e82 and the lazy script 3e92dc428b5f...9036.
 SHORT_PAGE_HASHES = {
-    0: "5061b50853ded5f22fb92425cb8e1419e674d5dcebb2e7f02f023d423a38dac0",
-    1: "6e115b0479a92f2ff71bd8d26364e34128501b255436feed0c84f4de03cb007e",
-    4: "bb35488eb14a952953f46a78ee27edc6782681c4450647c80415718709bd3923",
+    0: "b3738823496eccce5147a67a6a8263f3d45d3ac7211cca06f7053cf4e627aa15",
+    1: "78fd2b537122e3a1783356bf9b4d56a86beeddee298ba7cc05b05df6bb64293b",
+    4: "2765008dc465a6b9ca4899fecafacea0c45d775de15e7625096a6c256c899142",
 }
 HEAD_WRAPPER_HASHES = {
     "plain": {
@@ -69,12 +73,12 @@ HEAD_WRAPPER_HASHES = {
 }
 LAZY_PAGE_HASHES = {  # observed after the lazy windows (quick 261214-jn1), nonce "n", the pages of ``lazy_render``
     "plain": {
-        13: "21acc6f8d8e74bfb56ce333a67811d40cd067717dd73687423393ff6a3b78e9d",
-        130: "f8e932b40191ea52c1c3a313dcc0ad8adf8efaec9a33558d5b186bec60da9533",
+        13: "0be5786f945d9425183a095fa8c119e770efb3f52788fee298dd01eaf2a2729a",
+        130: "51655fe6722cf27bb93b80af7938ae35cd78c796589d49d981d6d3a37e176ae6",
     },
     "two": {
-        13: "65d2cf2547f9a1c229382b1af7da860af99be212f6c49092576c06a199578567",
-        130: "724f9a599870c5dc1e8ef3136d8f9e0f822db0ea70cc2a9d0e9a12a48308a971",
+        13: "eb71dd77dc0831a73269effb202e56163500fc8b66020b03905ce3ff102238a4",
+        130: "8cc9771cd2ba14c34085ab7c3fa4e059ce3e35db91c29cf4b06a7bebc2f452cc",
     },
 }
 # The Max wrapper of the page as the tree of fd9705a (before the change) wrote it, same inputs, same nonce.
@@ -82,12 +86,14 @@ HEAD_MAX_HASHES = {
     "plain": {13: "6bee2b571d5d6314ae7845cb752013a8c348e9665a09bb89f6f4cdc2766c6fcf", 130: HEAD_WRAPPER_HASHES["plain"]["max"]},
     "two": {13: "cc3de9c457a485ded2a7d88d1d948fb8d808071e16475ee35d22e276e93c756c", 130: HEAD_WRAPPER_HASHES["two"]["max"]},
 }
-LAZY_SCRIPT_SHA256 = "3e92dc428b5fed1ba1f3f91a572b0e2607f1520c9e94664a703776a0007f9036"  # the lazy script, K200
-# Observed after the last edit of the shift script (not planner values); the plain and context variants are unchanged.
-SHIFT_STYLE_HASH = "dfd10d7ee03caea1c71f1c69747516d4477e569313608f0e1b6d6ecd39b5fe62"
-LAZY_STYLE_HASH = "d9c1f197ebe9520bf929d5183b060a3e3f1b4d8ce81454040013086aa18919e8"
-STYLE_HASH = "b11e3f3737163c48e6f1ea89154615f289fc5ec3b8aceeb291405ddf353d9ffc"
-CONTEXT_STYLE_HASH = "4daf71db91ba1dcbeb132c7ff73f9adf0dfda7cd198a7676695eab5b605d5e82"
+LAZY_SCRIPT_SHA256 = "00f135228739db5a0590f7c13a153501a86033004d8afa58a7126e120d11c69b"  # the lazy script, K206 (it was 3e92dc428b5f...9036, K200)
+# Observed after the last edit of the shift script (not planner values); the plain and context script variants are
+# unchanged. The four styles were re-pinned for the History card (K206): they were STYLE b11e3f373716...9ffc,
+# CONTEXT_STYLE 4daf71db91ba...5e82, SHIFT_STYLE dfd10d7ee03c...fe62 and LAZY_STYLE d9c1f197ebe9...19e8.
+SHIFT_STYLE_HASH = "a31c56cb49218babde1c3e0b8b220488032b8fb836211acb91cb88c05b63b176"
+LAZY_STYLE_HASH = "171d42db504cad0642eaaa83e0efdb1c5753135ea23783d1e7f1c526c4426e79"
+STYLE_HASH = "0b45671f13468e63fc78075606822691e28d818ff1df89a75936e96547bd3041"
+CONTEXT_STYLE_HASH = "5fd761d9d6b7e1de9356197cd9b6888a2d0bd37be24aee33c3ac37b4bde8033d"
 PLAIN_SCRIPT_HASH = "b15c70994d7fb8a7139475e94afba37cd8a7d294fccbd4ea2bad5874a1cc5f54"
 CONTEXT_SCRIPT_HASH = "4bec74e04dcb67962e7f3fa7749988da5d5a3a225c4308a7ca15379590c733eb"
 PAGE_CSP_PINNED = (
@@ -358,16 +364,24 @@ def test_the_shift_constants_and_the_style_suffix():
     second = chart.SHIFT_SPANS[1]
     assert (second.name, second.caption, second.latest) == ("five year", "Start month (yearly steps):", "Latest five years")
     assert second.note == "Shifted window: a view of stored history, not the latest five years."
-    assert chart.SHIFT_STYLE.count("\n") == 6
+    assert chart.SHIFT_STYLE.count("\n") == 11
     assert chart.SHIFT_STYLE == (
-        ".shift{margin:.25rem 0 .5rem}\n"
-        ".shift button{font:inherit;margin-left:.5rem}\n"
-        ".shift input{width:100%;margin:.25rem 0}\n"
-        ".shift-read{margin-left:.5rem}\n"
-        ".shift-note{margin:.25rem 0}\n"
+        ".shift{order:2}\n"
+        ".shift button{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;min-height:36px;border:1px solid #DDE1EE;border-radius:999px;background:#fff;color:#2B3150;font:inherit;font-size:13px}\n"
+        ".shift-bar{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 16px;border-radius:14px;background:#F6F7FB}\n"
+        ".shift-earlier{margin-right:-8px}\n"
+        ".shift-slide{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:6px}\n"
+        ".shift-slide label{font-size:13px}\n"
+        ".shift input{width:100%;margin:0;accent-color:#3B4BDB}\n"
+        ".shift-read{font-size:15px;font-weight:600;white-space:nowrap}\n"
+        ".shift-note{margin:8px 0 0;font-size:13px;line-height:1.5}\n"
         ".shift-note[hidden]{display:block;visibility:hidden}\n"
+        "@media (pointer:coarse),(hover:none){.shift button{min-width:44px;min-height:44px}.shift input{min-height:44px}}\n"
     )
-    assert chart.SHIFT_STYLE.count("display") == 1 and "display:none" not in chart.SHIFT_STYLE  # only the reserve of the hidden note
+    # K206: the group itself keeps no display rule (the hidden attribute hides it); the two flex rows lay the panel out
+    # and the only space reserved is the one of the hidden note
+    assert re.findall(r"display:[a-z-]+", chart.SHIFT_STYLE) == ["display:inline-flex", "display:flex", "display:flex", "display:block"]
+    assert "display:none" not in chart.SHIFT_STYLE and not re.search(r"(^|\n)\.shift\{[^}]*display", chart.SHIFT_STYLE)
     assert "#shift" not in chart.SHIFT_STYLE and "select" not in chart.SHIFT_STYLE
 
 
@@ -449,16 +463,22 @@ def test_thirteen_months_offer_exactly_one_earlier_window_that_is_the_renderer_o
     assert text.count('data-span="1y"') == 2  # the button and the group
 
 
-def test_the_controls_are_one_hidden_range_group_after_the_span_buttons(db, repo_root):
+def test_the_controls_are_one_hidden_range_group_after_the_hover_line(db, repo_root):
     text = long_page(db, repo_root, 13).text
     assert list(groups_of(text)) == ["1y"]
     labels, lines = groups_of(text)["1y"]
     assert labels == ["2014-01 to 2014-12", "2014-02 to 2015-01"]
     assert lines == [
+        '<span class="shift-bar">',
+        '<button type="button" class="shift-earlier" aria-label="Earlier">&larr;</button>',
+        '<button type="button" class="shift-later" aria-label="Later">&rarr;</button>',
+        '<span class="shift-slide">',
         '<label for="shift-1y-range" class="muted">Start month:</label>',
+        '<input type="range" id="shift-1y-range" min="0" max="1" step="1" value="1" autocomplete="off">',
+        "</span>",
         '<span class="shift-read" aria-hidden="true">2014-02 to 2015-01</span>',
         '<button type="button" class="shift-latest">Latest year</button>',
-        '<input type="range" id="shift-1y-range" min="0" max="1" step="1" value="1" autocomplete="off">',
+        "</span>",
         '<p class="shift-note muted" aria-live="polite" hidden>'
         "Shifted window: a view of stored history, not the latest year.</p>",
     ]
@@ -467,12 +487,14 @@ def test_the_controls_are_one_hidden_range_group_after_the_span_buttons(db, repo
         'data-windows="2014-01 to 2014-12,2014-02 to 2015-01" hidden>\n'
     )
     assert text.count(opening) == 1 and text.count('<div class="shift"') == 1
-    assert text.index('<div id="spans"') < text.index(opening) < text.index('<div id="windows">')
-    spans_end = text.index("</div>\n", text.index('<div id="spans"')) + len("</div>\n")
-    assert spans_end == text.index(opening)  # the group follows the span buttons at once
+    hover = '<p id="hover" class="muted" aria-live="polite">Hover the chart for a month.</p>\n'
+    assert text.index('<div id="spans"') < text.index('<div id="windows">') < text.index(hover)
+    assert text.index(hover) + len(hover) == text.index(opening)  # K206: the group follows the hover line at once
     assert text.count('<input type="range"') == 1 and "<select" not in text and "<option" not in text
-    for gone in ("Earlier", "Later", "shift-prev", "shift-next", "shift-from", 'id="shift"', 'id="shift-note"'):
+    for gone in ("shift-prev", "shift-next", "shift-from", 'id="shift"', 'id="shift-note"'):
         assert gone not in text, gone
+    # K206: Earlier and Later are back as two buttons of the group (K190 had removed them, K192 item 3 kept their return open)
+    assert text.count('aria-label="Earlier"') == 1 and text.count('aria-label="Later"') == 1
 
 
 def test_the_four_existing_span_wrapper_bodies_of_the_130_month_page_are_unchanged():
@@ -560,8 +582,12 @@ def test_the_lazy_script_obeys_the_page_rules():
     assert not re.search(r"\.on[a-z]+\b", script)
     for key in chart.CONTEXT_TEXT:
         assert key not in script
-    for old in ("shift-from", "shift-prev", "shift-next", "shift-latest", "Earlier", "Later"):
+    for old in ("shift-from", "shift-prev", "shift-next", "Earlier", "Later"):
         assert old not in script, old
+    # K206: the groups find their three buttons by class (the Latest button was the first button of its group)
+    for hook in ("'.shift-earlier'", "'.shift-later'", "'.shift-latest'"):
+        assert script.count(hook) == 1, hook
+    assert "g.querySelector('button')" not in script
     assert script.isascii()
 
 
@@ -1714,22 +1740,28 @@ def test_the_five_year_group_follows_the_one_year_group_and_holds_one_range_of_n
         "2014-01", "2015-01", "2016-01", "2017-01", "2018-01", "2019-01", "2020-01", "2021-01"
     ]
     assert lines == [
+        '<span class="shift-bar">',
+        '<button type="button" class="shift-earlier" aria-label="Earlier">&larr;</button>',
+        '<button type="button" class="shift-later" aria-label="Later">&rarr;</button>',
+        '<span class="shift-slide">',
         '<label for="shift-5y-range" class="muted">Start month (yearly steps):</label>',
+        '<input type="range" id="shift-5y-range" min="0" max="8" step="1" value="8" autocomplete="off">',
+        "</span>",
         '<span class="shift-read" aria-hidden="true">2021-11 to 2026-10</span>',
         '<button type="button" class="shift-latest">Latest five years</button>',
-        '<input type="range" id="shift-5y-range" min="0" max="8" step="1" value="8" autocomplete="off">',
+        "</span>",
         '<p class="shift-note muted" aria-live="polite" hidden>'
         "Shifted window: a view of stored history, not the latest five years.</p>",
     ]
     one_labels, one_lines = groups_of(page154)["1y"]
-    assert len(one_labels) == 143 and 'max="142" step="1" value="142"' in one_lines[3]
+    assert len(one_labels) == 143 and 'max="142" step="1" value="142"' in one_lines[5]
     opening = (
         '<div class="shift" id="shift-5y" role="group" aria-label="Shift the five year window" data-span="5y" '
         f'data-windows="{",".join(labels)}" hidden>\n'
     )
     assert page154.count(opening) == 1
     first = page154.index('<div class="shift" id="shift-1y"')
-    assert first < page154.index(opening) < page154.index('<div id="overlays"') < page154.index('<div id="windows">')
+    assert page154.index('<div id="overlays"') < page154.index('<div id="windows">') < first < page154.index(opening)
     assert page154.index(opening) == page154.index("</div>\n", first) + len("</div>\n")  # the groups are consecutive
     order = re.findall(r'<div class="span win" id="win-(1y|5y)-', windows_block(page154))
     assert order == ["1y"] * 142 + ["5y"] * 8
@@ -1932,7 +1964,7 @@ def test_a_hostile_middle_period_gives_no_five_year_window_that_covers_it_and_th
     assert [m for m, _s, _b in found] == [periods[o] for o in offered]
     labels, lines = groups_of(text)["5y"]
     assert [label[:7] for label in labels] == [periods[o] for o in offered] + [periods[40]]
-    assert f'max="{len(offered)}"' in lines[3] and f'value="{len(offered)}"' in lines[3]
+    assert f'max="{len(offered)}"' in lines[5] and f'value="{len(offered)}"' in lines[5]
     assert [w.first for w in chart.shift_windows(direct_points(history), "5y").windows] == [periods[o] for o in offered]
     assert [o for o in range(0, 40, 12) if offers(history, "5y", periods[o])] == offered  # the starts the route answers
     one = [o for o in range(88) if o + 12 <= 20 or o > 20]

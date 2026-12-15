@@ -428,7 +428,7 @@ function snap(run) {
   const visibleLayers = all.filter((e) => e.getAttribute('data-series') && !e.hidden && e.parentNode && !e.parentNode.hidden && matches(e.parentNode, 'div.span')).map((e) => e.localName + ':' + e.getAttribute('data-series') + ':' + (e.getAttribute('data-loaded') || ''));
   const status = run.byId['window-status'];
   const g = {};
-  all.filter((e) => matches(e, 'div.shift')).forEach((x) => { g[x.getAttribute('data-span')] = { hidden: x.hidden, value: x.querySelector('input').value, read: x.querySelector('.shift-read').textContent, latestDisabled: x.querySelector('button').disabled, valuetext: x.querySelector('input').getAttribute('aria-valuetext'), noteHidden: x.querySelector('.shift-note').hidden }; });
+  all.filter((e) => matches(e, 'div.shift')).forEach((x) => { g[x.getAttribute('data-span')] = { hidden: x.hidden, value: x.querySelector('input').value, read: x.querySelector('.shift-read').textContent, earlierDisabled: x.querySelector('.shift-earlier').disabled, laterDisabled: x.querySelector('.shift-later').disabled, latestDisabled: x.querySelector('.shift-latest').disabled, valuetext: x.querySelector('input').getAttribute('aria-valuetext'), noteHidden: x.querySelector('.shift-note').hidden }; });
   const shownLayers = all.filter((e) => e.getAttribute('data-series') && !e.hidden && e.parentNode && !e.parentNode.hidden && matches(e.parentNode, 'div.span')).map((e) => (e.localName === 'p' ? 'legend' : 'layer') + ':' + e.parentNode.getAttribute('data-span') + '|' + (e.parentNode.getAttribute('data-from') || '') + ':' + e.getAttribute('data-series'));
   const cn = run.byId['ctx-note'];
   const sw = all.filter((e) => matches(e, 'div.span') && !e.hidden)[0];
@@ -454,7 +454,8 @@ function snap(run) {
       if (op.op === 'input') { const x = run.all.filter((e) => matches(e, 'div.shift') && e.getAttribute('data-span') === op.span)[0]; const r = x.querySelector('input'); r.value = String(op.position); (r.listeners.input || []).forEach((f) => f()); }
       if (op.op === 'change') { const x = run.all.filter((e) => matches(e, 'div.shift') && e.getAttribute('data-span') === op.span)[0]; (x.querySelector('input').listeners.change || []).forEach((f) => f()); }
       if (op.op === 'spanbtn') { run.byId.spans.querySelectorAll('button').filter((b) => b.getAttribute('data-span') === op.key)[0].listeners.click.forEach((f) => f()); }
-      if (op.op === 'latest') { const x = run.all.filter((e) => matches(e, 'div.shift') && e.getAttribute('data-span') === op.span)[0]; (x.querySelector('button').listeners.click || []).forEach((f) => f()); }
+      if (op.op === 'latest') { const x = run.all.filter((e) => matches(e, 'div.shift') && e.getAttribute('data-span') === op.span)[0]; (x.querySelector('.shift-latest').listeners.click || []).forEach((f) => f()); }
+      if (op.op === 'earlier' || op.op === 'later') { const x = run.all.filter((e) => matches(e, 'div.shift') && e.getAttribute('data-span') === op.span)[0]; (x.querySelector('.shift-' + op.op).listeners.click || []).forEach((f) => f()); }
       if (op.op === 'hashchange') { fire(run.win, 'hashchange'); }
       if (op.op === 'ctxbtn') { run.byId.overlays.querySelectorAll('button')[op.index].listeners.click.forEach((f) => f()); }
       if (op.op === 'hover') { const w = run.root.descendants().filter((e) => matches(e, 'div.span') && (e.getAttribute('data-span') + '|' + (e.getAttribute('data-from') || '')) === op.key)[0]; (w.querySelector('svg').listeners.mousemove || []).forEach((f) => f({ clientX: op.x })); }

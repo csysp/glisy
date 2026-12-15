@@ -837,7 +837,7 @@ def test_the_layers_stack_chart_first_overlay_second_with_pointer_events_off(db,
     style = re.search(r"<style nonce=\"[^\"]*\">\n(.*?)</style>", text, re.DOTALL).group(1)
     for rule in (
         "div.span{position:relative}",
-        "div.span svg{display:block}",
+        "div.span svg{display:block;width:100%}",  # K206: the chart fills the card
         "svg.marks{position:absolute;left:0;top:0;pointer-events:none}",
     ):
         assert rule in style
