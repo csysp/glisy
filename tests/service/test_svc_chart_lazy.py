@@ -42,8 +42,8 @@ from gli.context import view
 
 # The drafted pin 55cfd9a6...1cc9 (13,745 bytes) was superseded: its absorb skipped the legend of every series (found
 # by the tests of a series click, a reload with a series and the legend written from the reply; K197).
-LAZY_SCRIPT_SHA256 = "3e92dc428b5fed1ba1f3f91a572b0e2607f1520c9e94664a703776a0007f9036"
-LAZY_SCRIPT_BYTES = 14_891
+LAZY_SCRIPT_SHA256 = "00f135228739db5a0590f7c13a153501a86033004d8afa58a7126e120d11c69b"  # K206 (quick task 261215-p2u): Earlier and Later; it was 3e92dc428b5f...9036
+LAZY_SCRIPT_BYTES = 15_333  # it was 14_891
 SINKS = ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function")
 FIRST_KEY = list(chart.CONTEXT_TEXT)[0]
 
@@ -101,7 +101,7 @@ def test_the_lazy_page_holds_only_the_max_chart_and_a_small_manifest(db, repo_ro
     assert page.count('<div id="windows"></div>') == 1
     assert full.rstrip("\n") in page
     assert page.count("<svg") == 2  # the Max chart and its marker layer; every other window is fetched
-    assert len(page.encode("utf-8")) < 38_000
+    assert len(page.encode("utf-8")) < 40_500  # K207: it was 38_000
     for span in ("1y", "5y", "10y", "max"):
         assert f'<button type="button" data-span="{span}" aria-pressed=' in page
 
@@ -503,9 +503,12 @@ def test_the_budgets_of_the_page_its_growth_and_the_windows(db, repo_root, share
     print(f"page 154 months, no series: {plain_no} plain, {packed_no} gzipped")
     print(f"page 310 months, five series: {plain310} plain, {packed310} gzipped")
     print(f"growth per added month: {grow_plain:.1f} plain, {grow_packed:.1f} gzipped")
-    assert plain154 < 38_000 and packed154 < 10_500
-    assert plain_no < 36_000 and packed_no < 10_000
-    assert plain310 < 46_000 and packed310 < 13_000
+    # K207 (quick task 261215-p2u): raised for the History card, for the owner to confirm; they were 38_000 and 10_500,
+    # 36_000 and 10_000, 46_000 and 13_000 (each now leaves at least 3 per cent of headroom); the per-month growth and
+    # the window-reply ceilings below are unchanged
+    assert plain154 < 40_500 and packed154 < 11_500
+    assert plain_no < 38_500 and packed_no < 11_000
+    assert plain310 < 47_500 and packed310 < 13_500
     assert grow_plain < 70 and grow_packed < 30
     assert page154.count(b"<svg") == page310.count(b"<svg") == 2  # the page does not grow by windows
     largest = (0, 0)
@@ -781,9 +784,9 @@ def test_dragging_never_toggles_the_status_line_and_the_page_reserves_its_space(
     assert '<p id="window-status" class="muted" role="status" aria-live="polite"></p>' in page
     assert "hidden" not in re.search(r'<p id="window-status"[^>]*>', page).group(0)
     assert page.count(chart.LAZY_STYLE) == 1 and page.count(chart.SHIFT_STYLE) == 1
-    assert chart.LAZY_STYLE == "#window-status{margin:.25rem 0;min-height:1.25rem;line-height:1.25rem}\n"
+    assert chart.LAZY_STYLE == '#window-status{order:1;margin-top:8px;min-height:1.25rem;font-size:13px;line-height:1.25rem}\n'  # K206: it was the same reserve with a .25rem margin
     assert ".shift-note[hidden]{display:block;visibility:hidden}\n" in chart.SHIFT_STYLE
-    assert "display" not in chart.LAZY_STYLE and chart.SHIFT_STYLE.count("display") == 1
+    assert "display" not in chart.LAZY_STYLE and "min-height:1.25rem;" in chart.LAZY_STYLE
     assert "status.hidden" not in shared.script
 
 

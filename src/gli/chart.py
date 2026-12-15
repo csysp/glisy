@@ -12,9 +12,11 @@ svg itself is still ``svg.render_svg`` output, unchanged. A few lines of same-or
 write text with ``textContent`` only.
 
 For the one-year and five-year spans the page also carries hidden shifted windows (a view of stored history) and
-one control group per span (the five-year span moves in yearly steps): a start-month read-out, a Latest button, an input of type range and a fixed note. The
+one control group per span (the five-year span moves in yearly steps): an Earlier and a Later button, a start-month
+read-out, a Latest button, an input of type range and a fixed note. The
 range has one position per window plus the latest one; dragging only previews (it toggles which pre-rendered
-window is hidden), and the position is written to ``location.hash`` when the drag is released. Every window is
+window is hidden), and the position is written to ``location.hash`` when the drag is released; Earlier and Later
+write the neighbouring position at once. Every window is
 drawn by the same ``svg.render_svg`` call as the span charts (a one-year window starts at every stored month, a
 five-year window at every twelfth stored month counted from the first one, so a start stays valid when months are
 added); the marker overlay and the context layers are made from the window's own months.
@@ -106,12 +108,29 @@ td.num{text-align:right}
 .foot p{margin:0}
 .foot .standing{color:#3A4160}
 #readout{columns:2;font-size:.85rem;padding-left:1.25rem}
-#spans{margin:.25rem 0 .5rem}
-#spans button{font:inherit;margin-right:.25rem}
-#spans button[aria-pressed="true"]{font-weight:bold}
+.hist{display:flex;flex-wrap:wrap;align-items:center;column-gap:16px}
+.hist>*,#windows .span{flex:0 0 100%;margin:20px 0 0}
+.hist>h2{flex:1 1 auto;margin-top:0}
+.hist>#spans{flex:0 0 auto;margin:0 0 0 auto}
+#windows{display:contents}
+#hover{order:2;margin-top:4px;font-size:13px}
+#spans{display:flex;gap:2px;padding:3px;border-radius:10px;background:#ECEEF6}
+#spans button{padding:8px 14px;min-height:36px;border:0;border-radius:8px;background:none;color:#4A5170;font:inherit;font-size:14px}
+#spans button[aria-pressed="true"]{background:#fff;color:#14182B;font-weight:600;box-shadow:0 1px 2px rgba(20,24,43,.12)}
+button:enabled{cursor:pointer}
+button:disabled{opacity:.45}
 div.span{position:relative}
-div.span svg{display:block}
+div.span svg{display:block;width:100%}
 svg.marks{position:absolute;left:0;top:0;pointer-events:none}
+.band:nth-of-type(1){fill:#FDE8E6}
+.band:nth-of-type(2){fill:#FFF5E3}
+.band:nth-of-type(3){fill:#F3F4F9}
+.band:nth-of-type(4){fill:#EEF8F2}
+.band:nth-of-type(5){fill:#DDF3EC}
+.band-name{fill:#59607F;fill-opacity:1}
+.live,.backtest{stroke:#3B4BDB;stroke-width:3}
+.end{fill:#3B4BDB}
+@media (pointer:coarse),(hover:none){#spans button{min-width:44px;min-height:44px}}
 """
     + "".join(f".w{step}{{width:{2 * step}%}}\n" for step in range(1, BAR_STEPS + 1))
 )
@@ -193,25 +212,37 @@ CONTEXT_NOTE = "Not shown for this span: fewer than two months of data."
 CONTEXT_CLOSING_SENTENCE = " Context only: not a forecast and not part of the index."
 
 CONTEXT_STYLE = """\
-#overlays{margin:.25rem 0 .5rem}
-#overlays button{font:inherit;margin-right:.25rem}
-#overlays button[aria-pressed="true"]{font-weight:bold}
+#overlays{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#overlays .muted,#ctx-note{margin-right:4px;font-size:13px}
+#overlays button{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;min-height:36px;border:1px solid #DDE1EE;border-radius:999px;background:#fff;color:#2B3150;font:inherit;font-size:13px}
+#overlays button[aria-pressed="true"]{border-color:#14182B;background:#14182B;color:#fff}
+#overlays button[aria-pressed="true"]:not([data-ctx=none])::before{content:"";width:9px;height:9px;border-radius:50%;background:#B45309}
 div.ctx{position:absolute;left:0;top:0;width:100%;pointer-events:none}
-.ctx-legend{font-size:.85rem;margin:.25rem 0}
-.ctx-swatch{color:#2b6cb0}
+.ctx-line{stroke:#B45309;stroke-dasharray:6 4}
+.ctx-point{fill:#B45309}
+.ctx-axis,.ctx-tick{stroke:#8A5300}
+.ctx-label{fill:#8A5300}
+.ctx-legend{margin:12px 0 0;font-size:13px;line-height:1.5;color:#3A4160}
+.ctx-swatch{color:#B45309}
+@media (pointer:coarse),(hover:none){#overlays button{min-width:44px;min-height:44px}}
 """
 
 SHIFT_STYLE = """\
-.shift{margin:.25rem 0 .5rem}
-.shift button{font:inherit;margin-left:.5rem}
-.shift input{width:100%;margin:.25rem 0}
-.shift-read{margin-left:.5rem}
-.shift-note{margin:.25rem 0}
+.shift{order:2}
+.shift button{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;min-height:36px;border:1px solid #DDE1EE;border-radius:999px;background:#fff;color:#2B3150;font:inherit;font-size:13px}
+.shift-bar{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 16px;border-radius:14px;background:#F6F7FB}
+.shift-earlier{margin-right:-8px}
+.shift-slide{flex:1 1 280px;min-width:0;display:flex;flex-direction:column;gap:6px}
+.shift-slide label{font-size:13px}
+.shift input{width:100%;margin:0;accent-color:#3B4BDB}
+.shift-read{font-size:15px;font-weight:600;white-space:nowrap}
+.shift-note{margin:8px 0 0;font-size:13px;line-height:1.5}
 .shift-note[hidden]{display:block;visibility:hidden}
+@media (pointer:coarse),(hover:none){.shift button{min-width:44px;min-height:44px}.shift input{min-height:44px}}
 """
 
 LAZY_STYLE = """\
-#window-status{margin:.25rem 0;min-height:1.25rem;line-height:1.25rem}
+#window-status{order:1;margin-top:8px;min-height:1.25rem;font-size:13px;line-height:1.25rem}
 """
 
 
@@ -799,7 +830,9 @@ _SCRIPT_LAZY = (
     "      starts: labels.map(function (l) { return l.slice(0, 7); }),\n"
     "      range: g.querySelector('input'),\n"
     "      read: g.querySelector('.shift-read'),\n"
-    "      latest: g.querySelector('button'),\n"
+    "      earlier: g.querySelector('.shift-earlier'),\n"
+    "      later: g.querySelector('.shift-later'),\n"
+    "      latest: g.querySelector('.shift-latest'),\n"
     "      note: g.querySelector('.shift-note')\n"
     "    };\n"
     "  });\n"
@@ -952,6 +985,8 @@ _SCRIPT_LAZY = (
     "      if (String(g.range.value) !== String(p)) { g.range.value = String(p); }\n"
     "      g.read.textContent = g.labels[p];\n"
     "      g.range.setAttribute('aria-valuetext', g.labels[p]);\n"
+    "      g.earlier.disabled = p === 0;\n"
+    "      g.later.disabled = p === g.starts.length - 1;\n"
     "      g.latest.disabled = p === g.starts.length - 1;\n"
     "      g.note.hidden = p === g.starts.length - 1;\n"
     "    });\n"
@@ -1131,6 +1166,10 @@ _SCRIPT_LAZY = (
     "    });\n"
     "  });\n"
     "  groups.forEach(function (g) {\n"
+    "    g.earlier.addEventListener('click', function () {\n"
+    "      write(g.span, startAt(g, Math.max(0, position(g) - 1)), parse().ctx);\n"
+    "    });\n"
+    "    g.later.addEventListener('click', function () { write(g.span, startAt(g, position(g) + 1), parse().ctx); });\n"
     "    g.latest.addEventListener('click', function () { write(g.span, null, parse().ctx); });\n"
     "    g.range.addEventListener('input', function () {\n"
     "      go({ span: g.span, from: startAt(g, position(g)), ctx: current.ctx });\n"
@@ -1373,11 +1412,17 @@ def _shift_group(shift: ShiftWindows) -> list[str]:
     return [
         f'<div class="shift" id="shift-{key}" role="group" aria-label="Shift the {_e(spec.name)} window" '
         f'data-span="{key}" data-windows="{",".join(labels)}" hidden>',
+        '<span class="shift-bar">',
+        '<button type="button" class="shift-earlier" aria-label="Earlier">&larr;</button>',
+        '<button type="button" class="shift-later" aria-label="Later">&rarr;</button>',
+        '<span class="shift-slide">',
         f'<label for="shift-{key}-range" class="muted">{_e(spec.caption)}</label>',
-        f'<span class="shift-read" aria-hidden="true">{labels[-1]}</span>',
-        f'<button type="button" class="shift-latest">{_e(spec.latest)}</button>',
         f'<input type="range" id="shift-{key}-range" min="0" max="{last}" step="1" value="{last}" '
         'autocomplete="off">',
+        "</span>",
+        f'<span class="shift-read" aria-hidden="true">{labels[-1]}</span>',
+        f'<button type="button" class="shift-latest">{_e(spec.latest)}</button>',
+        "</span>",
         f'<p class="shift-note muted" aria-live="polite" hidden>{_e(spec.note)}</p>',
         "</div>",
     ]
@@ -1393,6 +1438,7 @@ class ChartBlock(NamedTuple):
     offered: tuple[str, ...]
     shifted: bool
     lazy: bool
+    shift_html: str
 
 
 def _chart_section(
@@ -1409,7 +1455,7 @@ def _chart_section(
     window, and every layer, is fetched from ``WINDOW_PATH`` when it is wanted.
     """
     if history is None or edges is None or names is None:
-        return ChartBlock(f'<p class="muted">Chart {NOT_AVAILABLE}.</p>', (), False, False)
+        return ChartBlock(f'<p class="muted">Chart {NOT_AVAILABLE}.</p>', (), False, False, "")
     points = [
         svg.ChartPoint(ref_period=p.ref_period, score=p.score, origin=p.origin, kind=p.kind, print_id=p.print_id)
         for p in history.points
@@ -1417,7 +1463,7 @@ def _chart_section(
     try:
         full = svg.render_svg(points, edges=edges, names=names, standing_line=standing_line)
     except ValueError:
-        return ChartBlock(f'<p class="muted">Chart {NOT_AVAILABLE}.</p>', (), False, False)
+        return ChartBlock(f'<p class="muted">Chart {NOT_AVAILABLE}.</p>', (), False, False, "")
     all_periods = [p.ref_period for p in points]
     spans = [(key, label, months) for key, label, months in SPANS if months == 0 or len(points) > months]
     lazy = len(spans) > 1
@@ -1443,11 +1489,12 @@ def _chart_section(
         for found in [shift_windows(points, spec.key)]
         if found is not None
     ]
+    shift_lines: list[str] = []
     for shift in shifts:
-        lines.extend(_shift_group(shift))
+        shift_lines.extend(_shift_group(shift))
     if available:
-        lines.append('<div id="overlays" role="group" aria-label="Index overlay">')
-        lines.append('<span class="muted">Overlay:</span>')
+        lines.append('<div id="overlays" role="group" aria-label="Compare with an index">')
+        lines.append('<span class="muted">Compare with</span>')
         lines.append('<button type="button" data-ctx="none" aria-pressed="true">None</button>')
         for key in available:
             lines.append(
@@ -1470,7 +1517,7 @@ def _chart_section(
             lines.append(record.layer)
             lines.append(record.legend)
     lines.append("</div>")
-    return ChartBlock("\n".join(lines), tuple(available), bool(shifts), lazy)
+    return ChartBlock("\n".join(lines), tuple(available), bool(shifts), lazy, "\n".join(shift_lines))
 
 
 def _freshness_section(status: Any) -> str:
@@ -1528,7 +1575,7 @@ def page_html(
     the "ten year" of its text); a part whose input is ``None`` says it is not available.
     """
     last = None if history is None or not history.points else history.points[-1]
-    chart_block, offered, shifted, lazy = _chart_section(history, edges, names, standing_line, context)
+    chart_block, offered, shifted, lazy, shift_block = _chart_section(history, edges, names, standing_line, context)
     style = (STYLE + CONTEXT_STYLE if offered else STYLE) + (SHIFT_STYLE if shifted else "")
     style += LAZY_STYLE if lazy else ""
     parts = [
@@ -1547,10 +1594,11 @@ def page_html(
         _hero(history, last, names, window_months),
         _early(last, latest),
         "</section>",
-        '<section class="card">',
+        '<section class="card hist">',
         "<h2>History</h2>",
         chart_block,
         '<p id="hover" class="muted" aria-live="polite">Hover the chart for a month.</p>',
+        *([shift_block] if shift_block else []),
         "</section>",
         _pillars(last, latest, clip, window_months),
         '<section class="card">',

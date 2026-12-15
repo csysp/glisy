@@ -25,7 +25,7 @@ FORBIDDEN = ("DX" + "Y", "US" + "DX")
 EDGES = (16.0, 31.0, 69.0, 84.0)
 NAMES = ("Crunch", "Tightening", "Neutral", "Expanding", "Abundant")
 HOSTILE = "<img src=x onerror=alert(1)>\"&'"
-HOOKS = {"shift-latest"}  # a class the shift script looks up and no rule styles (it has been so since the shift controls)
+HOOKS = {"shift-latest", "shift-later"}  # classes the shift script looks up and no rule styles (K206: Later joins Latest)
 ESCAPED = "&lt;img src=x onerror=alert(1)&gt;&quot;&amp;&#x27;"
 
 
@@ -487,6 +487,11 @@ def test_the_shell_fits_a_phone_it_wraps_its_grids_and_fixes_no_width_over_320_p
     for name, value in re.findall(r"(?<![\w-])((?:min-)?width):(\d+)px", style):
         assert int(value) <= 320, (name, value)
     assert re.search(r"font-family:system-ui,sans-serif", style)
-    for banned in ("@font-face", "url(", "@import", "@media", "expression("):
+    for banned in ("@font-face", "url(", "@import", "expression("):
         assert banned not in style
+    # K206: the media rule is the touch rule (a coarse pointer or no hover), one in each part of the style that holds
+    # controls; no layout depends on a width
+    for part in (chart.STYLE, chart.CONTEXT_STYLE, chart.SHIFT_STYLE):
+        assert re.findall(r"@media[^{]*", part) == ["@media (pointer:coarse),(hover:none)"]
+    assert "@media" not in chart.LAZY_STYLE
     assert css(".wrap")["max-width"] == "1152px"

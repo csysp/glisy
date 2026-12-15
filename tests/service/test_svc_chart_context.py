@@ -53,14 +53,15 @@ NAMES = ("A", "B", "C", "D", "E")
 # page held every window; a page of more than twelve months now holds the Max chart and fetches the rest. The
 # wrapper bytes of the old page are still pinned (HEAD_WRAPPER_HASHES below). All five were re-pinned for the page
 # shell (K203, quick task 261214-sev: the header, the hero, the early readings, the pillars and the footer round the
-# chart section, and the new style); they were 1 106262168626...662e, 4 5b0ae71eb17d...b046, 13 8c6530d23176...7e66,
-# 130 2e6e2e36a075...ba8d and 0 392938b186d3...0873.
+# chart section, and the new style) and again for the History card (K206, quick task 261215-p2u: the new style and
+# the shift groups); the K203 values were 1 6e115b0479a9...007e, 4 bb35488eb14a...3923, 13 21acc6f8d8e7...8e9d,
+# 130 f8e932b40191...9533 and 0 5061b50853de...dac0.
 PAGE_HASHES = {
-    1: "6e115b0479a92f2ff71bd8d26364e34128501b255436feed0c84f4de03cb007e",
-    4: "bb35488eb14a952953f46a78ee27edc6782681c4450647c80415718709bd3923",
-    13: "21acc6f8d8e74bfb56ce333a67811d40cd067717dd73687423393ff6a3b78e9d",
-    130: "f8e932b40191ea52c1c3a313dcc0ad8adf8efaec9a33558d5b186bec60da9533",
-    0: "5061b50853ded5f22fb92425cb8e1419e674d5dcebb2e7f02f023d423a38dac0",
+    1: "78fd2b537122e3a1783356bf9b4d56a86beeddee298ba7cc05b05df6bb64293b",
+    4: "2765008dc465a6b9ca4899fecafacea0c45d775de15e7625096a6c256c899142",
+    13: "0be5786f945d9425183a095fa8c119e770efb3f52788fee298dd01eaf2a2729a",
+    130: "51655fe6722cf27bb93b80af7938ae35cd78c796589d49d981d6d3a37e176ae6",
+    0: "b3738823496eccce5147a67a6a8263f3d45d3ac7211cca06f7053cf4e627aa15",
 }
 HEAD_WRAPPER = re.compile(
     r'<div class="span" id="span-([^"]+)" data-span="([^"]+)" data-months="(\d+)"( hidden)?>\n(.*?)\n</div>\n'
@@ -74,7 +75,7 @@ HEAD_WRAPPER_HASHES = {
     "5y": "80e12f22e37365a16e9ec11388e5689f396dddd522299b88899d48deeacf9022",
     "1y": "496c6d331d467d66e5b7fbb3e1748af527bf4a87997806e9d7ac86d9da1e138e",
 }
-STYLE_HASH = "b11e3f3737163c48e6f1ea89154615f289fc5ec3b8aceeb291405ddf353d9ffc"  # K203; it was 6c041664efff...067a
+STYLE_HASH = "0b45671f13468e63fc78075606822691e28d818ff1df89a75936e96547bd3041"  # K206; it was b11e3f373716...9ffc (K203) and 6c041664efff...067a
 PLAIN_SCRIPT_HASH = "b15c70994d7fb8a7139475e94afba37cd8a7d294fccbd4ea2bad5874a1cc5f54"
 
 
@@ -333,7 +334,8 @@ def test_get_root_draws_the_sp500_layer_on_the_max_span(seeded, repo_root):
     buttons = re.findall(r'<button type="button" data-ctx="([^"]+)" aria-pressed="(true|false)">([^<]*)</button>', text)
     assert buttons == [("none", "true", "None"), ("sp500", "false", "S&amp;P 500")]
     assert '<p id="ctx-note" class="muted" hidden>Not shown for this span: fewer than two months of data.</p>' in text
-    assert '<div id="overlays" role="group" aria-label="Index overlay">' in text
+    assert '<div id="overlays" role="group" aria-label="Compare with an index">' in text  # K206: it was Index overlay
+    assert '<span class="muted">Compare with</span>' in text and "Overlay:" not in text
     assert text.count("<script") == 1 and text.count("<style") == 1
 
 
@@ -755,8 +757,9 @@ def test_the_style_grows_only_when_a_series_is_offered():
     assert style == chart.STYLE + chart.CONTEXT_STYLE + chart.SHIFT_STYLE + chart.LAZY_STYLE
     plain = re.search(r"<style nonce=\"n\">\n(.*?)</style>", page([]), re.DOTALL).group(1)
     assert plain == chart.STYLE + chart.SHIFT_STYLE + chart.LAZY_STYLE
-    assert "display" not in chart.CONTEXT_STYLE and "display:none" not in chart.CONTEXT_STYLE
-    assert chart.CONTEXT_STYLE.count("\n") == 6
+    # K206: the only display rules are the chip row and its chips; nothing the script hides (a layer, a legend, the note) gets one
+    assert re.findall(r"display:[a-z-]+", chart.CONTEXT_STYLE) == ["display:flex", "display:inline-flex"]
+    assert "display:none" not in chart.CONTEXT_STYLE and chart.CONTEXT_STYLE.count("\n") == 13
 
 
 def test_the_script_variant_is_used_exactly_when_a_series_is_offered():
@@ -1127,7 +1130,7 @@ def test_the_context_script_holds_no_series_key_and_keeps_its_pin():
     for key in ALL_KEYS:
         assert key not in script
     assert sha(script) == "4bec74e04dcb67962e7f3fa7749988da5d5a3a225c4308a7ca15379590c733eb"
-    assert sha(chart.CONTEXT_STYLE) == "4daf71db91ba1dcbeb132c7ff73f9adf0dfda7cd198a7676695eab5b605d5e82"
+    assert sha(chart.CONTEXT_STYLE) == "5fd761d9d6b7e1de9356197cd9b6888a2d0bd37be24aee33c3ac37b4bde8033d"  # K206; it was 4daf71db91ba...5e82
     assert sha(chart.STYLE) == STYLE_HASH and sha(chart._script("n")) == PLAIN_SCRIPT_HASH
 
 
