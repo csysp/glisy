@@ -51,13 +51,16 @@ NAMES = ("A", "B", "C", "D", "E")
 # entries were re-pinned for the range controls (windows, scroll-bar groups, style suffix, shift script) and again
 # for the lazy page (K197, quick task 261214-jn1): 13 was 147b3ad6...1efa38 and 130 was 0fbd7d64...e2272 when the
 # page held every window; a page of more than twelve months now holds the Max chart and fetches the rest. The
-# wrapper bytes of the old page are still pinned (HEAD_WRAPPER_HASHES below).
+# wrapper bytes of the old page are still pinned (HEAD_WRAPPER_HASHES below). All five were re-pinned for the page
+# shell (K203, quick task 261214-sev: the header, the hero, the early readings, the pillars and the footer round the
+# chart section, and the new style); they were 1 106262168626...662e, 4 5b0ae71eb17d...b046, 13 8c6530d23176...7e66,
+# 130 2e6e2e36a075...ba8d and 0 392938b186d3...0873.
 PAGE_HASHES = {
-    1: "106262168626eda39e4d01dc5846139e947227b57da13e84f22e42eca987662e",
-    4: "5b0ae71eb17ded0fb3730d5616b4320eb177ad1386bf26684f4b5a1bb020b046",
-    13: "8c6530d231a66b487040ab84767a7b26d05619508ce15994e4b104cc090a7e66",
-    130: "2e6e2e36a075cc88536bf47a90501b22647e7a174d687d9602de46352653ba8d",
-    0: "392938b186d333b1bd6fb186611a36f6c0db5cc17350f1f7d475649a08690873",
+    1: "6e115b0479a92f2ff71bd8d26364e34128501b255436feed0c84f4de03cb007e",
+    4: "bb35488eb14a952953f46a78ee27edc6782681c4450647c80415718709bd3923",
+    13: "21acc6f8d8e74bfb56ce333a67811d40cd067717dd73687423393ff6a3b78e9d",
+    130: "f8e932b40191ea52c1c3a313dcc0ad8adf8efaec9a33558d5b186bec60da9533",
+    0: "5061b50853ded5f22fb92425cb8e1419e674d5dcebb2e7f02f023d423a38dac0",
 }
 HEAD_WRAPPER = re.compile(
     r'<div class="span" id="span-([^"]+)" data-span="([^"]+)" data-months="(\d+)"( hidden)?>\n(.*?)\n</div>\n'
@@ -71,7 +74,7 @@ HEAD_WRAPPER_HASHES = {
     "5y": "80e12f22e37365a16e9ec11388e5689f396dddd522299b88899d48deeacf9022",
     "1y": "496c6d331d467d66e5b7fbb3e1748af527bf4a87997806e9d7ac86d9da1e138e",
 }
-STYLE_HASH = "6c041664efff8c6c0abe5c82c9d31fee6a8d246b5b506b3769a2e8d5f129067a"
+STYLE_HASH = "b11e3f3737163c48e6f1ea89154615f289fc5ec3b8aceeb291405ddf353d9ffc"  # K203; it was 6c041664efff...067a
 PLAIN_SCRIPT_HASH = "b15c70994d7fb8a7139475e94afba37cd8a7d294fccbd4ea2bad5874a1cc5f54"
 
 
@@ -137,7 +140,7 @@ def formula_x(i: int, n: int) -> str:
 # -- the identity: nothing to offer means today's bytes ---------------------------------------------
 
 
-def test_the_pins_of_the_unchanged_style_and_plain_script():
+def test_the_pins_of_the_page_style_and_the_plain_script():
     assert sha(chart.STYLE) == STYLE_HASH
     assert sha(chart._script("n")) == PLAIN_SCRIPT_HASH
 

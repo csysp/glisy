@@ -40,14 +40,18 @@ FORBIDDEN = ("DX" + "Y", "US" + "DX")
 SVG_NAMESPACE = "http://www.w3.org/2000/svg"
 NODE = shutil.which("node")
 
-# The pins of this change, in one place. The plain and context script and style hashes are unchanged. The page of
-# 12 months or fewer is byte-identical to the page before the windows were fetched (``SHORT_PAGE_HASHES``); a longer
+# The pins of this change, in one place. The plain and context script hashes and the context style hash are unchanged
+# (the plain style was re-pinned for the page shell, K203). The page of 12 months or fewer is pinned by
+# ``SHORT_PAGE_HASHES`` and was byte-identical to the page before the windows were fetched; a longer
 # page is the lazy page (``LAZY_PAGE_HASHES``), and its Max wrapper is the HEAD wrapper (``HEAD_MAX_HASHES``). The
 # earlier whole-page pins of the page with its shift additions stripped are not kept: that page no longer exists.
+# Re-pinned for the page shell (K203, quick task 261214-sev): 0 was 392938b186d3...0873, 1 was 106262168626...662e and
+# 4 was 5b0ae71eb17d...b046, the lazy pages 13 and 130 were 8c6530d23176...7e66 and 2e6e2e36a075...ba8d (plain) and
+# dfd90b33cf74...dd81 and 4ce1a3efd081...c02a (two series), and STYLE was 6c041664efff...067a.
 SHORT_PAGE_HASHES = {
-    0: "392938b186d333b1bd6fb186611a36f6c0db5cc17350f1f7d475649a08690873",
-    1: "106262168626eda39e4d01dc5846139e947227b57da13e84f22e42eca987662e",
-    4: "5b0ae71eb17ded0fb3730d5616b4320eb177ad1386bf26684f4b5a1bb020b046",
+    0: "5061b50853ded5f22fb92425cb8e1419e674d5dcebb2e7f02f023d423a38dac0",
+    1: "6e115b0479a92f2ff71bd8d26364e34128501b255436feed0c84f4de03cb007e",
+    4: "bb35488eb14a952953f46a78ee27edc6782681c4450647c80415718709bd3923",
 }
 HEAD_WRAPPER_HASHES = {
     "plain": {
@@ -65,12 +69,12 @@ HEAD_WRAPPER_HASHES = {
 }
 LAZY_PAGE_HASHES = {  # observed after the lazy windows (quick 261214-jn1), nonce "n", the pages of ``lazy_render``
     "plain": {
-        13: "8c6530d231a66b487040ab84767a7b26d05619508ce15994e4b104cc090a7e66",
-        130: "2e6e2e36a075cc88536bf47a90501b22647e7a174d687d9602de46352653ba8d",
+        13: "21acc6f8d8e74bfb56ce333a67811d40cd067717dd73687423393ff6a3b78e9d",
+        130: "f8e932b40191ea52c1c3a313dcc0ad8adf8efaec9a33558d5b186bec60da9533",
     },
     "two": {
-        13: "dfd90b33cf74c5c151f3cada007c052741f0bdbcead33f032c94e35b8bc5dd81",
-        130: "4ce1a3efd08198ddc1b5619ecf2f0a0e6f8408fe249843fc358a5aaefd17c02a",
+        13: "65d2cf2547f9a1c229382b1af7da860af99be212f6c49092576c06a199578567",
+        130: "724f9a599870c5dc1e8ef3136d8f9e0f822db0ea70cc2a9d0e9a12a48308a971",
     },
 }
 # The Max wrapper of the page as the tree of fd9705a (before the change) wrote it, same inputs, same nonce.
@@ -82,7 +86,7 @@ LAZY_SCRIPT_SHA256 = "3e92dc428b5fed1ba1f3f91a572b0e2607f1520c9e94664a703776a000
 # Observed after the last edit of the shift script (not planner values); the plain and context variants are unchanged.
 SHIFT_STYLE_HASH = "dfd10d7ee03caea1c71f1c69747516d4477e569313608f0e1b6d6ecd39b5fe62"
 LAZY_STYLE_HASH = "d9c1f197ebe9520bf929d5183b060a3e3f1b4d8ce81454040013086aa18919e8"
-STYLE_HASH = "6c041664efff8c6c0abe5c82c9d31fee6a8d246b5b506b3769a2e8d5f129067a"
+STYLE_HASH = "b11e3f3737163c48e6f1ea89154615f289fc5ec3b8aceeb291405ddf353d9ffc"
 CONTEXT_STYLE_HASH = "4daf71db91ba1dcbeb132c7ff73f9adf0dfda7cd198a7676695eab5b605d5e82"
 PLAIN_SCRIPT_HASH = "b15c70994d7fb8a7139475e94afba37cd8a7d294fccbd4ea2bad5874a1cc5f54"
 CONTEXT_SCRIPT_HASH = "4bec74e04dcb67962e7f3fa7749988da5d5a3a225c4308a7ca15379590c733eb"
@@ -376,7 +380,7 @@ def test_an_unknown_span_key_is_refused_by_shift_windows():
     assert chart.shift_windows(points, "1y") is not None
 
 
-def test_the_old_script_and_style_variants_keep_their_head_bytes():
+def test_the_page_style_is_pinned_and_the_other_style_and_script_variants_keep_their_head_bytes():
     assert sha(chart.STYLE) == STYLE_HASH
     assert sha(chart.CONTEXT_STYLE) == CONTEXT_STYLE_HASH
     assert sha(chart._script("n")) == PLAIN_SCRIPT_HASH
@@ -2174,7 +2178,7 @@ def test_five_series_every_window_equals_the_direct_calls(page154_five, db, repo
 # -- the pins, observed after the last script edit -------------------------------------------------------------
 
 
-def test_the_new_style_and_script_are_pinned_and_the_old_ones_stay():
+def test_the_new_style_and_script_are_pinned_and_the_other_variants_stay():
     assert sha(chart.SHIFT_STYLE) == SHIFT_STYLE_HASH and sha(chart.LAZY_STYLE) == LAZY_STYLE_HASH
     lazy = chart._script("n", lazy=True)
     assert sha(lazy) == LAZY_SCRIPT_SHA256  # the pin of the lazy script (nonce "n"), the one of test_svc_chart_lazy

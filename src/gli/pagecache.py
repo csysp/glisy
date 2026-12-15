@@ -200,12 +200,12 @@ class ChartPageCache:
                 self._entry = built
             return built
 
-    def _inputs(self) -> tuple[Any, Any, Any]:
+    def _inputs(self) -> tuple[Any, Any, Any, Any]:
         ops = self._ops
-        return _try_call(ops, "history"), _try_call(ops, "status"), _try_call(ops, "methodology")
+        return _try_call(ops, "history"), _try_call(ops, "status"), _try_call(ops, "methodology"), _try_call(ops, "latest")
 
-    def _page(self, inputs: tuple[Any, Any, Any], nonce: str) -> str:
-        history, status, methodology = inputs
+    def _page(self, inputs: tuple[Any, Any, Any, Any], nonce: str) -> str:
+        history, status, methodology, latest = inputs
         return chart.page_html(
             history=history,
             status=status,
@@ -214,6 +214,9 @@ class ChartPageCache:
             standing_line=disclaimer.STANDING_LINE,
             nonce=nonce,
             context=context_view.page_series(self._ops.settings),
+            latest=latest,
+            clip=None if methodology is None else methodology.clip,
+            window_months=None if methodology is None else methodology.window_months,
         )
 
     def _uncached(self, nonce: str, packed: bool) -> bytes:
@@ -221,10 +224,10 @@ class ChartPageCache:
         return gzip.compress(body, compresslevel=LEVEL, mtime=0) if packed else body
 
     def _build(self, key: tuple[Any, ...]) -> _Entry | None:
-        history, status, methodology = self._inputs()
-        if history is None or status is None or methodology is None:
+        history, status, methodology, latest = self._inputs()
+        if history is None or status is None or methodology is None or latest is None:
             return None
-        body = self._page((history, status.model_copy(update={"now": NOW_MARK}), methodology), NONCE_MARK)
+        body = self._page((history, status.model_copy(update={"now": NOW_MARK}), methodology, latest), NONCE_MARK)
         pieces = _MARKS.split(body)
         if pieces[1::2] != MARK_ORDER:
             return None

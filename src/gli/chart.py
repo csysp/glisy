@@ -1,8 +1,9 @@
 """The one embedded HTML chart page (RA-3, D-06, D12): server-rendered, self-contained, escaped.
 
-``page_html`` turns the results of the ``history``, ``status`` and ``methodology`` operations into one
-HTML5 document: the latest official point, the inline SVG charts of the official history, the freshness
-table, the last run and the standing line. The page draws one chart per offered span (Max, 10y, 5y, 1y;
+``page_html`` turns the results of the ``history``, ``status``, ``methodology`` and ``latest`` operations into
+one HTML5 document: the header with the service-health line, the latest official print (the hero card), the early
+readings newer than it, the inline SVG charts of the official history, the pillar cards of the hero print, the
+freshness table, the last run and the footer with the standing line. The page draws one chart per offered span (Max, 10y, 5y, 1y;
 a span only when the history holds more months than the span) with the same ``svg.render_svg`` the
 stored charts use; ``svg.py`` is not changed by the page, so every stored chart still re-renders
 identically. Each span chart carries a page-level marker overlay (a second inline svg drawn over the
@@ -52,16 +53,58 @@ RELOAD_MS = 15 * 60 * 1000
 # (key, button label, months); 0 months means every point. One year is the smallest span (owner, 2026-12-12).
 SPANS: tuple[tuple[str, str, int], ...] = (("max", "Max", 0), ("10y", "10y", 120), ("5y", "5y", 60), ("1y", "1y", 12))
 
-STYLE = """\
-body{font-family:sans-serif;margin:1.5rem auto;max-width:46rem;padding:0 1rem;color:#1f2933;background:#ffffff}
-h1{font-size:1.4rem;margin:0 0 .5rem}
-h2{font-size:1.05rem;margin:1.5rem 0 .4rem}
+BAR_STEPS = 25  # the half bar of a pillar card is drawn in steps of 2 percent of the bar: one width class per step
+
+STYLE = (
+    """\
+body{margin:0;background:#F6F7FB;color:#14182B;font-family:system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button:focus-visible,input:focus-visible{outline:2px solid #3B4BDB;outline-offset:2px}
+.wrap{max-width:1152px;margin:0 auto;padding:32px 24px 56px;display:flex;flex-direction:column;gap:24px}
+h1{font-size:20px;margin:0}
+h2{font-size:18px;margin:0 0 .75rem}
 svg{max-width:100%;height:auto}
 table{border-collapse:collapse;width:100%;font-size:.9rem}
-th,td{border-bottom:1px solid #cbd2d9;padding:.25rem .5rem;text-align:left}
+th,td{border-bottom:1px solid #E3E6F1;padding:.25rem .5rem;text-align:left}
 td.num{text-align:right}
-.standing{margin-top:1.5rem;padding:.5rem .75rem;border-left:4px solid #7b8794;background:#f5f7fa}
-.muted{color:#52606d}
+.scroll{overflow-x:auto}
+.muted,.sub,.health,.eyebrow,.rs,.pw,.pt,.foot{color:#59607F}
+.card{background:#fff;border:1px solid #E3E6F1;border-radius:20px;padding:24px;min-width:0}
+.stack{display:flex;flex-direction:column;gap:12px}
+.g2,.g3{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(var(--m),100%),1fr))}
+.g2{--m:300px}
+.g3{--m:260px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.brand,.health{display:flex;align-items:center;gap:12px}
+.logo{width:36px;height:36px;border-radius:10px;background:#3B4BDB;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.sub,.health,.rs,.pt,.foot{font-size:13px}
+.dot{width:9px;height:9px;border-radius:50%;background:#7A8099}
+.dot.ok{background:#1F9D6B}
+.dot.late{background:#B7791F}
+.eyebrow{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;margin:0}
+.val{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.big{font-size:72px;line-height:1;font-weight:700;letter-spacing:-.03em}
+.pill{border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600;background:#ECEEF6;color:#2B3150}
+.p0{background:#FDE8E6;color:#A33A31}
+.p1{background:#FFF5E3;color:#8A5300}
+.p3{background:#E4F4EC;color:#13694A}
+.p4{background:#DDF3EC;color:#0F5C42}
+.mean{margin:0;font-size:15px;line-height:1.5;color:#3A4160;max-width:46ch}
+.row,.ph{display:flex;justify-content:space-between;gap:12px}
+.row{align-items:center}
+.row+.row{border-top:1px solid #EEF0F7;padding-top:14px}
+.rt{font-size:15px;font-weight:600}
+.rv{display:flex;align-items:center;gap:10px}
+.rn{font-size:24px;font-weight:700}
+.tag{font-size:12px;background:#FFF1D6;color:#8A5300;border-radius:6px;padding:3px 8px;font-weight:600}
+.pn{font-size:14px;margin:0}
+.bar{height:8px;background:#ECEEF6;border-radius:4px;position:relative}
+.fill{position:absolute;top:0;bottom:0;border-radius:4px}
+.pos{left:50%;background:#1B8F62}
+.neg{right:50%;background:#D9534F}
+.pt{margin:0}
+.foot{line-height:1.6;display:flex;flex-direction:column;gap:6px}
+.foot p{margin:0}
+.foot .standing{color:#3A4160}
 #readout{columns:2;font-size:.85rem;padding-left:1.25rem}
 #spans{margin:.25rem 0 .5rem}
 #spans button{font:inherit;margin-right:.25rem}
@@ -70,6 +113,8 @@ div.span{position:relative}
 div.span svg{display:block}
 svg.marks{position:absolute;left:0;top:0;pointer-events:none}
 """
+    + "".join(f".w{step}{{width:{2 * step}%}}\n" for step in range(1, BAR_STEPS + 1))
+)
 
 MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 MARK_FONT_SIZE = 10
@@ -1158,15 +1203,158 @@ def _script(nonce: str, context: bool = False, lazy: bool = False) -> str:
     return f'<script nonce="{_e(nonce)}">\n{body}</script>'
 
 
-def _latest_section(points: Sequence[Any]) -> str:
-    if not points:
-        return f'<p class="muted">{_e(svg.EMPTY_TEXT)}</p>'
-    last = points[-1]
-    origin = "back-test" if last.backtest else "live"
-    return (
-        f"<p><strong>{_e(last.display)}</strong> &middot; {_e(last.ref_period)} &middot; "
-        f"{_e(last.band)} &middot; {_e(last.kind)} print &middot; {_e(origin)}</p>"
+PAGE_HEADING = "Global Liquidity Index"
+FORMULA_LINE = f"Formula {PAGE_TITLE} &middot; monthly &middot; private service"
+LOGO_TEXT = "GLI"
+HERO_EYEBROW = "Latest official print"
+HERO_MEANING = "Where liquidity growth stands compared with {span}. It is a conditions gauge, not a forecast."
+EARLY_TITLE = "Early readings"
+EARLY_KINDS: tuple[tuple[str, str], ...] = (
+    ("flash", "Some inputs not yet published"),
+    ("nowcast", "Estimated from partial data"),
+)
+EARLY_NONE = "No early reading is open."
+DEGRADED_TEXT = "Degraded"
+BACKTEST_TEXT = "Back-test"
+PILLAR_UP = "above its {w} middle"
+PILLAR_DOWN = "below its {w} middle"
+PILLAR_NEAR = "close to its {w} middle"
+PILLAR_TEXT: dict[str, tuple[str, str, str]] = {
+    # pillar id: (label, phrase for a score above the middle, phrase for a score below it); {w} is the window words
+    "x1": ("Central bank liquidity", PILLAR_UP, PILLAR_DOWN),
+    "x2": ("Broad money", PILLAR_UP, PILLAR_DOWN),
+    "x3": ("Synthetic dollar index (inverted)", "a weaker dollar than usual", "a stronger dollar than usual"),
+}
+PILLAR_NEAR_TENTHS = 3  # a pillar score that shows as 0.3 or less in magnitude reads as close to its middle
+FOOTER_LINE = (
+    "Every value is reproducible from the versioned formula and the stored data vintages it used. "
+    "Prints are monthly; flash and nowcast readings are degraded and may change."
+)
+YEAR_WORDS = ("two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")  # 2 to 10 whole years
+
+
+def _finite(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _span_words(months: int | None) -> tuple[str, str]:
+    """``("the last ten years", "ten year")`` for a window of ``months``; ``("its own history", "")`` when unknown."""
+    if months is None or months < 1:
+        return "its own history", ""
+    years, rest = divmod(months, 12)
+    if rest == 0 and 2 <= years <= len(YEAR_WORDS) + 1:
+        word = YEAR_WORDS[years - 2]
+        return f"the last {word} years", f"{word} year"
+    if rest == 0 and years > 1:
+        return f"the last {years} years", f"{years} year"
+    return f"the last {months} months", f"{months} month"
+
+
+def _tone(band: Any, names: Sequence[str] | None) -> str:
+    """The colour class of a band chip: the lowest, second, fourth and highest band of the methodology are tinted."""
+    if names is None or band not in names:
+        return ""
+    index = list(names).index(band)
+    return f" p{index}" if index in (0, 1, 3, 4) else ""
+
+
+def _header(status: Any) -> str:
+    """The title, the formula line and the service-health line (the dead-man state of ``status``)."""
+    deadman = None if status is None else getattr(status, "deadman", None)
+    if deadman is None:
+        tone, text = "", f"Service state {NOT_AVAILABLE}"
+    elif deadman.last_success_at is None:
+        tone, text = ("late" if deadman.overdue else ""), "No successful run yet"
+    else:
+        since = f"last successful run {_e(str(deadman.last_success_at)[:10])}"
+        tone, text = ("late", f"Service overdue &middot; {since}") if deadman.overdue else ("ok", f"Service healthy &middot; {since}")
+    return "\n".join(
+        [
+            '<header class="top">',
+            f'<div class="brand"><div class="logo" aria-hidden="true">{LOGO_TEXT}</div>',
+            f'<div><h1>{PAGE_HEADING}</h1><div class="sub">{FORMULA_LINE}</div></div></div>',
+            f'<div class="health"><span class="{f"dot {tone}".strip()}" aria-hidden="true"></span><span>{text}</span></div>',
+            "</header>",
+        ]
     )
+
+
+def _hero(history: Any, last: Any, names: Sequence[str] | None, window_months: int | None) -> str:
+    """The latest official print ``last``: the value, its band chip, the flags that apply and the one-line meaning."""
+    if history is None:
+        return f'<section class="card"><p class="muted">Latest value {NOT_AVAILABLE}.</p></section>'
+    if last is None:
+        return f'<section class="card"><p class="muted">{_e(svg.EMPTY_TEXT)}</p></section>'
+    chips = [f'<span class="pill{_tone(last.band, names)}">{_e(last.band)}</span>']
+    if last.backtest:
+        chips.append(f'<span class="tag">{BACKTEST_TEXT}</span>')
+    if getattr(last, "degraded", False):
+        chips.append(f'<span class="tag">{DEGRADED_TEXT}</span>')
+    return "\n".join(
+        [
+            '<section class="card stack">',
+            f'<h2 class="eyebrow">{HERO_EYEBROW} &middot; {_e(last.ref_period)} &middot; {_e(last.kind)}</h2>',
+            f'<div class="val"><span class="big">{_e(last.display)}</span>{"".join(chips)}</div>',
+            f'<p class="mean">{HERO_MEANING.format(span=_span_words(window_months)[0])}</p>',
+            "</section>",
+        ]
+    )
+
+
+def _early(last: Any, latest: Any) -> str:
+    """The flash and the nowcast that are newer than the latest official month, each with its degraded flag."""
+    rows: list[str] = []
+    for kind, line in EARLY_KINDS:
+        item = None if latest is None else next((p for p in latest.prints if p.kind == kind), None)
+        if item is None or (last is not None and item.ref_period <= last.ref_period):
+            continue
+        tag = f'<span class="tag">{DEGRADED_TEXT}</span>' if item.degraded else ""
+        rows.append(
+            f'<div class="row"><div><div class="rt">{_e(item.ref_period)} {kind}</div><div class="rs">{line}</div></div>'
+            f'<div class="rv"><span class="rn">{_e(item.display)}</span>{tag}</div></div>'
+        )
+    if not rows:
+        rows.append(f'<p class="muted">{f"Early readings {NOT_AVAILABLE}." if latest is None else EARLY_NONE}</p>')
+    return "\n".join(['<section class="card stack">', f'<h2 class="eyebrow">{EARLY_TITLE}</h2>', *rows, "</section>"])
+
+
+def _signed(value: float) -> str:
+    """A pillar score with one decimal and an explicit sign (a true minus); zero is written without a sign."""
+    text = f"{value:+.1f}"
+    return "0.0" if float(text) == 0 else text.replace("-", "&minus;")
+
+
+def _pillar_card(pillar: Any, clip: float | None, window: str) -> str:
+    label, up, down = PILLAR_TEXT.get(pillar.id, (_e(pillar.id), PILLAR_UP, PILLAR_DOWN))
+    weight = f'<span class="pw">{round(pillar.weight * 100)}%</span>' if _finite(pillar.weight) else ""
+    fill, line = "", f"Pillar score {NOT_AVAILABLE}"
+    if _finite(pillar.z):
+        tenths = round(float(f"{pillar.z:.1f}") * 10)
+        phrase = PILLAR_NEAR if abs(tenths) <= PILLAR_NEAR_TENTHS else (up if tenths > 0 else down)
+        line = f"Pillar score {_signed(pillar.z)}, " + " ".join(phrase.format(w=window).split())
+        if clip is not None and _finite(clip) and clip > 0:
+            steps = round(min(abs(pillar.z), clip) / clip * BAR_STEPS)
+            if steps > 0:
+                fill = f'<span class="fill {"pos" if pillar.z > 0 else "neg"} w{steps}"></span>'
+    return (
+        '<article class="card stack">\n'
+        f'<div class="ph"><h2 class="pn">{label}</h2>{weight}</div>\n'
+        f'<div class="bar" aria-hidden="true">{fill}</div>\n'
+        f'<p class="pt">{line}</p>\n'
+        "</article>"
+    )
+
+
+def _pillars(last: Any, latest: Any, clip: float | None, window_months: int | None) -> str:
+    """The pillar cards of the print the hero shows (found by its print id), or one note when they are not known."""
+    shown = None
+    if latest is not None and last is not None:
+        shown = next((p for p in latest.prints if p.print_id == last.print_id and p.pillars), None)
+    if shown is None:
+        return f'<section class="card"><p class="muted">Pillars {NOT_AVAILABLE}.</p></section>'
+    window = _span_words(window_months)[1]
+    cards = "\n".join(_pillar_card(p, clip, window) for p in shown.pillars)
+    return f'<section class="g3" aria-label="Pillars of the latest official print">\n{cards}\n</section>'
 
 
 def _shift_labels(shift: ShiftWindows) -> list[str]:
@@ -1310,10 +1498,10 @@ def _freshness_section(status: Any) -> str:
             f"Last run {run.run_id} ({run.trigger}): started {run.started_at}, finished {finished}, {outcome}."
         )
     table = (
-        "<table>\n<thead><tr><th>Series</th><th>Last observation</th><th>Age (days)</th>"
+        '<div class="scroll">\n<table>\n<thead><tr><th>Series</th><th>Last observation</th><th>Age (days)</th>'
         "<th>Connector</th><th>Last fetch</th></tr></thead>\n<tbody>\n"
         + "\n".join(rows)
-        + "\n</tbody>\n</table>"
+        + "\n</tbody>\n</table>\n</div>"
     )
     return f"{table}\n<p class=\"muted\">{_e(last_run)} Status as of {_e(status.now)}.</p>"
 
@@ -1327,14 +1515,19 @@ def page_html(
     standing_line: str,
     nonce: str,
     context: Sequence[Any] | None = None,
+    latest: Any = None,
+    clip: float | None = None,
+    window_months: int | None = None,
 ) -> str:
     """The chart page. ``history`` and ``status`` are the operation results, or ``None`` when one failed.
 
     ``context`` is an optional sequence of month-end series (``.key`` and ``.points`` with ``.ref_period``
-    and ``.value``); with nothing usable in it the page is the same bytes as without it.
+    and ``.value``); with nothing usable in it the page is the same bytes as without it. ``latest`` is the
+    result of the ``latest`` operation (the early readings and the pillar cards come from it), ``clip`` and
+    ``window_months`` are the methodology's clip and normalisation window (the full length of a pillar bar and
+    the "ten year" of its text); a part whose input is ``None`` says it is not available.
     """
-    points = [] if history is None else list(history.points)
-    latest = _latest_section(points) if history is not None else f'<p class="muted">Latest value {NOT_AVAILABLE}.</p>'
+    last = None if history is None or not history.points else history.points[-1]
     chart_block, offered, shifted, lazy = _chart_section(history, edges, names, standing_line, context)
     style = (STYLE + CONTEXT_STYLE if offered else STYLE) + (SHIFT_STYLE if shifted else "")
     style += LAZY_STYLE if lazy else ""
@@ -1344,20 +1537,35 @@ def page_html(
         "<head>",
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
-        f"<title>{_e(PAGE_TITLE)}</title>",
+        f"<title>{PAGE_HEADING}</title>",
         f'<style nonce="{_e(nonce)}">\n{style}</style>',
         "</head>",
         "<body>",
-        f"<h1>{_e(PAGE_TITLE)} Global Liquidity Index</h1>",
-        latest,
-        "<h2>Official history</h2>",
+        '<div class="wrap">',
+        _header(status),
+        '<section class="g2">',
+        _hero(history, last, names, window_months),
+        _early(last, latest),
+        "</section>",
+        '<section class="card">',
+        "<h2>History</h2>",
         chart_block,
         '<p id="hover" class="muted" aria-live="polite">Hover the chart for a month.</p>',
+        "</section>",
+        _pillars(last, latest, clip, window_months),
+        '<section class="card">',
         "<h2>Months</h2>",
         '<ol id="readout"></ol>',
+        "</section>",
+        '<section class="card">',
         "<h2>Freshness</h2>",
         _freshness_section(status),
+        "</section>",
+        '<footer class="foot">',
+        f"<p>{FOOTER_LINE}</p>",
         f'<p class="standing">{_e(standing_line)}</p>',
+        "</footer>",
+        "</div>",
         _script(nonce, context=bool(offered), lazy=lazy),
         "</body>",
         "</html>",

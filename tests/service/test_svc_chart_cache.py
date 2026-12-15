@@ -137,6 +137,9 @@ def expected_page(ops: Ops, nonce: str = NONCE) -> bytes:
         standing_line=disclaimer.STANDING_LINE,
         nonce=nonce,
         context=view.page_series(ops.settings),
+        latest=ops.call("latest", {}),
+        clip=methodology.clip,
+        window_months=methodology.window_months,
     ).encode("utf-8")
 
 
@@ -153,6 +156,22 @@ def add_print(db: Path, ref_period: str = "2026-12") -> None:
         row = dict(conn.execute("SELECT * FROM print WHERE kind = 'final' ORDER BY print_id DESC LIMIT 1").fetchone())
         row.pop("print_id")
         row.update(ref_period=ref_period, inputs_hash="f" * 64, score=61.5)
+        columns = list(row)
+        conn.execute(
+            f"INSERT INTO print ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",
+            [row[c] for c in columns],
+        )
+    finally:
+        conn.close()
+
+
+def add_early_print(db: Path, ref_period: str = "2026-12") -> None:
+    """One more early reading, a copy of the newest nowcast under a newer month and a new input hash."""
+    conn = writer(db)
+    try:
+        row = dict(conn.execute("SELECT * FROM print WHERE kind = 'nowcast' ORDER BY print_id DESC LIMIT 1").fetchone())
+        row.pop("print_id")
+        row.update(ref_period=ref_period, inputs_hash="e" * 64, score=48.5)
         columns = list(row)
         conn.execute(
             f"INSERT INTO print ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",
@@ -289,9 +308,10 @@ def test_a_hit_reads_no_operation_renders_nothing_and_draws_no_context_series(db
     with rest_client(make_app(ops)) as client:
         fetch(client, "gzip")
         warm = (len(builds), len(op_calls), len(series_reads))
+        assert sorted(op_calls) == ["history", "latest", "methodology", "status"]
         for coding in ("gzip", None, "gzip"):
             assert fetch(client, coding)[0] == 200
-    assert warm == (1, 3, 1)  # history, status and methodology once each
+    assert warm == (1, 4, 1)  # history, status, methodology and latest once each
     assert (len(builds), len(op_calls), len(series_reads)) == warm
 
 
@@ -355,6 +375,7 @@ def test_the_status_clock_is_the_clock_of_the_response_not_of_the_build(db, repo
 def changes():
     return {
         "a_new_official_print": lambda db, clock: add_print(db),
+        "a_new_early_reading": lambda db, clock: add_early_print(db),
         "a_new_observation": lambda db, clock: add_observation(db),
         "a_new_fetch_row": lambda db, clock: add_failed_fetch(db),
         "a_new_run": lambda db, clock: add_run(db),
@@ -399,7 +420,8 @@ def test_a_change_that_lands_during_a_build_is_picked_up_by_the_next_request(db,
         _s, _h, first = fetch(client, None)
         _s, _h, second = fetch(client, None)
     monkeypatch.setattr(chart, "page_html", real)
-    assert b"2026-12" not in first.split(b"Months")[0]
+    assert b"Latest official print &middot; 2026-12" not in first
+    assert b"Latest official print &middot; 2026-12" in second
     assert second == expected_page(ops) and second != first
 
 
@@ -484,6 +506,43 @@ def test_a_failed_operation_degrades_the_page_as_before_and_is_not_cached(db, re
         body = cache.render(NONCE, packed=packed)
         assert (gzip.decompress(body) if packed else body).decode().count("Freshness not available.") == 1
     assert cache.size == 0 and len(builds) == 2
+
+
+def test_a_failed_latest_operation_leaves_the_rest_of_the_page_and_is_not_cached(db, repo_root, builds):
+    def failing(base=OPERATIONS):
+        out = []
+        for op in base:
+            if op.name != "latest":
+                out.append(op)
+                continue
+
+            def handler(_ops, _req):
+                raise GliError("fault")
+
+            out.append(Operation(**{**op.__dict__, "handler": handler}))
+        return tuple(out)
+
+    ops = make_ops(db, repo_root, operations=failing())
+    cache = pagecache.ChartPageCache(ops)
+    for packed in (False, True):
+        body = cache.render(NONCE, packed=packed)
+        text = (gzip.decompress(body) if packed else body).decode()
+        assert text.count("Early readings not available.") == 1 and text.count("Pillars not available.") == 1
+        assert text.count("Latest official print") == 1 and text.count('<span class="big">') == 1
+        assert "Freshness not available." not in text and "Service healthy" in text
+    assert cache.size == 0 and len(builds) == 2
+
+
+def test_the_page_is_given_the_latest_view_and_the_clip_and_the_window_of_the_methodology(db, repo_root, monkeypatch):
+    seen: list[dict] = []
+    real = chart.page_html
+    monkeypatch.setattr(chart, "page_html", lambda **kwargs: seen.append(kwargs) or real(**kwargs))
+    ops = make_ops(db, repo_root)
+    methodology = ops.call("methodology", {})
+    pagecache.ChartPageCache(ops).render(NONCE, packed=False)
+    (kwargs,) = seen
+    assert kwargs["clip"] == methodology.clip > 0 and kwargs["window_months"] == methodology.window_months > 0
+    assert kwargs["latest"] == ops.call("latest", {}) and kwargs["latest"].prints
 
 
 def test_a_key_that_cannot_be_read_serves_the_page_without_the_cache(db, repo_root, builds, monkeypatch):
