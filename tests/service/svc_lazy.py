@@ -142,6 +142,9 @@ def page_of(db: Path, repo_root: Path, count: int | None = None, series=None, no
         standing_line=disclaimer.STANDING_LINE,
         nonce=nonce,
         context=series,
+        latest=ops.call("latest", {}),
+        clip=methodology.clip,
+        window_months=methodology.window_months,
     )
 
 

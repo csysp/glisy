@@ -112,6 +112,9 @@ def expected_page(db: Path, repo_root: Path, nonce: str = NONCE, *, operations=N
         standing_line=disclaimer.STANDING_LINE,
         nonce=nonce,
         context=view.page_series(ops.settings),
+        latest=ops.call("latest", {}),
+        clip=methodology.clip,
+        window_months=methodology.window_months,
     ).encode("utf-8")
 
 

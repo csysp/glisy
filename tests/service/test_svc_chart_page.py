@@ -106,7 +106,7 @@ def test_the_page_shows_the_chart_the_freshness_table_and_the_standing_line(db, 
         assert f"<td>{series.series_id}</td>" in body
     # the latest official point and the last run are shown
     history = make_ops(db, repo_root).call("history", {})
-    assert f"<strong>{history.points[-1].display}</strong>" in text
+    assert f'<span class="big">{history.points[-1].display}</span>' in text
     assert history.points[-1].ref_period in text
     assert "Last run" in text
 
@@ -589,7 +589,8 @@ def test_hostile_strings_on_a_long_history_appear_only_in_escaped_form(db, repo_
         assert raw not in text
     escaped_id = "&lt;img src=x onerror=alert(1)&gt;&quot;&amp;&#x27;"
     escaped_connector = "&quot;&gt;&lt;script&gt;alert(2)&lt;/script&gt;&amp;amp;"
-    assert f"<strong>{escaped_connector}</strong> &middot; {escaped_id} &middot; &lt;b&gt;x&lt;/b&gt;&quot;" in text
+    assert f"Latest official print &middot; {escaped_id} &middot; " in text
+    assert f'<span class="big">{escaped_connector}</span><span class="pill">&lt;b&gt;x&lt;/b&gt;&quot;</span>' in text
     assert f">{escaped_id}</text>" in wrappers(text)[0][3]  # the axis label of the Max chart
     operations = hostile_operations(base)
     full = old_page_for(text, make_ops(db, repo_root, operations=operations))
